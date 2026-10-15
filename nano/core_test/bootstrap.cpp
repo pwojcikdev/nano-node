@@ -32,8 +32,8 @@ using namespace std::chrono_literals;
 TEST (bootstrap, account_base)
 {
 	nano::node_flags flags;
-	nano::test::system system{ 1, nano::transport::transport_type::tcp, flags };
-	auto & node0 = *system.nodes[0];
+	nano::test::system system{ 1, flags };
+	auto & node0 = system.node (0);
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -45,7 +45,7 @@ TEST (bootstrap, account_base)
 				 .work (*system.work.generate (nano::dev::genesis->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node0.process (send1));
-	auto & node1 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
 	ASSERT_TIMELY (5s, node1.block (send1->hash ()) != nullptr);
 }
 
@@ -55,8 +55,8 @@ TEST (bootstrap, account_base)
 TEST (bootstrap, account_inductive)
 {
 	nano::node_flags flags;
-	nano::test::system system{ 1, nano::transport::transport_type::tcp, flags };
-	auto & node0 = *system.nodes[0];
+	nano::test::system system{ 1, flags };
+	auto & node0 = system.node (0);
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -80,7 +80,7 @@ TEST (bootstrap, account_inductive)
 	ASSERT_EQ (nano::block_status::progress, node0.process (send1));
 	ASSERT_EQ (nano::block_status::progress, node0.process (send2));
 
-	auto & node1 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
 	ASSERT_TIMELY (50s, node1.block (send2->hash ()) != nullptr);
 }
 
@@ -91,8 +91,8 @@ TEST (bootstrap, trace_base)
 {
 	nano::node_flags flags;
 	flags.disable_legacy_bootstrap = true;
-	nano::test::system system{ 1, nano::transport::transport_type::tcp, flags };
-	auto & node0 = *system.nodes[0];
+	nano::test::system system{ 1, flags };
+	auto & node0 = system.node (0);
 	nano::keypair key;
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -113,7 +113,7 @@ TEST (bootstrap, trace_base)
 					.sign (key.prv, key.pub)
 					.work (*system.work.generate (key.pub))
 					.build ();
-	auto & node1 = *system.add_node ();
+	auto & node1 = system.add_node ();
 
 	ASSERT_EQ (nano::block_status::progress, node0.process (send1));
 	ASSERT_EQ (nano::block_status::progress, node0.process (receive1));
@@ -166,8 +166,8 @@ TEST (bootstrap, priority_filters_known_blocks)
 	// frontier therefore stays at genesis while its head advances to send1.
 	system.set_initialization_blocks ({ send1 });
 
-	auto & node0 = *system.add_node (config, flags);
-	auto & node1 = *system.add_node (config, flags);
+	auto & node0 = system.add_node (config, flags);
+	auto & node1 = system.add_node (config, flags);
 
 	// The priority strategy repeatedly safe-requests the genesis account from its confirmed
 	// frontier. The response is [genesis, send1]: genesis is the echoed cursor and send1 is
@@ -257,11 +257,11 @@ TEST (bootstrap, frontier_scan)
 	blocks.insert (blocks.end (), opens.begin (), opens.end ());
 	system.set_initialization_blocks ({ blocks.begin (), blocks.end () });
 
-	auto & node0 = *system.add_node (config, flags);
+	auto & node0 = system.add_node (config, flags);
 	ASSERT_TRUE (nano::test::process (node0, updates));
 
 	// No blocks should be broadcast to the other node
-	auto & node1 = *system.add_node (config, flags);
+	auto & node1 = system.add_node (config, flags);
 	ASSERT_ALWAYS_EQ (100ms, node1.ledger.block_count (), blocks.size () + 1);
 
 	// Frontier scan should detect all the accounts with missing blocks
@@ -338,11 +338,11 @@ TEST (bootstrap, frontier_scan_pending)
 	blocks.insert (blocks.end (), sends.begin (), sends.end ());
 	system.set_initialization_blocks ({ blocks.begin (), blocks.end () });
 
-	auto & node0 = *system.add_node (config, flags);
+	auto & node0 = system.add_node (config, flags);
 	ASSERT_TRUE (nano::test::process (node0, opens));
 
 	// No blocks should be broadcast to the other node
-	auto & node1 = *system.add_node (config, flags);
+	auto & node1 = system.add_node (config, flags);
 	ASSERT_ALWAYS_EQ (100ms, node1.ledger.block_count (), blocks.size () + 1);
 
 	// Frontier scan should detect all the accounts with missing blocks
@@ -446,12 +446,12 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 	blocks.insert (blocks.end (), opens.begin (), opens.end ());
 	system.set_initialization_blocks ({ blocks.begin (), blocks.end () });
 
-	auto & node0 = *system.add_node (config, flags);
+	auto & node0 = system.add_node (config, flags);
 	ASSERT_TRUE (nano::test::process (node0, sends2));
 	ASSERT_TRUE (nano::test::process (node0, opens2));
 
 	// No blocks should be broadcast to the other node
-	auto & node1 = *system.add_node (config, flags);
+	auto & node1 = system.add_node (config, flags);
 	ASSERT_ALWAYS_EQ (100ms, node1.ledger.block_count (), blocks.size () + 1);
 
 	// Frontier scan should not detect the accounts
@@ -483,7 +483,7 @@ TEST (bootstrap, reset)
 	config.bootstrap->topo_scan.fetch_batch = 1;
 
 	// Start server node
-	auto & node_server = *system.add_node (config, flags);
+	auto & node_server = system.add_node (config, flags);
 
 	// Create multiple chains of blocks
 	auto chains = nano::test::setup_chains (system, node_server, chain_count, blocks_per_chain);
@@ -492,7 +492,7 @@ TEST (bootstrap, reset)
 	int const halfway_blocks = total_blocks / 2;
 
 	// Start client node and begin bootstrap
-	auto & node_client = *system.add_node (config, flags);
+	auto & node_client = system.add_node (config, flags);
 	ASSERT_LE (node_client.block_count (), halfway_blocks); // Should not be synced yet
 
 	// Wait until bootstrap has started and processed some blocks but not all
@@ -521,7 +521,7 @@ TEST (bootstrap, database_scan_safe_queries)
 	config.backlog_scan->enable = false;
 
 	nano::test::system system;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	nano::keypair key;
 	nano::state_block_builder builder;

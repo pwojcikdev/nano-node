@@ -22,7 +22,7 @@ using namespace std::chrono_literals;
 TEST (vote_router, disconnect_election)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election1 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	auto election2 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash1{ 1 };
@@ -51,7 +51,7 @@ TEST (vote_router, disconnect_election)
 TEST (vote_router, disconnect_hash_checks_owner)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election1 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	auto election2 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash{ 1 };
@@ -75,7 +75,7 @@ TEST (vote_router, disconnect_hash_checks_owner)
 TEST (vote_router, connect_prefers_later_election)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto older = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	std::this_thread::sleep_for (1ms);
 	auto newer = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
@@ -102,7 +102,7 @@ TEST (vote_router, connect_prefers_later_election)
 TEST (vote_router, connect_replaces_expired_route)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto older = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash{ 1 };
 	{
@@ -122,7 +122,7 @@ TEST (vote_router, connect_replaces_expired_route)
 TEST (vote_router, vote_unmatched_is_cached)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash const hash{ 1 };
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ hash }, 1);
@@ -138,7 +138,7 @@ TEST (vote_router, vote_unmatched_is_cached)
 TEST (vote_router, untiered_vote_not_cached)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash const hash{ 1 };
 
 	nano::keypair untiered;
@@ -158,7 +158,7 @@ TEST (vote_router, non_principal_vote_never_reaches_election)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.all_reps_principal = false;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 	nano::block_hash const hash{ 1 };
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (hash, election));
@@ -186,7 +186,7 @@ TEST (vote_router, non_principal_vote_never_reaches_election)
 TEST (vote_router, vote_during_election_start)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	std::size_t matched{ 0 };
 	node.vote_router.vote_matched.add ([&] (auto const &) {
 		++matched;
@@ -225,7 +225,7 @@ TEST (vote_router, vote_during_election_start_observes_representative)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 	nano::block_hash const starting{ 1 };
 	std::size_t matched{ 0 };
 	std::size_t counted{ 0 };
@@ -264,7 +264,7 @@ TEST (vote_router, vote_during_election_start_observes_representative)
 TEST (vote_router, vote_during_election_start_already_delivered)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash const routed{ 1 };
 	nano::block_hash const starting{ 2 };
 	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
@@ -290,7 +290,7 @@ TEST (vote_router, vote_during_election_start_already_delivered)
 TEST (vote_router, vote_repeated_hash)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash const routed{ 1 };
 	nano::block_hash const unmatched{ 2 };
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
@@ -309,7 +309,7 @@ TEST (vote_router, vote_repeated_hash)
 TEST (vote_router, vote_filter)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash const first{ 1 };
 	nano::block_hash const second{ 2 };
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
@@ -330,7 +330,7 @@ TEST (vote_router, vote_filter)
 TEST (vote_router, vote_max_hashes)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	std::vector<nano::block_hash> hashes;
 	std::vector<std::shared_ptr<nano::election>> elections;
 	for (uint64_t i = 1; i <= nano::vote::max_hashes; ++i)

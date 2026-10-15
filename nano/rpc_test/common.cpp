@@ -6,19 +6,19 @@
 #include <nano/test_common/system.hpp>
 #include <nano/test_common/testutil.hpp>
 
-std::shared_ptr<nano::node> nano::test::add_ipc_enabled_node (nano::test::system & system, nano::node_config & node_config, nano::node_flags const & node_flags)
+nano::node & nano::test::add_ipc_enabled_node (nano::test::system & system, nano::node_config & node_config, nano::node_flags const & node_flags)
 {
 	node_config.ipc_config->transport_tcp.enabled = true;
 	node_config.ipc_config->transport_tcp.port = system.get_available_port ();
 	return system.add_node (node_config, node_flags);
 }
 
-std::shared_ptr<nano::node> nano::test::add_ipc_enabled_node (nano::test::system & system, nano::node_config & node_config)
+nano::node & nano::test::add_ipc_enabled_node (nano::test::system & system, nano::node_config & node_config)
 {
 	return add_ipc_enabled_node (system, node_config, nano::node_flags ());
 }
 
-std::shared_ptr<nano::node> nano::test::add_ipc_enabled_node (nano::test::system & system)
+nano::node & nano::test::add_ipc_enabled_node (nano::test::system & system)
 {
 	nano::node_config node_config = system.default_config ();
 	return add_ipc_enabled_node (system, node_config);

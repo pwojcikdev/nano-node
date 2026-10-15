@@ -66,13 +66,13 @@ bool nano::test::check_block_response_count (nano::test::system & system, rpc_co
 	return size_count == blocks.size ();
 }
 
-nano::test::rpc_context nano::test::add_rpc (nano::test::system & system, std::shared_ptr<nano::node> const & node_a, rpc_options const & options)
+nano::test::rpc_context nano::test::add_rpc (nano::test::system & system, nano::node & node, rpc_options const & options)
 {
 	rpc_context ctx;
 	ctx.node_rpc_config = std::make_unique<nano::node_rpc_config> ();
-	ctx.ipc_server = std::make_shared<nano::ipc::ipc_server> (*node_a, *ctx.node_rpc_config);
+	ctx.ipc_server = std::make_shared<nano::ipc::ipc_server> (node, *ctx.node_rpc_config);
 
-	nano::rpc_config rpc_config (node_a->network_params.network, system.get_available_port (), options.enable_control);
+	nano::rpc_config rpc_config (node.network_params.network, system.get_available_port (), options.enable_control);
 	rpc_config.rpc_process.io_threads = 2;
 	if (options.num_ipc_connections)
 	{

@@ -25,7 +25,7 @@
 TEST (online_reps, basic)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
+	auto & node1 = system.add_node ();
 	// 1 sample of minimum weight
 	ASSERT_EQ (node1.config.online_weight_minimum, node1.online_reps.trended ());
 	ASSERT_EQ (0, node1.online_reps.online ());
@@ -46,7 +46,7 @@ TEST (online_reps, rep_crawler)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	auto & node1 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
 	auto vote = std::make_shared<nano::vote> (nano::dev::genesis_key.pub, nano::dev::genesis_key.prv, nano::milliseconds_since_epoch (), 0, std::vector<nano::block_hash>{ nano::dev::genesis->hash () });
 	ASSERT_EQ (0, node1.online_reps.online ());
 	// Without rep crawler
@@ -64,7 +64,7 @@ TEST (online_reps, election)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	auto & node1 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
 	// Start election
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -97,7 +97,7 @@ TEST (online_reps, vote_observed_once)
 	config.vote_cache_processor->enable = false; // Each election start queues a cache lookup that could deliver the cached vote a second time
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	auto blocks = nano::test::setup_independent_blocks (system, node, 3);
 	ASSERT_TRUE (nano::test::start_elections (system, node, blocks));
@@ -135,12 +135,12 @@ TEST (online_reps, vote_observed_once)
 TEST (online_reps, observe)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
 
 	// Add genesis representative
-	auto & node_rep = *system.add_node ();
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node_rep = system.add_node ();
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// The node should see that weight as online
 	ASSERT_TIMELY_EQ (10s, node.online_reps.online (), nano::dev::constants.genesis_amount);
@@ -150,11 +150,11 @@ TEST (online_reps, observe)
 TEST (online_reps, observe_multiple)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
 
-	auto & node_rep1 = *system.add_node (); // key1
-	auto & node_rep2 = *system.add_node (); // key2 & key3
+	auto & node_rep1 = system.add_node (); // key1
+	auto & node_rep2 = system.add_node (); // key2 & key3
 
 	auto const weight_1 = nano::nano_ratio * 1000;
 	auto const weight_2 = nano::nano_ratio * 1000000;
@@ -224,9 +224,9 @@ TEST (online_reps, observe_multiple)
 	}
 
 	// Add rep keys to nodes
-	system.wallet (1)->insert_adhoc (key1.prv);
-	system.wallet (2)->insert_adhoc (key2.prv);
-	system.wallet (2)->insert_adhoc (key3.prv);
+	system.wallet (1).insert_adhoc (key1.prv);
+	system.wallet (2).insert_adhoc (key2.prv);
+	system.wallet (2).insert_adhoc (key3.prv);
 
 	ASSERT_TIMELY_EQ (10s, node.online_reps.online (), weight_1 + weight_2 + weight_3);
 	ASSERT_ALWAYS_EQ (1s, node.online_reps.online (), weight_1 + weight_2 + weight_3);
@@ -236,9 +236,9 @@ TEST (online_reps, observe_multiple)
 TEST (online_reps, observe_local)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (10s, node.online_reps.online (), nano::dev::constants.genesis_amount);
 	ASSERT_ALWAYS_EQ (1s, node.online_reps.online (), nano::dev::constants.genesis_amount);
 }
@@ -247,7 +247,7 @@ TEST (online_reps, observe_local)
 TEST (online_reps, observe_slow)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
 
 	// Enough to reach quorum by a single vote
@@ -335,7 +335,7 @@ TEST (online_reps, observe_slow)
 TEST (online_reps, weight_change_recalculation)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
 
 	nano::keypair key1, key2;
@@ -406,7 +406,7 @@ TEST (online_reps, weight_change_recalculation)
 TEST (online_reps, weight_snapshot)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	nano::keypair rep1, rep2;
 	auto const weight1 = nano::nano_ratio * 1000;
@@ -474,7 +474,7 @@ TEST (online_reps, weight_snapshot)
 TEST (online_reps, online_stake)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Nothing votes, so the trended stake is the configured floor
 	auto const stake = node.online_reps.online_stake ();
@@ -491,7 +491,7 @@ TEST (online_reps, online_stake)
 TEST (online_reps, online_stake_classifies_weight)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	auto const stake = node.online_reps.online_stake ();
 
 	// No weight is neither principal nor tiered

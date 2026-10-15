@@ -263,7 +263,7 @@ TEST (telemetry, no_peers)
 {
 	nano::test::system system (1);
 
-	auto responses = system.nodes[0]->telemetry.get_all_telemetries ();
+	auto responses = system.node (0).telemetry.get_all_telemetries ();
 	ASSERT_TRUE (responses.empty ());
 }
 
@@ -271,26 +271,26 @@ TEST (telemetry, basic)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node_client = system.add_node (node_flags);
-	auto node_server = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
+	auto & node_server = system.add_node (node_flags);
 
 	// Request telemetry metrics
-	auto channel = node_client->network.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 
 	std::optional<nano::messages::telemetry_data> telemetry_data;
-	ASSERT_TIMELY (5s, telemetry_data = node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
-	ASSERT_EQ (node_server->get_node_id (), telemetry_data->node_id);
+	ASSERT_TIMELY (5s, telemetry_data = node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_EQ (node_server.get_node_id (), telemetry_data->node_id);
 
 	// Check the metrics are correct
-	ASSERT_TRUE (nano::test::compare_telemetry (*telemetry_data, *node_server));
+	ASSERT_TRUE (nano::test::compare_telemetry (*telemetry_data, node_server));
 
 	// Call again straight away
-	auto telemetry_data_2 = node_client->telemetry.get_telemetry (channel->get_remote_endpoint ());
+	auto telemetry_data_2 = node_client.telemetry.get_telemetry (channel->get_remote_endpoint ());
 	ASSERT_TRUE (telemetry_data_2);
 
 	// Call again straight away
-	auto telemetry_data_3 = node_client->telemetry.get_telemetry (channel->get_remote_endpoint ());
+	auto telemetry_data_3 = node_client.telemetry.get_telemetry (channel->get_remote_endpoint ());
 	ASSERT_TRUE (telemetry_data_3);
 
 	// we expect at least one consecutive repeat of telemetry
@@ -300,7 +300,7 @@ TEST (telemetry, basic)
 	WAIT (3s);
 
 	std::optional<nano::messages::telemetry_data> telemetry_data_4;
-	ASSERT_TIMELY (5s, telemetry_data_4 = node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_TIMELY (5s, telemetry_data_4 = node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
 	ASSERT_NE (*telemetry_data, *telemetry_data_4);
 }
 
@@ -308,36 +308,36 @@ TEST (telemetry, invalid_endpoint)
 {
 	nano::test::system system (2);
 
-	auto node_client = system.nodes.front ();
-	auto node_server = system.nodes.back ();
+	auto & node_client = system.node (0);
+	auto & node_server = system.node (system.nodes ().size () - 1);
 
-	node_client->telemetry.trigger ();
+	node_client.telemetry.trigger ();
 
 	// Give some time for nodes to exchange telemetry
 	WAIT (1s);
 
 	nano::endpoint endpoint = *nano::parse_endpoint ("::ffff:240.0.0.0:12345");
-	ASSERT_FALSE (node_client->telemetry.get_telemetry (endpoint));
+	ASSERT_FALSE (node_client.telemetry.get_telemetry (endpoint));
 }
 
 TEST (telemetry, disconnected)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node_client = system.add_node (node_flags);
-	auto node_server = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
+	auto & node_server = system.add_node (node_flags);
 
-	auto channel = node_client->network.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 
 	// Ensure telemetry is available before disconnecting
-	ASSERT_TIMELY (5s, node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_TIMELY (5s, node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
 
-	system.stop_node (*node_server);
+	system.stop_node (node_server);
 	ASSERT_TRUE (channel);
 
 	// Ensure telemetry from disconnected peer is removed
-	ASSERT_TIMELY (5s, !node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_TIMELY (5s, !node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
 }
 
 TEST (telemetry, dos_tcp)
@@ -345,10 +345,10 @@ TEST (telemetry, dos_tcp)
 	// Confirm that telemetry_reqs are not processed
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node_client = system.add_node (node_flags);
-	auto node_server = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
+	auto & node_server = system.add_node (node_flags);
 
-	auto channel = node_client->network.tcp_channels.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.tcp_channels.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 
 	nano::messages::telemetry_req message{ nano::dev::network_params.network };
@@ -360,36 +360,36 @@ TEST (telemetry, dos_tcp)
 	}
 
 	// Should process telemetry_req messages
-	ASSERT_TIMELY (5s, 1 < node_server->stats.count (nano::stat::type::message, nano::stat::detail::telemetry_req, nano::stat::dir::in));
+	ASSERT_TIMELY (5s, 1 < node_server.stats.count (nano::stat::type::message, nano::stat::detail::telemetry_req, nano::stat::dir::in));
 
 	// But not respond to all of them (by default there are 2 broadcasts per second in dev mode)
-	ASSERT_ALWAYS (1s, node_server->stats.count (nano::stat::type::message, nano::stat::detail::telemetry_ack, nano::stat::dir::out) < 7);
+	ASSERT_ALWAYS (1s, node_server.stats.count (nano::stat::type::message, nano::stat::detail::telemetry_ack, nano::stat::dir::out) < 7);
 }
 
 TEST (telemetry, disable_metrics)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node_client = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
 	node_flags.disable_providing_telemetry_metrics = true;
-	auto node_server = system.add_node (node_flags);
+	auto & node_server = system.add_node (node_flags);
 
 	// Try and request metrics from a node which is turned off but a channel is not closed yet
-	auto channel = node_client->network.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 
-	node_client->telemetry.trigger ();
+	node_client.telemetry.trigger ();
 
-	ASSERT_NEVER (1s, node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_NEVER (1s, node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
 
 	// It should still be able to receive metrics though
-	auto channel1 = node_server->network.find_node_id (node_client->get_node_id ());
+	auto channel1 = node_server.network.find_node_id (node_client.get_node_id ());
 	ASSERT_NE (nullptr, channel1);
 
 	std::optional<nano::messages::telemetry_data> telemetry_data;
-	ASSERT_TIMELY (5s, telemetry_data = node_server->telemetry.get_telemetry (channel1->get_remote_endpoint ()));
+	ASSERT_TIMELY (5s, telemetry_data = node_server.telemetry.get_telemetry (channel1->get_remote_endpoint ()));
 
-	ASSERT_TRUE (nano::test::compare_telemetry (*telemetry_data, *node_client));
+	ASSERT_TRUE (nano::test::compare_telemetry (*telemetry_data, node_client));
 }
 
 TEST (telemetry, max_possible_size)
@@ -397,41 +397,41 @@ TEST (telemetry, max_possible_size)
 	nano::test::system system;
 	nano::node_flags node_flags;
 	node_flags.disable_providing_telemetry_metrics = true;
-	auto node_client = system.add_node (node_flags);
-	auto node_server = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
+	auto & node_server = system.add_node (node_flags);
 
 	nano::messages::telemetry_data data;
 	data.unknown_data.resize (nano::messages::message_header::telemetry_size_mask.to_ulong () - nano::messages::telemetry_data::latest_size);
 
 	nano::messages::telemetry_ack message{ nano::dev::network_params.network, data };
 
-	auto channel = node_client->network.tcp_channels.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.tcp_channels.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 	channel->send (message, nano::transport::traffic_type::test, [] (boost::system::error_code const & ec, size_t size_a) {
 		ASSERT_FALSE (ec);
 	});
 
-	ASSERT_TIMELY_EQ (5s, 1, node_server->stats.count (nano::stat::type::message, nano::stat::detail::telemetry_ack, nano::stat::dir::in));
+	ASSERT_TIMELY_EQ (5s, 1, node_server.stats.count (nano::stat::type::message, nano::stat::detail::telemetry_ack, nano::stat::dir::in));
 }
 
 TEST (telemetry, maker_pruning)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node_client = system.add_node (node_flags);
+	auto & node_client = system.add_node (node_flags);
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 	nano::node_config config;
 	config.enable_voting = false;
-	auto node_server = system.add_node (config, node_flags);
+	auto & node_server = system.add_node (config, node_flags);
 
 	// Request telemetry metrics
-	auto channel = node_client->network.find_node_id (node_server->get_node_id ());
+	auto channel = node_client.network.find_node_id (node_server.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 
 	std::optional<nano::messages::telemetry_data> telemetry_data;
-	ASSERT_TIMELY (5s, telemetry_data = node_client->telemetry.get_telemetry (channel->get_remote_endpoint ()));
-	ASSERT_EQ (node_server->get_node_id (), telemetry_data->node_id);
+	ASSERT_TIMELY (5s, telemetry_data = node_client.telemetry.get_telemetry (channel->get_remote_endpoint ()));
+	ASSERT_EQ (node_server.get_node_id (), telemetry_data->node_id);
 
 	// Ensure telemetry response indicates pruned node
 	ASSERT_EQ (nano::messages::telemetry_maker::nf_pruned_node, telemetry_data->maker);
@@ -442,7 +442,7 @@ TEST (telemetry, maker_peering)
 	nano::test::system system;
 	nano::node_flags node_flags;
 	node_flags.peering_only = true;
-	auto & node = *system.add_node (node_flags);
+	auto & node = system.add_node (node_flags);
 
 	// A peering-only node advertises the peering maker and the no_ledger capability
 	ASSERT_EQ (nano::messages::telemetry_maker::nf_peering_node, node.local_telemetry ().maker);
@@ -452,7 +452,7 @@ TEST (telemetry, maker_peering)
 TEST (telemetry, invalid_signature)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto telemetry = node.local_telemetry ();
 	telemetry.block_count = 9999; // Change data so signature is no longer valid
@@ -467,7 +467,7 @@ TEST (telemetry, invalid_signature)
 TEST (telemetry, mismatched_node_id)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto telemetry = node.local_telemetry ();
 
@@ -482,8 +482,8 @@ TEST (telemetry, ongoing_broadcasts)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto & node1 = *system.add_node (node_flags);
-	auto & node2 = *system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
+	auto & node2 = system.add_node (node_flags);
 
 	ASSERT_TIMELY (5s, node1.stats.count (nano::stat::type::telemetry, nano::stat::detail::process) >= 3);
 	ASSERT_TIMELY (5s, node2.stats.count (nano::stat::type::telemetry, nano::stat::detail::process) >= 3)

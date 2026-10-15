@@ -89,7 +89,7 @@ public:
 		config.backlog_scan->enable = false;
 		// The cache is emptied before elections start, so no replay into them may overlap a measurement
 		config.vote_cache_processor->enable = false;
-		node = system.add_node (config);
+		node = &system.add_node (config);
 		channel = std::make_shared<nano::transport::inproc::channel> (*node, *node);
 
 		for (size_t i = 0; i < rep_count; ++i)
@@ -157,7 +157,7 @@ public:
 public:
 	dev_network network;
 	nano::test::system system;
-	std::shared_ptr<nano::node> node;
+	nano::node * node{ nullptr }; // Owned by the system
 	std::shared_ptr<nano::transport::channel> channel;
 	std::vector<nano::keypair> reps;
 	nano::block_list_t blocks; // One unconfirmed block per election

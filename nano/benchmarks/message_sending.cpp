@@ -84,7 +84,7 @@ public:
 	{
 		nano::node_flags flags;
 		flags.disable_connection_cleanup = true; // The sink channels never send anything, which would get them purged
-		node = system.add_node (system.default_config (), flags);
+		node = &system.add_node (system.default_config (), flags);
 
 		for (size_t i = 0; i < fanout_count; ++i)
 		{
@@ -136,7 +136,7 @@ public:
 public:
 	dev_network network;
 	nano::test::system system;
-	std::shared_ptr<nano::node> node;
+	nano::node * node{ nullptr }; // Owned by the system
 	std::vector<std::shared_ptr<nano::transport::channel>> fake_channels;
 	std::shared_ptr<nano::block> block;
 

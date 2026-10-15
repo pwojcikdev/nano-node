@@ -79,7 +79,7 @@ bool compare_blocks (auto const & blocks_a, auto const & blocks_b, int skip = 0)
 TEST (bootstrap_server, serve_account_blocks)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -121,7 +121,7 @@ TEST (bootstrap_server, serve_account_blocks)
 TEST (bootstrap_server, serve_hash)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -166,7 +166,7 @@ TEST (bootstrap_server, serve_hash)
 TEST (bootstrap_server, serve_hash_one)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -208,7 +208,7 @@ TEST (bootstrap_server, serve_hash_one)
 TEST (bootstrap_server, serve_end_of_chain)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -248,7 +248,7 @@ TEST (bootstrap_server, serve_end_of_chain)
 TEST (bootstrap_server, serve_missing)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -286,7 +286,7 @@ TEST (bootstrap_server, serve_missing)
 TEST (bootstrap_server, serve_multiple)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -347,7 +347,7 @@ TEST (bootstrap_server, serve_multiple)
 TEST (bootstrap_server, serve_account_info)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -393,7 +393,7 @@ TEST (bootstrap_server, serve_account_info)
 TEST (bootstrap_server, serve_account_info_missing)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -439,7 +439,7 @@ TEST (bootstrap_server, serve_account_info_missing)
 TEST (bootstrap_server, serve_frontiers)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -491,7 +491,7 @@ TEST (bootstrap_server, serve_frontiers)
 TEST (bootstrap_server, serve_frontiers_invalid_count)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -559,7 +559,7 @@ TEST (bootstrap_server, serve_frontiers_invalid_count)
 TEST (bootstrap_server, serve_blocks_random)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -608,7 +608,7 @@ TEST (bootstrap_server, serve_blocks_random)
 TEST (bootstrap_server, serve_blocks_random_empty)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -639,7 +639,7 @@ TEST (bootstrap_server, serve_blocks_random_empty)
 TEST (bootstrap_server, serve_blocks_random_invalid)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -664,7 +664,7 @@ TEST (bootstrap_server, serve_blocks_random_invalid)
 TEST (bootstrap_server, serve_topo_index)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -737,7 +737,7 @@ TEST (bootstrap_server, serve_topo_index)
 TEST (bootstrap_server, serve_topo_index_empty)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);
@@ -766,7 +766,7 @@ TEST (bootstrap_server, serve_topo_index_empty)
 TEST (bootstrap_server, serve_topo_index_invalid_count)
 {
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	responses_helper responses;
 	responses.connect (node.bootstrap_server);

@@ -28,7 +28,7 @@ using namespace std::chrono_literals;
 TEST (block_processor, add)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto latest = nano::dev::genesis->hash ();
 	auto balance = nano::dev::constants.genesis_amount;
@@ -66,7 +66,7 @@ TEST (block_processor, add)
 TEST (block_processor, add_insufficient_work)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	nano::keypair key;
 	nano::block_builder builder;
@@ -92,7 +92,7 @@ TEST (block_processor, add_insufficient_work)
 TEST (block_processor, add_blocking)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto latest = nano::dev::genesis->hash ();
 	auto balance = nano::dev::constants.genesis_amount;
@@ -126,7 +126,7 @@ TEST (block_processor, add_blocking)
 TEST (block_processor, tags)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	std::mutex mutex;
 	std::vector<std::pair<nano::block_hash, std::string>> observed;
@@ -211,7 +211,7 @@ TEST (block_processor, add_blocking_overfill)
 	nano::node_config node_config;
 	// Queue size 0 guarantees immediate rejection
 	node_config.block_processor->max_system_queue = 0;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	nano::keypair key;
 	nano::block_builder builder;
@@ -236,7 +236,7 @@ TEST (block_processor, add_blocking_overfill)
 TEST (block_processor, add_many)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto latest = nano::dev::genesis->hash ();
 	auto balance = nano::dev::constants.genesis_amount;
@@ -290,7 +290,7 @@ TEST (block_processor, add_many_overfill)
 	nano::node_config node_config;
 	// Only 4 blocks fit in the system queue, remaining will be dropped
 	node_config.block_processor->max_system_queue = 4;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto latest = nano::dev::genesis->hash ();
 	auto balance = nano::dev::constants.genesis_amount;
@@ -326,7 +326,7 @@ TEST (block_processor, add_many_overfill)
 TEST (block_processor, add_many_mixed_work)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	auto latest = nano::dev::genesis->hash ();
 	auto balance = nano::dev::constants.genesis_amount;
@@ -392,7 +392,7 @@ TEST (block_processor, add_many_mixed_work)
 TEST (block_processor, add_many_empty)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	std::deque<std::shared_ptr<nano::block>> empty;
 	auto result = node.block_processor.add_many (empty, nano::block_source::live);
@@ -408,7 +408,7 @@ TEST (block_processor, add_many_empty)
 TEST (block_processor, size_per_channel)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Freeze processing so queued blocks stay in place for deterministic size checks
 	node.block_processor.stop ();
@@ -466,7 +466,7 @@ TEST (block_processor, backlog_throttling)
 	// Allow at most 4 blocks per second when throttling
 	node_config.block_processor->batch_size = 1;
 	node_config.block_processor->backlog_throttle = 500ms;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	const int howmany_blocks = 2;
 	const int howmany_chains = 5;

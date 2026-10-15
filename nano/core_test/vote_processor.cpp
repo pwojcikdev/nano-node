@@ -32,7 +32,7 @@ TEST (vote_processor, codes)
 	node_config.backlog_scan->enable = false;
 	node_config.hinted_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto blocks = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, { blocks[0] }, nano::vote::timestamp_min * 1, 0);
@@ -69,7 +69,7 @@ TEST (vote_processor, codes)
 TEST (vote_processor, invalid_signature)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	nano::keypair key;
 	auto vote = std::make_shared<nano::vote> (key.pub, key.prv, nano::vote::timestamp_min * 1, 0, std::vector<nano::block_hash>{ chain[0]->hash () });
@@ -92,7 +92,7 @@ TEST (vote_processor, overflow)
 	nano::test::system system;
 	nano::node_flags node_flags;
 	node_flags.vote_processor_capacity = 1;
-	auto & node (*system.add_node (node_flags));
+	auto & node (system.add_node (node_flags));
 	nano::keypair key;
 	auto vote = nano::test::make_vote (key, { nano::dev::genesis }, nano::vote::timestamp_min * 1, 0);
 	auto channel (std::make_shared<nano::transport::inproc::channel> (node, node));
@@ -119,7 +119,7 @@ TEST (vote_processor, overflow)
 TEST (vote_processor, weights)
 {
 	nano::test::system system (4);
-	auto & node (*system.nodes[0]);
+	auto & node = system.node (0);
 
 	// Create representatives of different weight levels
 	auto const stake = nano::dev::genesis->balance ().number ();
@@ -131,16 +131,16 @@ TEST (vote_processor, weights)
 	nano::keypair key1;
 	nano::keypair key2;
 
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (1)->insert_adhoc (key0.prv);
-	system.wallet (2)->insert_adhoc (key1.prv);
-	system.wallet (3)->insert_adhoc (key2.prv);
-	system.wallet (1)->set_representative (key0.pub);
-	system.wallet (2)->set_representative (key1.pub);
-	system.wallet (3)->set_representative (key2.pub);
-	system.wallet (0)->send_sync (nano::dev::genesis_key.pub, key0.pub, level0);
-	system.wallet (0)->send_sync (nano::dev::genesis_key.pub, key1.pub, level1);
-	system.wallet (0)->send_sync (nano::dev::genesis_key.pub, key2.pub, level2);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (key0.prv);
+	system.wallet (2).insert_adhoc (key1.prv);
+	system.wallet (3).insert_adhoc (key2.prv);
+	system.wallet (1).set_representative (key0.pub);
+	system.wallet (2).set_representative (key1.pub);
+	system.wallet (3).set_representative (key2.pub);
+	system.wallet (0).send_sync (nano::dev::genesis_key.pub, key0.pub, level0);
+	system.wallet (0).send_sync (nano::dev::genesis_key.pub, key1.pub, level1);
+	system.wallet (0).send_sync (nano::dev::genesis_key.pub, key2.pub, level2);
 
 	// Wait for representatives
 	ASSERT_TIMELY_EQ (10s, node.ledger.rep_weights.get_all ().size (), 4);
@@ -164,7 +164,7 @@ TEST (vote_processor, election)
 	node_config.priority_scheduler->enable = false;
 	node_config.hinted_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto blocks = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto & block = blocks[0];
@@ -207,7 +207,7 @@ TEST (vote_processor, multiple_elections)
 	node_config.priority_scheduler->enable = false;
 	node_config.hinted_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto blocks = nano::test::setup_chain (system, node, 4, nano::dev::genesis_key, false);
 	auto & block1 = blocks[0];
@@ -249,7 +249,7 @@ TEST (vote_processor, multiple_elections)
 TEST (vote_processor, large_votes)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 
 	const int count = 32;
 	auto blocks = nano::test::setup_chain (system, node, count, nano::dev::genesis_key, /* do not confirm */ false);
@@ -290,7 +290,7 @@ std::shared_ptr<nano::block> make_genesis_send (nano::test::system & system)
 TEST (vote_processor, context_carries_origin)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Any vote and any peer channel will do, the lookup only passes them through
 	auto const vote = nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis });
@@ -313,7 +313,7 @@ TEST (vote_processor, context_carries_origin)
 TEST (vote_processor, context_weight_and_tier)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Twice the principal minimum puts a representative in the lowest tier, genesis keeps the rest of the supply
 	auto const amount = node.minimum_principal_weight () * 2;
@@ -344,7 +344,7 @@ TEST (vote_processor, context_principal_minimum)
 	// Apply the real principal rule instead of the dev default that counts every representative
 	nano::node_flags flags;
 	flags.all_reps_principal = false;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 
 	// One representative sits exactly at the minimum, another one raw above it
 	auto const minimum = node.minimum_principal_weight ();
@@ -382,7 +382,7 @@ TEST (vote_processor, context_all_reps_principal)
 	// Set the flag explicitly rather than relying on the dev default
 	nano::node_flags flags;
 	flags.all_reps_principal = true;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 
 	// An account nobody delegated to
 	nano::keypair unfunded;
@@ -406,23 +406,22 @@ TEST (vote_processor, context_bootstrap_weight)
 	flags.all_reps_principal = false;
 
 	// Never started, so no background thread reads the bootstrap table while the test fills it
-	auto node = std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, flags);
-	system.register_node (node);
+	auto & node = system.add_node ({ .flags = flags, .connect = false, .start = false });
 
 	// Keep the ledger below the bootstrap height and preconfigure a representative just above the principal minimum
 	nano::keypair rep;
-	auto const weight = node->minimum_principal_weight () + 1;
-	node->ledger.bootstrap_weights.max_blocks = node->ledger.block_count () + 1;
-	node->ledger.bootstrap_weights.representatives[rep.pub] = weight;
+	auto const weight = node.minimum_principal_weight () + 1;
+	node.ledger.bootstrap_weights.max_blocks = node.ledger.block_count () + 1;
+	node.ledger.bootstrap_weights.representatives[rep.pub] = weight;
 
 	// The preconfigured representative gets its bootstrap weight, which makes it principal with the lowest tier
-	auto const bootstrapped = node->vote_processor.context (nano::test::make_vote (rep, { nano::dev::genesis }), nullptr, nano::vote_source::live);
+	auto const bootstrapped = node.vote_processor.context (nano::test::make_vote (rep, { nano::dev::genesis }), nullptr, nano::vote_source::live);
 	ASSERT_EQ (weight, bootstrapped.weight);
 	ASSERT_TRUE (bootstrapped.principal);
 	ASSERT_EQ (nano::rep_tier::tier_1, bootstrapped.tier);
 
 	// The ledger's own weight does not count until the bootstrap height is reached, not even for genesis
-	auto const genesis = node->vote_processor.context (nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis }), nullptr, nano::vote_source::live);
+	auto const genesis = node.vote_processor.context (nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis }), nullptr, nano::vote_source::live);
 	ASSERT_EQ (0, genesis.weight);
 	ASSERT_FALSE (genesis.principal);
 	ASSERT_EQ (nano::rep_tier::none, genesis.tier);
@@ -432,7 +431,7 @@ TEST (vote_processor, context_bootstrap_weight)
 TEST (vote_cache_processor, delivers_cached_vote)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	auto send = make_genesis_send (system);
 
 	// Cached before the block reaches the ledger, so any election for it starts after the vote is cached
@@ -449,7 +448,7 @@ TEST (vote_cache_processor, disabled)
 	nano::test::system system;
 	auto config = system.default_config ();
 	config.vote_cache_processor->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 	auto send = make_genesis_send (system);
 
 	// Cached before the block reaches the ledger, so any election for it starts after the vote is cached

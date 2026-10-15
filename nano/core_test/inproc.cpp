@@ -24,10 +24,10 @@ using namespace std::chrono_literals;
 TEST (inproc, delivers_repeats)
 {
 	nano::test::system system{ 1 };
-	auto & node0 = *system.nodes[0];
+	auto & node0 = system.node (0);
 	// A node in a separate system does not connect to node0 over TCP, so the inproc channel is their only link
 	nano::test::system system1{ 1 };
-	auto & node1 = *system1.nodes[0];
+	auto & node1 = system1.node (0);
 	nano::transport::inproc::channel channel{ node0, node1 };
 
 	nano::block_builder builder;
@@ -59,7 +59,7 @@ TEST (inproc, delivers_repeats)
 TEST (inproc, drops_insufficient_work)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::transport::inproc::channel channel{ node, node };
 
 	nano::block_builder builder;
@@ -86,7 +86,7 @@ TEST (inproc, drops_insufficient_work)
 TEST (inproc, send_callback)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::transport::inproc::channel channel{ node, node };
 
 	nano::messages::keepalive const keepalive{ nano::dev::network_params.network };

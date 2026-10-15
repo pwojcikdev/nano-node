@@ -24,7 +24,7 @@ TEST (backlog, population)
 	std::unordered_set<nano::account> activated;
 
 	nano::test::system system{};
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	node.backlog_scan.batch_activated.add ([&] (auto const & batch) {
 		nano::lock_guard<nano::mutex> lock{ mutex };
@@ -61,7 +61,7 @@ TEST (backlog, election_activation)
 {
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair key;
 	nano::block_builder builder;
 	auto send = builder

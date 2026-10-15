@@ -75,15 +75,15 @@ TEST (node, null_account)
 TEST (node, stop)
 {
 	nano::test::system system (1);
-	ASSERT_NE (0, system.nodes[0]->wallets.wallet_count ());
-	system.stop_node (*system.nodes[0]);
+	ASSERT_NE (0, system.node (0).wallets.wallet_count ());
+	system.stop_node (system.node (0));
 	ASSERT_TRUE (true);
 }
 
 TEST (node, work_generate)
 {
 	nano::test::system system (1);
-	auto & node (*system.nodes[0]);
+	auto & node (system.node (0));
 	nano::block_hash root{ 1 };
 	nano::work_version version{ nano::work_version::work_1 };
 	{
@@ -111,7 +111,6 @@ TEST (node, block_store_path_failure)
 	auto path (nano::unique_path ());
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
 	auto node (std::make_shared<nano::node> (system.get_available_port (), path, pool, nano::node_flags{}));
-	system.register_node (node);
 	ASSERT_EQ (0, node->wallets.wallet_count ());
 }
 
@@ -128,7 +127,7 @@ TEST (node, password_fanout)
 	config.peering_port = system.get_available_port ();
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
 	config.password_fanout = 10;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 	auto wallet (node.wallets.create (100));
 	ASSERT_EQ (10, wallet->store.password.values.size ());
 }
@@ -136,59 +135,59 @@ TEST (node, password_fanout)
 TEST (node, balance)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto transaction = system.nodes[0]->ledger.tx_begin_write ();
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max (), system.nodes[0]->ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto transaction = system.node (0).ledger.tx_begin_write ();
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max (), system.node (0).ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 }
 
 TEST (node, send_unkeyed)
 {
 	nano::test::system system (1);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->lock ();
-	ASSERT_EQ (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, system.nodes[0]->config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).lock ();
+	ASSERT_EQ (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, system.node (0).config.receive_minimum.number ()));
 }
 
 TEST (node, send_self)
 {
 	nano::test::system system (1);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (key2.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, system.nodes[0]->config.receive_minimum.number ()));
-	ASSERT_TIMELY (10s, !system.nodes[0]->balance (key2.pub).is_zero ());
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.nodes[0]->config.receive_minimum.number (), system.nodes[0]->balance (nano::dev::genesis_key.pub));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key2.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, system.node (0).config.receive_minimum.number ()));
+	ASSERT_TIMELY (10s, !system.node (0).balance (key2.pub).is_zero ());
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.node (0).config.receive_minimum.number (), system.node (0).balance (nano::dev::genesis_key.pub));
 }
 
 TEST (node, send_single)
 {
 	nano::test::system system (2);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (1)->insert_adhoc (key2.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, system.nodes[0]->config.receive_minimum.number ()));
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.nodes[0]->config.receive_minimum.number (), system.nodes[0]->balance (nano::dev::genesis_key.pub));
-	ASSERT_TRUE (system.nodes[0]->balance (key2.pub).is_zero ());
-	ASSERT_TIMELY (10s, !system.nodes[0]->balance (key2.pub).is_zero ());
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, system.node (0).config.receive_minimum.number ()));
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.node (0).config.receive_minimum.number (), system.node (0).balance (nano::dev::genesis_key.pub));
+	ASSERT_TRUE (system.node (0).balance (key2.pub).is_zero ());
+	ASSERT_TIMELY (10s, !system.node (0).balance (key2.pub).is_zero ());
 }
 
 TEST (node, send_single_observing_peer)
 {
 	nano::test::system system (3);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (1)->insert_adhoc (key2.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, system.nodes[0]->config.receive_minimum.number ()));
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.nodes[0]->config.receive_minimum.number (), system.nodes[0]->balance (nano::dev::genesis_key.pub));
-	ASSERT_TRUE (system.nodes[0]->balance (key2.pub).is_zero ());
-	ASSERT_TIMELY (10s, std::all_of (system.nodes.begin (), system.nodes.end (), [&] (std::shared_ptr<nano::node> const & node_a) { return !node_a->balance (key2.pub).is_zero (); }));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, system.node (0).config.receive_minimum.number ()));
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - system.node (0).config.receive_minimum.number (), system.node (0).balance (nano::dev::genesis_key.pub));
+	ASSERT_TRUE (system.node (0).balance (key2.pub).is_zero ());
+	ASSERT_TIMELY (10s, std::ranges::all_of (system.nodes (), [&] (nano::node & node_a) { return !node_a.balance (key2.pub).is_zero (); }));
 }
 
 TEST (node, send_out_of_order)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	nano::keypair key2;
 	nano::send_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -215,18 +214,18 @@ TEST (node, send_out_of_order)
 	node1.process_active (send3);
 	node1.process_active (send2);
 	node1.process_active (send1);
-	ASSERT_TIMELY (10s, std::all_of (system.nodes.begin (), system.nodes.end (), [&] (std::shared_ptr<nano::node> const & node_a) { return node_a->balance (nano::dev::genesis_key.pub) == nano::dev::constants.genesis_amount - node1.config.receive_minimum.number () * 3; }));
+	ASSERT_TIMELY (10s, std::ranges::all_of (system.nodes (), [&] (nano::node & node_a) { return node_a.balance (nano::dev::genesis_key.pub) == nano::dev::constants.genesis_amount - node1.config.receive_minimum.number () * 3; }));
 }
 
 TEST (node, quick_confirm)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	nano::keypair key;
 	nano::block_hash previous (node1.latest (nano::dev::genesis_key.pub));
 	auto genesis_start_balance (node1.balance (nano::dev::genesis_key.pub));
-	system.wallet (0)->insert_adhoc (key.prv);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Wait for online weight to stabilize after wallet insertion
 	ASSERT_TIMELY (5s, node1.online_reps.online () >= genesis_start_balance);
@@ -249,10 +248,10 @@ TEST (node, quick_confirm)
 TEST (node, node_receive_quorum)
 {
 	nano::test::system system (1);
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	nano::keypair key;
 	nano::block_hash previous (node1.latest (nano::dev::genesis_key.pub));
-	system.wallet (0)->insert_adhoc (key.prv);
+	system.wallet (0).insert_adhoc (key.prv);
 	auto send = nano::send_block_builder ()
 				.previous (previous)
 				.destination (key.pub)
@@ -271,9 +270,9 @@ TEST (node, node_receive_quorum)
 	nano::test::system system2;
 	system2.add_node ();
 
-	system2.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system2.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TRUE (node1.balance (key.pub).is_zero ());
-	node1.network.tcp_channels.start_tcp (system2.nodes[0]->network.endpoint ());
+	node1.network.tcp_channels.start_tcp (system2.node (0).network.endpoint ());
 	while (node1.balance (key.pub).is_zero ())
 	{
 		ASSERT_NO_ERROR (system.poll ());
@@ -290,23 +289,21 @@ TEST (node, auto_bootstrap)
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
 	node_flags.disable_lazy_bootstrap = true;
-	auto node0 = system.add_node (config, node_flags);
+	auto & node0 = system.add_node (config, node_flags);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (key2.prv);
-	auto send1 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node0->config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key2.prv);
+	auto send1 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node0.config.receive_minimum.number ()));
 	ASSERT_NE (nullptr, send1);
-	ASSERT_TIMELY_EQ (10s, node0->balance (key2.pub), node0->config.receive_minimum.number ());
-	auto node1 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, node_flags));
-	node1->start ();
-	system.nodes.push_back (node1);
-	ASSERT_NE (nullptr, nano::test::establish_tcp (system, *node1, node0->network.endpoint ()));
-	ASSERT_TIMELY_EQ (10s, node1->balance (key2.pub), node0->config.receive_minimum.number ());
-	ASSERT_TRUE (node1->block_or_pruned_exists (send1->hash ()));
+	ASSERT_TIMELY_EQ (10s, node0.balance (key2.pub), node0.config.receive_minimum.number ());
+	auto & node1 = system.add_node ({ .flags = node_flags, .connect = false });
+	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node1, node0.network.endpoint ()));
+	ASSERT_TIMELY_EQ (10s, node1.balance (key2.pub), node0.config.receive_minimum.number ());
+	ASSERT_TRUE (node1.block_or_pruned_exists (send1->hash ()));
 	// Wait block receive
-	ASSERT_TIMELY_EQ (5s, node1->ledger.block_count (), 3);
+	ASSERT_TIMELY_EQ (5s, node1.ledger.block_count (), 3);
 	// Confirmation for all blocks
-	ASSERT_TIMELY_EQ (5s, node1->ledger.cemented_count (), 3);
+	ASSERT_TIMELY_EQ (5s, node1.ledger.cemented_count (), 3);
 }
 
 TEST (node, auto_bootstrap_reverse)
@@ -318,16 +315,14 @@ TEST (node, auto_bootstrap_reverse)
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
 	node_flags.disable_lazy_bootstrap = true;
-	auto node0 = system.add_node (config, node_flags);
+	auto & node0 = system.add_node (config, node_flags);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (key2.prv);
-	auto node1 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, node_flags));
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node0->config.receive_minimum.number ()));
-	node1->start ();
-	system.nodes.push_back (node1);
-	ASSERT_NE (nullptr, nano::test::establish_tcp (system, *node0, node1->network.endpoint ()));
-	ASSERT_TIMELY_EQ (10s, node1->balance (key2.pub), node0->config.receive_minimum.number ());
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key2.prv);
+	auto & node1 = system.add_node ({ .flags = node_flags, .connect = false });
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node0.config.receive_minimum.number ()));
+	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node0, node1.network.endpoint ()));
+	ASSERT_TIMELY_EQ (10s, node1.balance (key2.pub), node0.config.receive_minimum.number ());
 }
 
 TEST (node, merge_peers)
@@ -336,50 +331,50 @@ TEST (node, merge_peers)
 	std::array<nano::endpoint, 8> endpoints;
 	endpoints.fill (nano::endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ()));
 	endpoints[0] = nano::endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ());
-	system.nodes[0]->network.merge_peers (endpoints);
-	ASSERT_EQ (0, system.nodes[0]->network.size ());
+	system.node (0).network.merge_peers (endpoints);
+	ASSERT_EQ (0, system.node (0).network.size ());
 }
 
 TEST (node, search_receivable)
 {
 	nano::test::system system (1);
-	auto node (system.nodes[0]);
+	auto & node = system.node (0);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
-	system.wallet (0)->insert_adhoc (key2.prv);
-	ASSERT_FALSE (system.wallet (0)->search_receivable ());
-	ASSERT_TIMELY (10s, !node->balance (key2.pub).is_zero ());
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (key2.prv);
+	ASSERT_FALSE (system.wallet (0).search_receivable ());
+	ASSERT_TIMELY (10s, !node.balance (key2.pub).is_zero ());
 }
 
 TEST (node, search_receivable_same)
 {
 	nano::test::system system (1);
-	auto node (system.nodes[0]);
+	auto & node = system.node (0);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
-	system.wallet (0)->insert_adhoc (key2.prv);
-	ASSERT_FALSE (system.wallet (0)->search_receivable ());
-	ASSERT_TIMELY_EQ (10s, node->balance (key2.pub), 2 * node->config.receive_minimum.number ());
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (key2.prv);
+	ASSERT_FALSE (system.wallet (0).search_receivable ());
+	ASSERT_TIMELY_EQ (10s, node.balance (key2.pub), 2 * node.config.receive_minimum.number ());
 }
 
 TEST (node, search_receivable_multiple)
 {
 	nano::test::system system (1);
-	auto node (system.nodes[0]);
+	auto & node = system.node (0);
 	nano::keypair key2;
 	nano::keypair key3;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (key3.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key3.pub, node->config.receive_minimum.number ()));
-	ASSERT_TIMELY (10s, !node->balance (key3.pub).is_zero ());
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (key3.pub, key2.pub, node->config.receive_minimum.number ()));
-	system.wallet (0)->insert_adhoc (key2.prv);
-	ASSERT_FALSE (system.wallet (0)->search_receivable ());
-	ASSERT_TIMELY_EQ (10s, node->balance (key2.pub), 2 * node->config.receive_minimum.number ());
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key3.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key3.pub, node.config.receive_minimum.number ()));
+	ASSERT_TIMELY (10s, !node.balance (key3.pub).is_zero ());
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (key3.pub, key2.pub, node.config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (key2.prv);
+	ASSERT_FALSE (system.wallet (0).search_receivable ());
+	ASSERT_TIMELY_EQ (10s, node.balance (key2.pub), 2 * node.config.receive_minimum.number ());
 }
 
 TEST (node, search_receivable_confirmed)
@@ -388,25 +383,25 @@ TEST (node, search_receivable_confirmed)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
-	auto send1 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
+	auto send1 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
 	ASSERT_NE (nullptr, send1);
-	ASSERT_TIMELY (5s, nano::test::confirmed (*node, { send1 }));
+	ASSERT_TIMELY (5s, nano::test::confirmed (node, { send1 }));
 
-	auto send2 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
+	auto send2 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
 	ASSERT_NE (nullptr, send2);
-	ASSERT_TIMELY (5s, nano::test::confirmed (*node, { send2 }));
+	ASSERT_TIMELY (5s, nano::test::confirmed (node, { send2 }));
 
-	system.wallet (0)->remove_account (nano::dev::genesis_key.pub);
+	system.wallet (0).remove_account (nano::dev::genesis_key.pub);
 
-	system.wallet (0)->insert_adhoc (key2.prv);
-	ASSERT_FALSE (system.wallet (0)->search_receivable ());
-	ASSERT_TIMELY (5s, !node->vote_router.active (send1->hash ()));
-	ASSERT_TIMELY (5s, !node->vote_router.active (send2->hash ()));
-	ASSERT_TIMELY_EQ (5s, node->balance (key2.pub), 2 * node->config.receive_minimum.number ());
+	system.wallet (0).insert_adhoc (key2.prv);
+	ASSERT_FALSE (system.wallet (0).search_receivable ());
+	ASSERT_TIMELY (5s, !node.vote_router.active (send1->hash ()));
+	ASSERT_TIMELY (5s, !node.vote_router.active (send2->hash ()));
+	ASSERT_TIMELY_EQ (5s, node.balance (key2.pub), 2 * node.config.receive_minimum.number ());
 }
 
 TEST (node, search_receivable_pruned)
@@ -415,58 +410,58 @@ TEST (node, search_receivable_pruned)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto node1 = system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::node_flags node_flags;
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 	nano::node_config config;
 	config.peering_port = system.get_available_port ();
 	config.enable_voting = false; // Remove after allowing pruned voting
-	auto node2 = system.add_node (config, node_flags);
+	auto & node2 = system.add_node (config, node_flags);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto send1 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node2->config.receive_minimum.number ()));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto send1 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node2.config.receive_minimum.number ()));
 	ASSERT_NE (nullptr, send1);
-	auto send2 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node2->config.receive_minimum.number ()));
+	auto send2 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node2.config.receive_minimum.number ()));
 	ASSERT_NE (nullptr, send2);
 
 	// Confirmation
-	ASSERT_TIMELY (10s, node1->active.empty () && node2->active.empty ());
-	ASSERT_TIMELY (5s, node1->ledger.cemented.block_exists_or_pruned (node1->ledger.tx_begin_read (), send2->hash ()));
-	ASSERT_TIMELY_EQ (5s, node2->ledger.cemented_count (), 3);
-	system.wallet (0)->remove_account (nano::dev::genesis_key.pub);
+	ASSERT_TIMELY (10s, node1.active.empty () && node2.active.empty ());
+	ASSERT_TIMELY (5s, node1.ledger.cemented.block_exists_or_pruned (node1.ledger.tx_begin_read (), send2->hash ()));
+	ASSERT_TIMELY_EQ (5s, node2.ledger.cemented_count (), 3);
+	system.wallet (0).remove_account (nano::dev::genesis_key.pub);
 
 	// Pruning
 	{
-		auto transaction = node2->ledger.tx_begin_write ();
-		ASSERT_EQ (1, node2->ledger.pruning_action (transaction, send1->hash (), 1));
+		auto transaction = node2.ledger.tx_begin_write ();
+		ASSERT_EQ (1, node2.ledger.pruning_action (transaction, send1->hash (), 1));
 	}
-	ASSERT_EQ (1, node2->ledger.pruned_count ());
-	ASSERT_TRUE (node2->block_or_pruned_exists (send1->hash ())); // true for pruned
+	ASSERT_EQ (1, node2.ledger.pruned_count ());
+	ASSERT_TRUE (node2.block_or_pruned_exists (send1->hash ())); // true for pruned
 
 	// Receive pruned block
-	system.wallet (1)->insert_adhoc (key2.prv);
-	ASSERT_FALSE (system.wallet (1)->search_receivable ());
-	ASSERT_TIMELY_EQ (10s, node2->balance (key2.pub), 2 * node2->config.receive_minimum.number ());
+	system.wallet (1).insert_adhoc (key2.prv);
+	ASSERT_FALSE (system.wallet (1).search_receivable ());
+	ASSERT_TIMELY_EQ (10s, node2.balance (key2.pub), 2 * node2.config.receive_minimum.number ());
 }
 
 TEST (node, unlock_search)
 {
 	nano::test::system system (1);
-	auto node (system.nodes[0]);
+	auto & node = system.node (0);
 	nano::keypair key2;
-	nano::uint128_t balance (node->balance (nano::dev::genesis_key.pub));
-	system.wallet (0)->rekey ("");
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node->config.receive_minimum.number ()));
-	ASSERT_TIMELY (10s, node->balance (nano::dev::genesis_key.pub) != balance);
-	ASSERT_TIMELY (10s, node->active.empty ());
-	system.wallet (0)->insert_adhoc (key2.prv);
-	system.wallet (0)->lock ();
+	nano::uint128_t balance (node.balance (nano::dev::genesis_key.pub));
+	system.wallet (0).rekey ("");
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node.config.receive_minimum.number ()));
+	ASSERT_TIMELY (10s, node.balance (nano::dev::genesis_key.pub) != balance);
+	ASSERT_TIMELY (10s, node.active.empty ());
+	system.wallet (0).insert_adhoc (key2.prv);
+	system.wallet (0).lock ();
 	{
-		ASSERT_FALSE (system.wallet (0)->enter_password (""));
+		ASSERT_FALSE (system.wallet (0).enter_password (""));
 	}
-	ASSERT_TIMELY (10s, !node->balance (key2.pub).is_zero ());
+	ASSERT_TIMELY (10s, !node.balance (key2.pub).is_zero ());
 }
 
 TEST (node, working)
@@ -478,8 +473,8 @@ TEST (node, working)
 TEST (node, confirm_locked)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->enter_password ("1");
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).enter_password ("1");
 	auto block = nano::send_block_builder ()
 				 .previous (0)
 				 .destination (0)
@@ -487,7 +482,7 @@ TEST (node, confirm_locked)
 				 .sign (nano::keypair ().prv, 0)
 				 .work (0)
 				 .build ();
-	system.nodes[0]->network.flood_block (block, nano::transport::traffic_type::test);
+	system.node (0).network.flood_block (block, nano::transport::traffic_type::test);
 }
 
 TEST (node_config, random_rep)
@@ -504,9 +499,9 @@ TEST (node, expire)
 	std::weak_ptr<nano::node> node0;
 	{
 		nano::test::system system (1);
-		node0 = system.nodes[0];
-		auto & node1 (*system.nodes[0]);
-		system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+		node0 = system.node (0).shared ();
+		auto & node1 (system.node (0));
+		system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	}
 	ASSERT_TRUE (node0.expired ());
 }
@@ -514,13 +509,13 @@ TEST (node, expire)
 TEST (node, coherent_observer)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	node1.observers.block_confirmed.add ([&node1] (nano::block_confirmation_info const & confirmation_a) {
 		ASSERT_TRUE (node1.ledger.any.block_exists (node1.ledger.tx_begin_read (), confirmation_a.status.winner->hash ()));
 	});
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key;
-	system.wallet (0)->send_action (nano::dev::genesis_key.pub, key.pub, 1);
+	system.wallet (0).send_action (nano::dev::genesis_key.pub, key.pub, 1);
 }
 
 /**
@@ -538,7 +533,7 @@ TEST (node, coherent_observer)
 TEST (node, fork_publish)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	nano::keypair key1;
 	nano::send_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -567,7 +562,7 @@ TEST (node, fork_publish)
 	// Ensure both forks have actually joined the same election before the genesis rep starts voting
 	ASSERT_TIMELY_EQ (5s, election->blocks ().size (), 2);
 	// Insert the genesis key so voting only begins once both forks are in the election
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	// Wait until the genesis rep activated & makes vote
 	ASSERT_TIMELY_EQ (5s, election->votes ().size (), 1);
 	auto votes1 (election->votes ());
@@ -603,7 +598,7 @@ TEST (node, fork_publish)
 TEST (node, fork_publish_inactive)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::keypair key1;
 	nano::keypair key2;
 
@@ -660,8 +655,8 @@ TEST (node, fork_publish_inactive)
 TEST (node, fork_keep)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	auto & node1 (system.node (0));
+	auto & node2 (system.node (1));
 	ASSERT_EQ (1, node1.network.size ());
 	nano::keypair key1;
 	nano::keypair key2;
@@ -685,7 +680,7 @@ TEST (node, fork_keep)
 	node2.process_active (builder.make_block ().from (*send1).build ());
 	ASSERT_TIMELY_EQ (5s, 1, node1.active.size ());
 	ASSERT_TIMELY_EQ (5s, 1, node2.active.size ());
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	// Fill node with forked blocks
 	node1.process_active (send2);
 	ASSERT_TIMELY (5s, node1.active.active (*send2));
@@ -723,8 +718,8 @@ TEST (node, fork_keep)
 TEST (node, fork_flip)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	auto & node1 (system.node (0));
+	auto & node2 (system.node (1));
 	ASSERT_EQ (1, node1.network.size ());
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -749,7 +744,7 @@ TEST (node, fork_flip)
 	node2.inbound (publish2, nano::test::fake_channel (node2));
 	ASSERT_TIMELY_EQ (5s, 1, node1.active.size ());
 	ASSERT_TIMELY_EQ (5s, 1, node2.active.size ());
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	// Fill nodes with forked blocks
 	node1.inbound (publish2, nano::test::fake_channel (node1));
 	ASSERT_TIMELY (5s, node1.active.active (*send2));
@@ -782,16 +777,15 @@ TEST (node, fork_flip)
  */
 TEST (node, fork_multi_flip)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::test::system system;
 	nano::node_flags node_flags;
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node1 (*system.add_node (node_config, node_flags, type));
+	auto & node1 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
 	node_config.bootstrap->account_sets.cooldown = 100ms; // Reduce cooldown to speed up fork resolution
-	auto & node2 (*system.add_node (node_config, node_flags, type));
+	auto & node2 = system.add_node (node_config, node_flags);
 	ASSERT_EQ (1, node1.network.size ());
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -821,7 +815,7 @@ TEST (node, fork_multi_flip)
 	// Node2 has two blocks that will be rolled back by node1's vote
 	ASSERT_EQ (nano::block_status::progress, node2.ledger.process (node2.ledger.tx_begin_write (), send2));
 	ASSERT_EQ (nano::block_status::progress, node2.ledger.process (node2.ledger.tx_begin_write (), send3));
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Insert voting key in to node1
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv); // Insert voting key in to node1
 
 	auto election = nano::test::start_election (system, node2, send2->hash ());
 	ASSERT_NE (nullptr, election);
@@ -856,12 +850,12 @@ TEST (node, fork_bootstrap_flip)
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
 	node_flags.disable_lazy_bootstrap = true;
-	auto & node1 = *system.add_node (config1, node_flags);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 = system.add_node (config1, node_flags);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::node_config config2;
 	config2.peering_port = system.get_available_port ();
 	config2.bootstrap->account_sets.cooldown = 100ms; // Reduce cooldown to speed up fork resolution
-	auto & node2 = *system.make_disconnected_node (config2, node_flags);
+	auto & node2 = system.add_node ({ .config = config2, .flags = node_flags, .connect = false });
 	nano::block_hash latest = node1.latest (nano::dev::genesis_key.pub);
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -909,7 +903,7 @@ TEST (node, fork_bootstrap_flip)
 TEST (node, fork_open)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	std::shared_ptr<nano::election> election;
 
 	// create block send1, to send all the balance from genesis to key1
@@ -931,7 +925,7 @@ TEST (node, fork_open)
 
 	// register key for genesis account, not sure why we do this, it seems needless,
 	// since the genesis account at this stage has zero voting weight
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// create the 1st open block to receive send1, which should be regarded as the winner just because it is first
 	nano::open_block_builder builder;
@@ -986,7 +980,7 @@ TEST (node, fork_open)
 TEST (node, fork_open_flip)
 {
 	nano::test::system system (1);
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 
 	std::shared_ptr<nano::election> election;
 	nano::keypair key1;
@@ -1034,7 +1028,7 @@ TEST (node, fork_open_flip)
 	// so that block open1 cannot possibly get in the ledger before open2 via background sync
 	system.initialization_blocks.push_back (send1);
 	system.initialization_blocks.push_back (open2);
-	auto & node2 = *system.add_node ();
+	auto & node2 = system.add_node ();
 	system.initialization_blocks.clear ();
 
 	// ensure open2 is in node2 ledger (and therefore has sideband) and manually trigger an election for open2
@@ -1047,7 +1041,7 @@ TEST (node, fork_open_flip)
 	ASSERT_TIMELY_EQ (5s, 2, node2.active.size ());
 
 	// allow node1 to vote and wait for open1 to be confirmed on node1
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY (5s, node1.block_confirmed (open1->hash ()));
 
 	// Notify both nodes of both blocks, both nodes will become aware that a fork exists
@@ -1087,15 +1081,15 @@ TEST (node, fork_open_flip)
 TEST (node, fork_no_vote_quorum)
 {
 	nano::test::system system (3);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
-	auto & node3 (*system.nodes[2]);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto key4 = system.wallet (0)->deterministic_insert ().value ();
-	system.wallet (0)->send_action (nano::dev::genesis_key.pub, key4, nano::dev::constants.genesis_amount / 4);
-	auto key1 = system.wallet (1)->deterministic_insert ().value ();
-	system.wallet (1)->set_representative (key1);
-	auto block = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1, node1.config.receive_minimum.number ());
+	auto & node1 (system.node (0));
+	auto & node2 (system.node (1));
+	auto & node3 (system.node (2));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto key4 = system.wallet (0).deterministic_insert ().value ();
+	system.wallet (0).send_action (nano::dev::genesis_key.pub, key4, nano::dev::constants.genesis_amount / 4);
+	auto key1 = system.wallet (1).deterministic_insert ().value ();
+	system.wallet (1).set_representative (key1);
+	auto block = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1, node1.config.receive_minimum.number ());
 	ASSERT_NE (nullptr, block);
 	ASSERT_TIMELY (30s, node3.balance (key1) == node1.config.receive_minimum.number () && node2.balance (key1) == node1.config.receive_minimum.number () && node1.balance (key1) == node1.config.receive_minimum.number ());
 	ASSERT_EQ (node1.config.receive_minimum.number (), node1.weight (key1));
@@ -1115,7 +1109,7 @@ TEST (node, fork_no_vote_quorum)
 	nano::test::process (node1, { send1 });
 	nano::test::process (node2, { send1 });
 	nano::test::process (node3, { send1 });
-	auto key2 = system.wallet (2)->deterministic_insert ().value ();
+	auto key2 = system.wallet (2).deterministic_insert ().value ();
 	auto send2 = nano::send_block_builder ()
 				 .previous (block->hash ())
 				 .destination (key2)
@@ -1123,7 +1117,7 @@ TEST (node, fork_no_vote_quorum)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (block->hash ()))
 				 .build ();
-	auto key3_result = system.wallet (1)->fetch_prv (key1);
+	auto key3_result = system.wallet (1).fetch_prv (key1);
 	ASSERT_TRUE (key3_result);
 	auto vote = std::make_shared<nano::vote> (key1, key3_result.value (), 0, 0, std::vector<nano::block_hash>{ send2->hash () });
 	nano::messages::confirm_ack confirm{ nano::dev::network_params.network, vote };
@@ -1155,20 +1149,20 @@ TEST (node, fork_no_vote_quorum)
 TEST (node, DISABLED_fork_pre_confirm)
 {
 	nano::test::system system (3);
-	auto & node0 (*system.nodes[0]);
-	auto & node1 (*system.nodes[1]);
-	auto & node2 (*system.nodes[2]);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node0 (system.node (0));
+	auto & node1 (system.node (1));
+	auto & node2 (system.node (2));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key1;
-	system.wallet (1)->insert_adhoc (key1.prv);
-	system.wallet (1)->set_representative (key1.pub);
+	system.wallet (1).insert_adhoc (key1.prv);
+	system.wallet (1).set_representative (key1.pub);
 	nano::keypair key2;
-	system.wallet (2)->insert_adhoc (key2.prv);
-	system.wallet (2)->set_representative (key2.pub);
-	auto block0 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, nano::dev::constants.genesis_amount / 3));
+	system.wallet (2).insert_adhoc (key2.prv);
+	system.wallet (2).set_representative (key2.pub);
+	auto block0 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, nano::dev::constants.genesis_amount / 3));
 	ASSERT_NE (nullptr, block0);
 	ASSERT_TIMELY (30s, node0.balance (key1.pub) != 0);
-	auto block1 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, nano::dev::constants.genesis_amount / 3));
+	auto block1 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, nano::dev::constants.genesis_amount / 3));
 	ASSERT_NE (nullptr, block1);
 	ASSERT_TIMELY (30s, node0.balance (key2.pub) != 0);
 	nano::keypair key3;
@@ -1229,10 +1223,10 @@ TEST (node, DISABLED_fork_pre_confirm)
 TEST (node, DISABLED_fork_stale)
 {
 	nano::test::system system1 (1);
-	system1.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system1.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::test::system system2 (1);
-	auto & node1 (*system1.nodes[0]);
-	auto & node2 (*system2.nodes[0]);
+	auto & node1 (system1.node (0));
+	auto & node2 (system2.node (0));
 
 	auto channel = nano::test::establish_tcp (system1, node2, node1.network.endpoint ());
 	auto vote = std::make_shared<nano::vote> (nano::dev::genesis_key.pub, nano::dev::genesis_key.prv, 0, 0, std::vector<nano::block_hash> ());
@@ -1299,25 +1293,24 @@ TEST (node, DISABLED_fork_stale)
 // Issue for investigating it: https://github.com/nanocurrency/nano-node/issues/3516
 TEST (node, DISABLED_broadcast_elected)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::node_flags node_flags;
 	nano::test::system system;
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto node0 = system.add_node (node_config, node_flags, type);
+	auto & node0 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
-	auto node1 = system.add_node (node_config, node_flags, type);
+	auto & node1 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
-	auto node2 = system.add_node (node_config, node_flags, type);
+	auto & node2 = system.add_node (node_config, node_flags);
 	nano::keypair rep_big;
 	nano::keypair rep_small;
 	nano::keypair rep_other;
 	nano::block_builder builder;
 	{
-		auto transaction0 = node0->ledger.tx_begin_write ();
-		auto transaction1 = node1->ledger.tx_begin_write ();
-		auto transaction2 = node2->ledger.tx_begin_write ();
+		auto transaction0 = node0.ledger.tx_begin_write ();
+		auto transaction1 = node1.ledger.tx_begin_write ();
+		auto transaction2 = node2.ledger.tx_begin_write ();
 		auto fund_big = builder.send ()
 						.previous (nano::dev::genesis->hash ())
 						.destination (rep_big.pub)
@@ -1360,70 +1353,70 @@ TEST (node, DISABLED_broadcast_elected)
 						  .sign (rep_other.prv, rep_other.pub)
 						  .work (*system.work.generate (rep_other.pub))
 						  .build ();
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, fund_big));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, fund_big));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, fund_big));
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, open_big));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, open_big));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, open_big));
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, fund_small));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, fund_small));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, fund_small));
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, open_small));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, open_small));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, open_small));
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, fund_other));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, fund_other));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, fund_other));
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction0, open_other));
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction1, open_other));
-		ASSERT_EQ (nano::block_status::progress, node2->ledger.process (transaction2, open_other));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, fund_big));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, fund_big));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, fund_big));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, open_big));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, open_big));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, open_big));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, fund_small));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, fund_small));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, fund_small));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, open_small));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, open_small));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, open_small));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, fund_other));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, fund_other));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, fund_other));
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, open_other));
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, open_other));
+		ASSERT_EQ (nano::block_status::progress, node2.ledger.process (transaction2, open_other));
 	}
 	// Confirm blocks to allow voting
-	for (auto & node : system.nodes)
+	for (auto & node : system.nodes ())
 	{
-		auto block (node->block (node->latest (nano::dev::genesis_key.pub)));
+		auto block (node.block (node.latest (nano::dev::genesis_key.pub)));
 		ASSERT_NE (nullptr, block);
-		node->start_election (block);
-		auto election (node->active.election (block->qualified_root ()));
+		node.start_election (block);
+		auto election (node.active.election (block->qualified_root ()));
 		ASSERT_NE (nullptr, election);
 		election->force_confirm ();
-		ASSERT_TIMELY_EQ (5s, 4, node->ledger.cemented_count ())
+		ASSERT_TIMELY_EQ (5s, 4, node.ledger.cemented_count ())
 	}
 
-	system.wallet (0)->insert_adhoc (rep_big.prv);
-	system.wallet (1)->insert_adhoc (rep_small.prv);
-	system.wallet (2)->insert_adhoc (rep_other.prv);
+	system.wallet (0).insert_adhoc (rep_big.prv);
+	system.wallet (1).insert_adhoc (rep_small.prv);
+	system.wallet (2).insert_adhoc (rep_other.prv);
 	auto fork0 = builder.send ()
-				 .previous (node2->latest (nano::dev::genesis_key.pub))
+				 .previous (node2.latest (nano::dev::genesis_key.pub))
 				 .destination (rep_small.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node0->work_generate_blocking (node2->latest (nano::dev::genesis_key.pub)))
+				 .work (*node0.work_generate_blocking (node2.latest (nano::dev::genesis_key.pub)))
 				 .build ();
 	// A copy is necessary to avoid data races during ledger processing, which sets the sideband
 	auto fork0_copy (std::make_shared<nano::send_block> (*fork0));
-	node0->process_active (fork0);
-	node1->process_active (fork0_copy);
+	node0.process_active (fork0);
+	node1.process_active (fork0_copy);
 	auto fork1 = builder.send ()
-				 .previous (node2->latest (nano::dev::genesis_key.pub))
+				 .previous (node2.latest (nano::dev::genesis_key.pub))
 				 .destination (rep_big.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node0->work_generate_blocking (node2->latest (nano::dev::genesis_key.pub)))
+				 .work (*node0.work_generate_blocking (node2.latest (nano::dev::genesis_key.pub)))
 				 .build ();
-	system.wallet (2)->insert_adhoc (rep_small.prv);
-	node2->process_active (fork1);
-	ASSERT_TIMELY (10s, node0->block_or_pruned_exists (fork0->hash ()) && node1->block_or_pruned_exists (fork0->hash ()));
+	system.wallet (2).insert_adhoc (rep_small.prv);
+	node2.process_active (fork1);
+	ASSERT_TIMELY (10s, node0.block_or_pruned_exists (fork0->hash ()) && node1.block_or_pruned_exists (fork0->hash ()));
 	system.deadline_set (50s);
-	while (!node2->block_or_pruned_exists (fork0->hash ()))
+	while (!node2.block_or_pruned_exists (fork0->hash ()))
 	{
 		auto ec = system.poll ();
-		ASSERT_TRUE (node0->block_or_pruned_exists (fork0->hash ()));
-		ASSERT_TRUE (node1->block_or_pruned_exists (fork0->hash ()));
+		ASSERT_TRUE (node0.block_or_pruned_exists (fork0->hash ()));
+		ASSERT_TRUE (node1.block_or_pruned_exists (fork0->hash ()));
 		ASSERT_NO_ERROR (ec);
 	}
-	ASSERT_TIMELY (5s, node1->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out) != 0);
+	ASSERT_TIMELY (5s, node1.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out) != 0);
 }
 
 TEST (node, rep_self_vote)
@@ -1439,7 +1432,7 @@ TEST (node, rep_self_vote)
 	node_config.priority_scheduler->enable = false;
 	node_config.hinted_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto node0 = system.add_node (node_config, node_flags);
+	auto & node0 = system.add_node (node_config, node_flags);
 
 	nano::keypair rep_big;
 	nano::block_builder builder;
@@ -1457,20 +1450,20 @@ TEST (node, rep_self_vote)
 					.sign (rep_big.prv, rep_big.pub)
 					.work (*system.work.generate (rep_big.pub))
 					.build ();
-	ASSERT_EQ (nano::block_status::progress, node0->process (fund_big));
-	ASSERT_EQ (nano::block_status::progress, node0->process (open_big));
+	ASSERT_EQ (nano::block_status::progress, node0.process (fund_big));
+	ASSERT_EQ (nano::block_status::progress, node0.process (open_big));
 
 	// Confirm both blocks, allowing voting on the upcoming block
-	node0->start_election (node0->block (open_big->hash ()));
+	node0.start_election (node0.block (open_big->hash ()));
 
 	std::shared_ptr<nano::election> election;
-	ASSERT_TIMELY (5s, election = node0->active.election (open_big->qualified_root ()));
+	ASSERT_TIMELY (5s, election = node0.active.election (open_big->qualified_root ()));
 	election->force_confirm ();
 
 	// Insert representatives into the node to allow voting
-	system.wallet (0)->insert_adhoc (rep_big.prv);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	ASSERT_EQ (system.wallet (0)->wallets.reps ().voting, 2);
+	system.wallet (0).insert_adhoc (rep_big.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	ASSERT_EQ (system.wallet (0).wallets.reps ().voting, 2);
 
 	auto block0 = builder.send ()
 				  .previous (fund_big->hash ())
@@ -1479,9 +1472,9 @@ TEST (node, rep_self_vote)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				  .work (*system.work.generate (fund_big->hash ()))
 				  .build ();
-	ASSERT_EQ (nano::block_status::progress, node0->process (block0));
+	ASSERT_EQ (nano::block_status::progress, node0.process (block0));
 
-	auto election1 = nano::test::start_election (system, *node0, block0->hash ());
+	auto election1 = nano::test::start_election (system, node0, block0->hash ());
 	ASSERT_NE (nullptr, election1);
 
 	// Wait until representatives are activated & make vote
@@ -1498,32 +1491,32 @@ TEST (node, DISABLED_bootstrap_no_publish)
 {
 	nano::test::system system0 (1);
 	nano::test::system system1 (1);
-	auto node0 (system0.nodes[0]);
-	auto node1 (system1.nodes[0]);
+	auto & node0 = system0.node (0);
+	auto & node1 = system1.node (0);
 	nano::keypair key0;
 	// node0 knows about send0 but node1 doesn't.
 	nano::block_builder builder;
 	auto send0 = builder
 				 .send ()
-				 .previous (node0->latest (nano::dev::genesis_key.pub))
+				 .previous (node0.latest (nano::dev::genesis_key.pub))
 				 .destination (key0.pub)
 				 .balance (500)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (0)
 				 .build ();
 	{
-		auto transaction = node0->ledger.tx_begin_write ();
-		ASSERT_EQ (nano::block_status::progress, node0->ledger.process (transaction, send0));
+		auto transaction = node0.ledger.tx_begin_write ();
+		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction, send0));
 	}
-	ASSERT_TRUE (node1->active.empty ());
+	ASSERT_TRUE (node1.active.empty ());
 	system1.deadline_set (10s);
-	while (node1->block (send0->hash ()) == nullptr)
+	while (node1.block (send0->hash ()) == nullptr)
 	{
 		// Poll until the TCP connection is torn down and in_progress goes false
 		system0.poll ();
 		auto ec = system1.poll ();
 		// There should never be an active transaction because the only activity is bootstrapping 1 block which shouldn't be publishing.
-		ASSERT_TRUE (node1->active.empty ());
+		ASSERT_TRUE (node1.active.empty ());
 		ASSERT_NO_ERROR (ec);
 	}
 }
@@ -1542,9 +1535,9 @@ TEST (node, bootstrap_fork_open)
 	node_config.priority_scheduler->enable = false;
 	node_config.hinted_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto node0 = system.add_node (node_config);
+	auto & node0 = system.add_node (node_config);
 	node_config.peering_port = system.get_available_port ();
-	auto node1 = system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key0;
 	nano::block_builder builder;
 	auto send0 = builder.send ()
@@ -1570,38 +1563,38 @@ TEST (node, bootstrap_fork_open)
 				 .build ();
 
 	// Both know about send0
-	ASSERT_EQ (nano::block_status::progress, node0->process (send0));
-	ASSERT_EQ (nano::block_status::progress, node1->process (send0));
+	ASSERT_EQ (nano::block_status::progress, node0.process (send0));
+	ASSERT_EQ (nano::block_status::progress, node1.process (send0));
 
 	// Confirm send0 to allow starting and voting on the following blocks
-	nano::test::confirm (*node0, { send0 });
-	nano::test::confirm (*node1, { send0 });
-	ASSERT_TIMELY (5s, node0->block_confirmed (send0->hash ()));
-	ASSERT_TIMELY (5s, node1->block_confirmed (send0->hash ()));
+	nano::test::confirm (node0, { send0 });
+	nano::test::confirm (node1, { send0 });
+	ASSERT_TIMELY (5s, node0.block_confirmed (send0->hash ()));
+	ASSERT_TIMELY (5s, node1.block_confirmed (send0->hash ()));
 
 	// They disagree about open0/open1
-	ASSERT_EQ (nano::block_status::progress, node0->process (open0));
-	node0->cementing_set.add (open0->hash ());
-	ASSERT_TIMELY (5s, node0->block_confirmed (open0->hash ()));
+	ASSERT_EQ (nano::block_status::progress, node0.process (open0));
+	node0.cementing_set.add (open0->hash ());
+	ASSERT_TIMELY (5s, node0.block_confirmed (open0->hash ()));
 
-	ASSERT_EQ (nano::block_status::progress, node1->process (open1));
-	ASSERT_TRUE (node1->block_or_pruned_exists (open1->hash ()));
-	node1->start_election (open1); // Start election for open block which is necessary to resolve the fork
-	ASSERT_TIMELY (5s, node1->active.active (*open1));
+	ASSERT_EQ (nano::block_status::progress, node1.process (open1));
+	ASSERT_TRUE (node1.block_or_pruned_exists (open1->hash ()));
+	node1.start_election (open1); // Start election for open block which is necessary to resolve the fork
+	ASSERT_TIMELY (5s, node1.active.active (*open1));
 
 	// Allow node0 to vote on its fork
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
-	ASSERT_TIMELY (10s, !node1->block_or_pruned_exists (open1->hash ()) && node1->block_or_pruned_exists (open0->hash ()));
+	ASSERT_TIMELY (10s, !node1.block_or_pruned_exists (open1->hash ()) && node1.block_or_pruned_exists (open0->hash ()));
 }
 
 // Unconfirmed blocks from bootstrap should be confirmed
 TEST (node, bootstrap_confirm_frontiers)
 {
 	nano::test::system system;
-	auto node0 = system.add_node ();
-	auto node1 = system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node0 = system.add_node ();
+	auto & node1 = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key0;
 
 	// create block to send 500 raw from genesis to key0 and save into node0 ledger without immediately triggering an election
@@ -1610,10 +1603,10 @@ TEST (node, bootstrap_confirm_frontiers)
 				 .destination (key0.pub)
 				 .balance (nano::dev::constants.genesis_amount - 500)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node0->work_generate_blocking (nano::dev::genesis->hash ()))
+				 .work (*node0.work_generate_blocking (nano::dev::genesis->hash ()))
 				 .build ();
-	ASSERT_EQ (nano::block_status::progress, node0->process (send0));
-	ASSERT_TIMELY (10s, node1->block_confirmed (send0->hash ()));
+	ASSERT_EQ (nano::block_status::progress, node0.process (send0));
+	ASSERT_TIMELY (10s, node1.block_confirmed (send0->hash ()));
 }
 
 // Test that if we create a block that isn't confirmed, the bootstrapping processes sync the missing block.
@@ -1621,18 +1614,18 @@ TEST (node, unconfirmed_send)
 {
 	nano::test::system system{};
 
-	auto & node1 = *system.add_node ();
-	auto wallet1 = system.wallet (0);
-	wallet1->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 = system.add_node ();
+	auto & wallet1 = system.wallet (0);
+	wallet1.insert_adhoc (nano::dev::genesis_key.prv);
 
 	nano::keypair key2{};
-	auto & node2 = *system.add_node ();
-	auto wallet2 = system.wallet (1);
-	wallet2->insert_adhoc (key2.prv);
+	auto & node2 = system.add_node ();
+	auto & wallet2 = system.wallet (1);
+	wallet2.insert_adhoc (key2.prv);
 
 	// firstly, send two units from node1 to node2 and expect that both nodes see the block as confirmed
 	// (node1 will start an election for it, vote on it and node2 gets synced up)
-	auto send1 = wallet1->send_action (nano::dev::genesis_key.pub, key2.pub, 2 * nano::nano_ratio);
+	auto send1 = wallet1.send_action (nano::dev::genesis_key.pub, key2.pub, 2 * nano::nano_ratio);
 	ASSERT_TIMELY (5s, node1.block_confirmed (send1->hash ()));
 	ASSERT_TIMELY (5s, node2.block_confirmed (send1->hash ()));
 
@@ -1654,7 +1647,7 @@ TEST (node, unconfirmed_send)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node2.process (send2));
 
-	auto send3 = wallet2->send_action (key2.pub, nano::dev::genesis_key.pub, nano::nano_ratio);
+	auto send3 = wallet2.send_action (key2.pub, nano::dev::genesis_key.pub, nano::nano_ratio);
 	ASSERT_TIMELY (5s, node2.block_confirmed (send2->hash ()));
 	ASSERT_TIMELY (5s, node1.block_confirmed (send2->hash ()));
 	ASSERT_TIMELY (5s, node2.block_confirmed (send3->hash ()));
@@ -1667,20 +1660,20 @@ TEST (node, unconfirmed_send)
 TEST (node, no_voting)
 {
 	nano::test::system system (1);
-	auto & node0 (*system.nodes[0]);
+	auto & node0 (system.node (0));
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.enable_voting = false;
 	system.add_node (node_config);
 
-	auto wallet0 (system.wallet (0));
-	auto wallet1 (system.wallet (1));
+	auto & wallet0 = system.wallet (0);
+	auto & wallet1 = system.wallet (1);
 	// Node1 has a rep
-	wallet1->insert_adhoc (nano::dev::genesis_key.prv);
+	wallet1.insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key1;
-	wallet1->insert_adhoc (key1.prv);
+	wallet1.insert_adhoc (key1.prv);
 	// Broadcast a confirm so others should know this is a rep node
-	wallet1->send_action (nano::dev::genesis_key.pub, key1.pub, nano::nano_ratio);
+	wallet1.send_action (nano::dev::genesis_key.pub, key1.pub, nano::nano_ratio);
 	ASSERT_TIMELY (10s, node0.active.empty ());
 	ASSERT_EQ (0, node0.stats.count (nano::stat::type::message, nano::stat::detail::confirm_ack, nano::stat::dir::in));
 }
@@ -1688,14 +1681,14 @@ TEST (node, no_voting)
 TEST (node, send_callback)
 {
 	nano::test::system system (1);
-	auto & node0 (*system.nodes[0]);
+	auto & node0 (system.node (0));
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (key2.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (key2.prv);
 	node0.config.callback_address = "localhost";
 	node0.config.callback_port = 8010;
 	node0.config.callback_target = "/";
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, node0.config.receive_minimum.number ()));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, node0.config.receive_minimum.number ()));
 	ASSERT_TIMELY (10s, node0.balance (key2.pub).is_zero ());
 	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - node0.config.receive_minimum.number (), node0.balance (nano::dev::genesis_key.pub));
 }
@@ -1703,7 +1696,7 @@ TEST (node, send_callback)
 TEST (node, balance_observer)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	std::atomic<int> balances (0);
 	nano::keypair key;
 	node1.observers.account_balance.add ([&key, &balances] (nano::account const & account_a, bool is_pending) {
@@ -1716,8 +1709,8 @@ TEST (node, balance_observer)
 			balances++;
 		}
 	});
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->send_action (nano::dev::genesis_key.pub, key.pub, 1);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).send_action (nano::dev::genesis_key.pub, key.pub, 1);
 	system.deadline_set (10s);
 	auto done (false);
 	while (!done)
@@ -1730,11 +1723,10 @@ TEST (node, balance_observer)
 
 TEST (node, block_confirm)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::node_flags node_flags;
-	nano::test::system system (2, type, node_flags);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	nano::test::system system (2, node_flags);
+	auto & node1 (system.node (0));
+	auto & node2 (system.node (1));
 	nano::keypair key;
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -1762,14 +1754,14 @@ TEST (node, block_confirm)
 	std::shared_ptr<nano::election> election;
 	ASSERT_TIMELY (5s, election = node2.active.election (send1_copy->qualified_root ()));
 	// Make node2 genesis representative so it can vote
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (10s, node1.active.recently_cemented.size (), 1);
 }
 
 TEST (node, confirm_quorum)
 {
 	nano::test::system system (1);
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	nano::state_block_builder builder;
 	// Move all genesis weight into pending so it drops below quorum and can never confirm an election
 	nano::amount new_balance = node1.online_reps.delta () - nano::Knano_ratio;
@@ -1795,7 +1787,7 @@ TEST (node, confirm_quorum)
 	ASSERT_EQ (nano::block_status::progress, node1.process (send2));
 	ASSERT_EQ (0, node1.weight (nano::dev::genesis_key.pub));
 	// Insert the voting key only after genesis is drained, so it can never vote on the election while it still holds weight
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node1.start_election (send1);
 	std::shared_ptr<nano::election> election;
 	ASSERT_TIMELY (5s, election = node1.active.election (send1->qualified_root ()));
@@ -1812,7 +1804,7 @@ TEST (node, DISABLED_local_votes_cache)
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
 	node_config.receive_minimum = nano::dev::constants.genesis_amount;
-	auto & node (*system.add_node (node_config));
+	auto & node = system.add_node (node_config);
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -1852,7 +1844,7 @@ TEST (node, DISABLED_local_votes_cache)
 	ASSERT_TIMELY (5s, election = node.active.election (send2->qualified_root ()));
 	election->force_confirm ();
 	ASSERT_TIMELY_EQ (3s, node.ledger.cemented_count (), 3);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::messages::confirm_req message1{ nano::dev::network_params.network, send1->hash (), send1->root () };
 	nano::messages::confirm_req message2{ nano::dev::network_params.network, send2->hash (), send2->root () };
 	auto channel = std::make_shared<nano::transport::fake::channel> (node);
@@ -1896,9 +1888,9 @@ TEST (node, DISABLED_local_votes_cache_batch)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node (*system.add_node (node_config));
+	auto & node = system.add_node (node_config);
 	ASSERT_GE (node.network_params.voting.max_cache, 2);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key1;
 	auto send1 = nano::state_block_builder ()
 				 .account (nano::dev::genesis_key.pub)
@@ -1971,8 +1963,8 @@ TEST (node, DISABLED_local_votes_cache_generate_new_vote)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node (*system.add_node (node_config));
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (node_config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Send a confirm req for genesis block to node
 	nano::messages::confirm_req message1{ nano::dev::network_params.network, nano::dev::genesis->hash (), nano::dev::genesis->root () };
@@ -2026,8 +2018,8 @@ TEST (node, DISABLED_local_votes_cache_fork)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node1 (*system.add_node (node_config, node_flags));
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 = system.add_node (node_config, node_flags);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	auto send1 = nano::state_block_builder ()
 				 .account (nano::dev::genesis_key.pub)
 				 .previous (nano::dev::genesis->hash ())
@@ -2056,7 +2048,7 @@ TEST (node, DISABLED_local_votes_cache_fork)
 	ASSERT_EQ (1, votes2[0]->hashes.size ());
 	// Start election for forked block
 	node_config.peering_port = system.get_available_port ();
-	auto & node2 (*system.add_node (node_config, node_flags));
+	auto & node2 = system.add_node (node_config, node_flags);
 	node2.process_active (send1_fork);
 	ASSERT_TIMELY (5s, node2.block_or_pruned_exists (send1->hash ()));
 }
@@ -2064,11 +2056,11 @@ TEST (node, DISABLED_local_votes_cache_fork)
 TEST (node, vote_republish)
 {
 	nano::test::system system (2);
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::keypair key2;
 	// by not setting a private key on node1's wallet for genesis account, it is stopped from voting
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 
 	// send1 and send2 are forks of each other
 	nano::send_block_builder builder;
@@ -2125,7 +2117,7 @@ TEST (node, vote_by_hash_bundle)
 	// Keep max_hashes above system to ensure it is kept in scope as votes can be added during system destruction
 	std::atomic<size_t> max_hashes{ 0 };
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::state_block_builder builder;
 	std::vector<std::shared_ptr<nano::state_block>> blocks;
 	auto block = builder.make_block ()
@@ -2155,11 +2147,11 @@ TEST (node, vote_by_hash_bundle)
 	// Confirming last block will confirm whole chain and allow us to generate votes for those blocks later
 	nano::test::confirm (node.ledger, blocks.back ());
 
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key1;
-	system.wallet (0)->insert_adhoc (key1.prv);
+	system.wallet (0).insert_adhoc (key1.prv);
 
-	system.nodes[0]->observers.vote.add ([&max_hashes] (nano::vote_context const & context, nano::vote_code) {
+	system.node (0).observers.vote.add ([&max_hashes] (nano::vote_context const & context, nano::vote_code) {
 		if (context.vote->hashes.size () > max_hashes)
 		{
 			max_hashes = context.vote->hashes.size ();
@@ -2168,7 +2160,7 @@ TEST (node, vote_by_hash_bundle)
 
 	for (auto const & block : blocks)
 	{
-		system.nodes[0]->vote_generator.vote_normal (block->qualified_root (), block->hash (), 0);
+		system.node (0).vote_generator.vote_normal (block->qualified_root (), block->hash (), 0);
 	}
 
 	// Verify that bundling occurs. While reaching 12 should be common on most hardware in release mode,
@@ -2182,10 +2174,10 @@ TEST (node, vote_by_hash_bundle)
 TEST (node, vote_by_hash_republish)
 {
 	nano::test::system system{ 2 };
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::keypair key2;
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 
 	// send1 and send2 are forks of each other
 	nano::send_block_builder builder;
@@ -2235,10 +2227,10 @@ TEST (node, vote_by_hash_republish)
 TEST (node, DISABLED_vote_by_hash_epoch_block_republish)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	auto & node1 (system.node (0));
+	auto & node2 (system.node (1));
 	nano::keypair key2;
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 	auto send1 = nano::send_block_builder ()
 				 .previous (nano::dev::genesis->hash ())
 				 .destination (key2.pub)
@@ -2276,9 +2268,9 @@ TEST (node, epoch_conflict_confirm)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node0 = *system.add_node (node_config);
+	auto & node0 = system.add_node (node_config);
 	node_config.peering_port = system.get_available_port ();
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key;
 	nano::keypair epoch_signer (nano::dev::genesis_key);
 	nano::state_block_builder builder;
@@ -2356,7 +2348,7 @@ TEST (node, epoch_conflict_confirm)
 	ASSERT_TIMELY (5s, nano::test::active (node0, { change, epoch_open }));
 
 	// Make node1 a representative so it can vote for both blocks
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Ensure the elections for conflicting blocks have started
 	ASSERT_TIMELY (5s, nano::test::active (node0, { change, epoch_open }));
@@ -2378,8 +2370,8 @@ TEST (node, DISABLED_fork_invalid_block_signature)
 	// - Block *send1* might get processed again after the rollback happens, which causes *send2* to be processed with code "fork". Disabling block republishing ensures "send1" is not processed again.
 	// An alternative would be to repeatedly flood the correct vote
 	config.local_block_broadcaster->enable = false;
-	auto & node1 (*system.add_node (config));
-	auto & node2 (*system.add_node (config));
+	auto & node1 = system.add_node (config);
+	auto & node2 = system.add_node (config);
 	nano::keypair key2;
 	nano::send_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -2417,7 +2409,7 @@ TEST (node, DISABLED_fork_invalid_block_signature)
 TEST (node, fork_election_invalid_block_signature)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	nano::block_builder builder;
 	auto send1 = builder.state ()
 				 .account (nano::dev::genesis_key.pub)
@@ -2462,9 +2454,9 @@ TEST (node, fork_election_invalid_block_signature)
 TEST (node, block_processor_signatures)
 {
 	nano::test::system system{ 1 };
-	auto & node1 = *system.nodes[0];
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	nano::block_hash latest = system.nodes[0]->latest (nano::dev::genesis_key.pub);
+	auto & node1 = system.node (0);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	nano::block_hash latest = system.node (0).latest (nano::dev::genesis_key.pub);
 	nano::state_block_builder builder;
 	nano::keypair key1;
 	nano::keypair key2;
@@ -2569,7 +2561,7 @@ TEST (node, block_processor_signatures)
 TEST (node, block_processor_reject_state)
 {
 	nano::test::system system (1);
-	auto & node (*system.nodes[0]);
+	auto & node (system.node (0));
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -2602,7 +2594,7 @@ TEST (node, confirm_back)
 {
 	nano::test::system system (1);
 	nano::keypair key;
-	auto & node (*system.nodes[0]);
+	auto & node (system.node (0));
 	auto genesis_start_balance (node.balance (nano::dev::genesis_key.pub));
 	auto send1 = nano::send_block_builder ()
 				 .previous (nano::dev::genesis->hash ())
@@ -2646,36 +2638,32 @@ TEST (node, confirm_back)
 TEST (node, peers)
 {
 	nano::test::system system (1);
-	auto node1 (system.nodes[0]);
-	ASSERT_TRUE (node1->network.empty ());
+	auto & node1 = system.node (0);
+	ASSERT_TRUE (node1.network.empty ());
 
-	auto node2 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	system.nodes.push_back (node2);
-
-	auto endpoint = node1->network.endpoint ();
+	auto endpoint = node1.network.endpoint ();
 	nano::endpoint_key endpoint_key{ endpoint.address ().to_v6 ().to_bytes (), endpoint.port () };
-	auto & store = node2->store;
-	{
+	auto const seed_peers = [&] (nano::node & node) {
 		// Add a peer to the database
-		auto transaction (store.tx_begin_write ());
-		store.peer.put (transaction, endpoint_key, 37);
+		auto transaction (node.store.tx_begin_write ());
+		node.store.peer.put (transaction, endpoint_key, 37);
 
 		// Add a peer which is not contactable
-		store.peer.put (transaction, nano::endpoint_key{ boost::asio::ip::address_v6::any ().to_bytes (), 55555 }, 42);
-	}
-
-	node2->start ();
-	ASSERT_TIMELY (10s, !node2->network.empty () && !node1->network.empty ())
+		node.store.peer.put (transaction, nano::endpoint_key{ boost::asio::ip::address_v6::any ().to_bytes (), 55555 }, 42);
+	};
+	auto & node2 = system.add_node ({ .connect = false, .before_start = seed_peers });
+	auto & store = node2.store;
+	ASSERT_TIMELY (10s, !node2.network.empty () && !node1.network.empty ())
 	// Wait to finish TCP node ID handshakes
-	ASSERT_TIMELY (10s, node1->tcp_listener.realtime_count () != 0 && node2->tcp_listener.realtime_count () != 0);
+	ASSERT_TIMELY (10s, node1.tcp_listener.realtime_count () != 0 && node2.tcp_listener.realtime_count () != 0);
 	// Confirm that the peers match with the endpoints we are expecting
-	ASSERT_EQ (1, node1->network.size ());
-	auto list1 (node1->network.list (2));
-	ASSERT_EQ (node2->get_node_id (), list1[0]->get_node_id ());
+	ASSERT_EQ (1, node1.network.size ());
+	auto list1 (node1.network.list (2));
+	ASSERT_EQ (node2.get_node_id (), list1[0]->get_node_id ());
 	ASSERT_EQ (nano::transport::transport_type::tcp, list1[0]->get_type ());
-	ASSERT_EQ (1, node2->network.size ());
-	auto list2 (node2->network.list (2));
-	ASSERT_EQ (node1->get_node_id (), list2[0]->get_node_id ());
+	ASSERT_EQ (1, node2.network.size ());
+	auto list2 (node2.network.list (2));
+	ASSERT_EQ (node1.get_node_id (), list2[0]->get_node_id ());
 	ASSERT_EQ (nano::transport::transport_type::tcp, list2[0]->get_type ());
 
 	// Uncontactable peer should not be stored
@@ -2683,58 +2671,54 @@ TEST (node, peers)
 	ASSERT_TRUE (store.peer.exists (store.tx_begin_read (), endpoint_key));
 
 	// Stop the peer node and check that it is removed from the store
-	system.stop_node (*node1);
+	system.stop_node (node1);
 
 	// TODO: In `tcp_channels::store_all` we skip store operation when there are no peers present,
 	// so the best we can do here is check if network is empty
-	ASSERT_TIMELY (10s, node2->network.empty ());
+	ASSERT_TIMELY (10s, node2.network.empty ());
 }
 
 TEST (node, peer_history_restart)
 {
 	nano::test::system system (1);
-	auto node1 (system.nodes[0]);
-	ASSERT_TRUE (node1->network.empty ());
-	auto endpoint = node1->network.endpoint ();
+	auto & node1 = system.node (0);
+	ASSERT_TRUE (node1.network.empty ());
+	auto endpoint = node1.network.endpoint ();
 	nano::endpoint_key endpoint_key{ endpoint.address ().to_v6 ().to_bytes (), endpoint.port () };
 	auto path (nano::unique_path ());
 	{
-		auto node2 (std::make_shared<nano::node> (system.get_available_port (), path, system.work, nano::node_flags{}));
-		system.nodes.push_back (node2);
-		auto & store = node2->store;
-		{
-			// Add a peer to the database
-			auto transaction (store.tx_begin_write ());
-			store.peer.put (transaction, endpoint_key, 37);
-		}
-		node2->start ();
+		// Add a peer to the database before the node starts
+		auto const seed_peer = [&] (nano::node & node) {
+			auto transaction (node.store.tx_begin_write ());
+			node.store.peer.put (transaction, endpoint_key, 37);
+		};
+		auto & node2 = system.add_node ({ .path = path, .connect = false, .before_start = seed_peer });
 		// Confirm that the node connected to the peer loaded from the cache
-		ASSERT_TIMELY (10s, node2->network.find_channel (node1->network.endpoint ()));
-		ASSERT_EQ (1, node2->network.size ());
-		system.stop_node (*node2);
+		ASSERT_TIMELY (10s, node2.network.find_channel (node1.network.endpoint ()));
+		ASSERT_EQ (1, node2.network.size ());
+		system.stop_node (node2);
 	}
 	// The restarted node reuses the same node id, so wait for node1 to purge the stale channel, otherwise the reconnect is rejected as a duplicate
-	ASSERT_TIMELY (10s, node1->network.empty ());
+	ASSERT_TIMELY (10s, node1.network.empty ());
 	// Restart node
 	{
 		nano::node_flags node_flags;
 		node_flags.read_only = true;
-		auto node3 (std::make_shared<nano::node> (system.get_available_port (), path, system.work, node_flags));
-		system.nodes.push_back (node3);
+		auto & node3 = system.add_node ({ .flags = node_flags, .path = path, .connect = false, .start = false });
 		// Check cached peers after restart
-		node3->network.start ();
-		node3->add_initial_peers ();
+		node3.network.start ();
+		node3.add_initial_peers ();
 
-		auto & store = node3->store;
+		auto & store = node3.store;
 		{
 			auto transaction (store.tx_begin_read ());
 			ASSERT_EQ (store.peer.count (transaction), 1);
 			ASSERT_TRUE (store.peer.exists (transaction, endpoint_key));
 		}
 		// Confirm that the node reconnected to the peer loaded from the cache
-		ASSERT_TIMELY (10s, node3->network.find_channel (node1->network.endpoint ()));
-		ASSERT_EQ (1, node3->network.size ());
-		system.stop_node (*node3);
+		ASSERT_TIMELY (10s, node3.network.find_channel (node1.network.endpoint ()));
+		ASSERT_EQ (1, node3.network.size ());
+		system.stop_node (node3);
 	}
 }
 
@@ -2784,21 +2768,21 @@ TEST (node, bidirectional_tcp)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto node1 = system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
 	node_config.tcp->max_inbound_connections = 0; // Disable incoming TCP connections for node 2
-	auto node2 = system.add_node (node_config, node_flags);
+	auto & node2 = system.add_node (node_config, node_flags);
 	// Check network connections
-	ASSERT_EQ (1, node1->network.size ());
-	ASSERT_EQ (1, node2->network.size ());
-	auto list1 (node1->network.list (1));
+	ASSERT_EQ (1, node1.network.size ());
+	ASSERT_EQ (1, node2.network.size ());
+	auto list1 (node1.network.list (1));
 	ASSERT_EQ (nano::transport::transport_type::tcp, list1[0]->get_type ());
-	ASSERT_NE (node2->network.endpoint (), list1[0]->get_remote_endpoint ()); // Ephemeral port
-	ASSERT_EQ (node2->get_node_id (), list1[0]->get_node_id ());
-	auto list2 (node2->network.list (1));
+	ASSERT_NE (node2.network.endpoint (), list1[0]->get_remote_endpoint ()); // Ephemeral port
+	ASSERT_EQ (node2.get_node_id (), list1[0]->get_node_id ());
+	auto list2 (node2.network.list (1));
 	ASSERT_EQ (nano::transport::transport_type::tcp, list2[0]->get_type ());
-	ASSERT_EQ (node1->network.endpoint (), list2[0]->get_remote_endpoint ());
-	ASSERT_EQ (node1->get_node_id (), list2[0]->get_node_id ());
+	ASSERT_EQ (node1.network.endpoint (), list2[0]->get_remote_endpoint ());
+	ASSERT_EQ (node1.get_node_id (), list2[0]->get_node_id ());
 	// Test block propagation from node 1
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -2809,14 +2793,14 @@ TEST (node, bidirectional_tcp)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node1->work_generate_blocking (nano::dev::genesis->hash ()))
+				 .work (*node1.work_generate_blocking (nano::dev::genesis->hash ()))
 				 .build ();
-	node1->process_active (send1);
-	ASSERT_TIMELY (10s, node1->block_or_pruned_exists (send1->hash ()) && node2->block_or_pruned_exists (send1->hash ()));
+	node1.process_active (send1);
+	ASSERT_TIMELY (10s, node1.block_or_pruned_exists (send1->hash ()) && node2.block_or_pruned_exists (send1->hash ()));
 	// Test block confirmation from node 1 (add representative to node 1)
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	// Wait to find new reresentative
-	ASSERT_TIMELY (10s, node2->rep_crawler.representative_count () != 0);
+	ASSERT_TIMELY (10s, node2.rep_crawler.representative_count () != 0);
 	/* Wait for confirmation
 	To check connection we need only node 2 confirmation status
 	Node 1 election can be unconfirmed because representative private key was inserted after election start (and node 2 isn't flooding new votes to principal representatives) */
@@ -2824,12 +2808,12 @@ TEST (node, bidirectional_tcp)
 	system.deadline_set (10s);
 	while (!confirmed)
 	{
-		auto transaction2 = node2->ledger.tx_begin_read ();
-		confirmed = node2->ledger.cemented.block_exists_or_pruned (transaction2, send1->hash ());
+		auto transaction2 = node2.ledger.tx_begin_read ();
+		confirmed = node2.ledger.cemented.block_exists_or_pruned (transaction2, send1->hash ());
 		ASSERT_NO_ERROR (system.poll ());
 	}
 	// Test block propagation & confirmation from node 2 (remove representative from node 1)
-	system.wallet (0)->remove_account (nano::dev::genesis_key.pub);
+	system.wallet (0).remove_account (nano::dev::genesis_key.pub);
 	/* Test block propagation from node 2
 	Node 2 has only ephemeral TCP port open. Node 1 cannot establish connection to node 2 listening port */
 	auto send2 = builder.make_block ()
@@ -2839,14 +2823,14 @@ TEST (node, bidirectional_tcp)
 				 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node1->work_generate_blocking (send1->hash ()))
+				 .work (*node1.work_generate_blocking (send1->hash ()))
 				 .build ();
-	node2->process_active (send2);
-	ASSERT_TIMELY (10s, node1->block_or_pruned_exists (send2->hash ()) && node2->block_or_pruned_exists (send2->hash ()));
+	node2.process_active (send2);
+	ASSERT_TIMELY (10s, node1.block_or_pruned_exists (send2->hash ()) && node2.block_or_pruned_exists (send2->hash ()));
 	// Test block confirmation from node 2 (add representative to node 2)
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	// Wait to find changed reresentative
-	ASSERT_TIMELY (10s, node1->rep_crawler.representative_count () != 0);
+	ASSERT_TIMELY (10s, node1.rep_crawler.representative_count () != 0);
 	/* Wait for confirmation
 	To check connection we need only node 1 confirmation status
 	Node 2 election can be unconfirmed because representative private key was inserted after election start (and node 1 isn't flooding new votes to principal representatives) */
@@ -2854,8 +2838,8 @@ TEST (node, bidirectional_tcp)
 	system.deadline_set (20s);
 	while (!confirmed)
 	{
-		auto transaction1 = node1->ledger.tx_begin_read ();
-		confirmed = node1->ledger.cemented.block_exists_or_pruned (transaction1, send2->hash ());
+		auto transaction1 = node1.ledger.tx_begin_read ();
+		confirmed = node1.ledger.cemented.block_exists_or_pruned (transaction1, send2->hash ());
 		ASSERT_NO_ERROR (system.poll ());
 	}
 }
@@ -2863,10 +2847,10 @@ TEST (node, bidirectional_tcp)
 TEST (node, node_sequence)
 {
 	nano::test::system system (3);
-	ASSERT_EQ (0, system.nodes[0]->node_seq);
-	ASSERT_EQ (0, system.nodes[0]->node_seq);
-	ASSERT_EQ (1, system.nodes[1]->node_seq);
-	ASSERT_EQ (2, system.nodes[2]->node_seq);
+	ASSERT_EQ (0, system.node (0).node_seq);
+	ASSERT_EQ (0, system.node (0).node_seq);
+	ASSERT_EQ (1, system.node (1).node_seq);
+	ASSERT_EQ (2, system.node (2).node_seq);
 }
 
 /**
@@ -2878,7 +2862,7 @@ TEST (node, rollback_vote_self)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_request_loop = true;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 	nano::state_block_builder builder;
 	nano::keypair key;
 
@@ -2947,7 +2931,7 @@ TEST (node, rollback_vote_self)
 		ASSERT_EQ (election->winner ()->hash (), fork->hash ());
 
 		// Insert genesis key in the wallet
-		system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+		system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 		// Without the rollback being finished, the vote replier should not reply with any vote
 		node.vote_replier.request ({ { send2->hash (), send2->root () } }, node.loopback_channel);
@@ -2974,7 +2958,7 @@ TEST (node, rollback_gap_source)
 	nano::node_config node_config;
 	node_config.peering_port = system.get_available_port ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::state_block_builder builder;
 	nano::keypair key;
 	auto send1 = builder.make_block ()
@@ -3043,7 +3027,7 @@ TEST (node, dependency_graph)
 	nano::node_config config;
 	config.peering_port = system.get_available_port ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair key1, key2, key3;
@@ -3205,7 +3189,7 @@ TEST (node, dependency_graph)
 	ASSERT_EQ (node.ledger.block_count () - 2, dependency_graph.size ());
 
 	// Start an election for the first block of the dependency graph, and ensure all blocks are eventually confirmed
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.start_election (gen_send1);
 
 	ASSERT_NO_ERROR (system.poll_until_true (15s, [&] {
@@ -3242,10 +3226,10 @@ TEST (node, dependency_graph_frontier)
 	nano::node_config config;
 	config.peering_port = system.get_available_port ();
 	config.backlog_scan->enable = false;
-	auto & node1 = *system.add_node (config);
+	auto & node1 = system.add_node (config);
 	config.peering_port = system.get_available_port ();
 	config.backlog_scan->enable = true;
-	auto & node2 = *system.add_node (config);
+	auto & node2 = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair key1, key2, key3;
@@ -3374,26 +3358,26 @@ TEST (node, dependency_graph_frontier)
 					  .work (*system.work.generate (key3_receive->hash ()))
 					  .build ();
 
-	for (auto const & node : system.nodes)
+	for (auto & node : system.nodes ())
 	{
-		auto transaction = node->ledger.tx_begin_write ();
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, gen_send1));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key1_open));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key1_send1));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, gen_receive));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, gen_send2));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key2_open));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key2_send1));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key3_open));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key2_send2));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key1_receive));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key1_send2));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key3_receive));
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, key3_epoch));
+		auto transaction = node.ledger.tx_begin_write ();
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, gen_send1));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key1_open));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key1_send1));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, gen_receive));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, gen_send2));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key2_open));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key2_send1));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key3_open));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key2_send2));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key1_receive));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key1_send2));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key3_receive));
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, key3_epoch));
 	}
 
 	// node1 can vote, but only on the first block
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	ASSERT_TIMELY (10s, node2.active.active (gen_send1->qualified_root ()));
 	node1.start_election (gen_send1);
@@ -3413,8 +3397,8 @@ TEST (node, deferred_dependent_elections)
 	node_config_2.backlog_scan->enable = false;
 	nano::node_flags flags;
 	flags.disable_request_loop = true;
-	auto & node = *system.add_node (node_config_1, flags);
-	auto & node2 = *system.add_node (node_config_2, flags); // node2 will be used to ensure all blocks are being propagated
+	auto & node = system.add_node (node_config_1, flags);
+	auto & node2 = system.add_node (node_config_2, flags); // node2 will be used to ensure all blocks are being propagated
 
 	nano::state_block_builder builder;
 	nano::keypair key;
@@ -3542,7 +3526,7 @@ TEST (node, pruning_automatic)
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 
-	auto & node1 = *system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
 	nano::keypair key1{};
 	nano::send_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
@@ -3596,7 +3580,7 @@ TEST (node, pruning_age)
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 
-	auto & node1 = *system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
 	nano::keypair key1{};
 	nano::send_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
@@ -3659,7 +3643,7 @@ TEST (node, pruning_depth)
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 
-	auto & node1 = *system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
 	nano::keypair key1{};
 	nano::send_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
@@ -3737,8 +3721,8 @@ TEST (node_config, node_id_private_key_persistence)
 TEST (node, port_mapping)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
-	node->port_mapping.refresh_devices ();
+	auto & node = system.add_node ();
+	node.port_mapping.refresh_devices ();
 }
 
 TEST (node, process_local_overflow)
@@ -3746,7 +3730,7 @@ TEST (node, process_local_overflow)
 	nano::test::system system;
 	auto config = system.default_config ();
 	config.block_processor->max_system_queue = 0;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -3772,8 +3756,8 @@ TEST (node, local_block_broadcast)
 	node_flags.disable_elections = true;
 	auto node_config = system.default_config ();
 	node_config.local_block_broadcaster->rebroadcast_interval = 1s;
-	auto & node1 = *system.add_node (node_config, node_flags);
-	auto & node2 = *system.make_disconnected_node ();
+	auto & node1 = system.add_node (node_config, node_flags);
+	auto & node2 = system.add_node ({ .connect = false });
 
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -3806,13 +3790,13 @@ TEST (node, local_block_broadcast)
 TEST (node, container_info)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 
 	// Generate some random activity
 	std::vector<nano::account> accounts;
 	auto dev_genesis_key = nano::dev::genesis_key;
-	system.wallet (0)->insert_adhoc (dev_genesis_key.prv);
+	system.wallet (0).insert_adhoc (dev_genesis_key.prv);
 	accounts.push_back (dev_genesis_key.pub);
 	for (int n = 0; n < 10; ++n)
 	{
@@ -3831,7 +3815,7 @@ TEST (node, bounded_backlog)
 	nano::node_config node_config;
 	node_config.max_backlog = 10;
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	const int howmany_blocks = 64;
 	const int howmany_chains = 16;
@@ -3863,7 +3847,7 @@ TEST (node, bootstrap_poison)
 	rep_config.hinted_scheduler->enable = false;
 	rep_config.optimistic_scheduler->enable = false;
 	rep_config.backlog_scan->enable = false;
-	auto & node_rep = *system.add_node (rep_config);
+	auto & node_rep = system.add_node (rep_config);
 
 	// Create the poisoned node with bootstrap serving enabled
 	nano::node_config poison_config = system.default_config ();
@@ -3874,10 +3858,10 @@ TEST (node, bootstrap_poison)
 	poison_config.hinted_scheduler->enable = false;
 	poison_config.optimistic_scheduler->enable = false;
 	poison_config.backlog_scan->enable = false;
-	auto & node_poison = *system.add_node (poison_config);
+	auto & node_poison = system.add_node (poison_config);
 
 	// Representative node needs to hold the genesis key to have voting weight
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Create keys for our test accounts
 	nano::keypair key1;
@@ -3936,7 +3920,7 @@ TEST (node, bootstrap_poison)
 	node_config.optimistic_scheduler->enable = false;
 	node_config.backlog_scan->enable = false;
 	nano::node_flags node_flags;
-	auto & node = *system.add_node (node_config, node_flags);
+	auto & node = system.add_node (node_config, node_flags);
 	ASSERT_EQ (node.network.size (), 2);
 
 	std::cout << "Main node: " << node.identifier () << std::endl;
@@ -3953,7 +3937,7 @@ TEST (node, bootstrap_poison)
 	correct_config.priority_scheduler->enable = false;
 	correct_config.hinted_scheduler->enable = false;
 	correct_config.optimistic_scheduler->enable = false;
-	auto & node_correct = *system.add_node (correct_config);
+	auto & node_correct = system.add_node (correct_config);
 	ASSERT_EQ (node.network.size (), 3);
 
 	// Process the correct open block on the non-representative node
@@ -3993,16 +3977,16 @@ TEST (node, super_rebroadcaster)
 	config.local_block_broadcaster->enable = false;
 	nano::node_flags flags;
 	flags.super_rebroadcaster = true;
-	auto & node1 = *system.add_node (config, flags);
+	auto & node1 = system.add_node (config, flags);
 
 	// Nodes 2, 3, 4: Normal peer nodes
 	nano::node_config peer_config = system.default_config ();
 	peer_config.block_rebroadcaster->enable = false;
 	peer_config.vote_rebroadcaster->enable = false;
 	peer_config.local_block_broadcaster->enable = false;
-	auto & node2 = *system.add_node (peer_config);
-	auto & node3 = *system.add_node (peer_config);
-	auto & node4 = *system.add_node (peer_config);
+	auto & node2 = system.add_node (peer_config);
+	auto & node3 = system.add_node (peer_config);
+	auto & node4 = system.add_node (peer_config);
 
 	// Verify all nodes connected
 	ASSERT_TIMELY_EQ (5s, node1.network.size (), 3);
@@ -4058,21 +4042,21 @@ TEST (node, port_already_in_use)
 	nano::test::system system;
 
 	// Start first node on the port
-	auto node1 = system.add_node ();
-	ASSERT_NE (0, node1->network.port);
+	auto & node1 = system.add_node ();
+	ASSERT_NE (0, node1.network.port);
 
 	// Try to start second node on the same port
 	nano::node_config config2;
-	config2.peering_port = node1->network.port;
+	config2.peering_port = node1.network.port;
 
 	// Create node in a scope so it gets destroyed if start() throws
-	auto node2 = std::make_shared<nano::node> (nano::unique_path (), config2, system.work, nano::node_flags{});
+	auto & node2 = system.add_node ({ .config = config2, .connect = false, .start = false });
 
 	// This should throw boost::system::system_error indicating port is already in use
-	ASSERT_THROW (node2->start (), boost::system::system_error);
+	ASSERT_THROW (node2.start (), boost::system::system_error);
 
 	// Exit gracefully
-	node2->stop ();
+	node2.stop ();
 }
 
 /*
@@ -4083,10 +4067,10 @@ TEST (node, disable_elections)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_elections = true;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 
 	// Genesis representative present: with elections enabled blocks would normally start an election and confirm
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto send1 = nano::state_block_builder{}
 				 .account (nano::dev::genesis_key.pub)

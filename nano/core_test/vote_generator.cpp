@@ -685,8 +685,8 @@ TEST (vote_generator, basic_broadcast)
 	nano::test::system system;
 	auto config = system.default_config ();
 	config.backlog_scan->enable = false; // Keep setup from starting elections and recording final votes
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto blocks = nano::test::setup_chain (system, node, 1);
 	auto & block = blocks.front ();
@@ -712,8 +712,8 @@ TEST (vote_generator, basic_broadcast)
 TEST (vote_generator, multiple_representatives)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	auto & wallet = *system.wallet (0);
+	auto & node = system.add_node ();
+	auto & wallet = system.wallet (0);
 
 	// Setup representatives without wallet keys to avoid background voting during setup
 	nano::keypair key1, key2, key3;
@@ -779,8 +779,8 @@ TEST (vote_generator, final_vote_record_visible_at_broadcast)
 	config.vote_generator->delay = 1ms;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true; // Final replies for cemented blocks do not require vote records
-	auto & node = *system.add_node (config, flags);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config, flags);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto blocks = nano::test::setup_chain (system, node, block_count);
 	ASSERT_TRUE (node.ledger.store.final_vote.empty (node.ledger.tx_begin_read ()));
@@ -827,8 +827,8 @@ TEST (vote_generator, final_vote_record_visible_at_broadcast)
 TEST (vote_generator, normal_upgraded_to_final)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto blocks = nano::test::setup_chain (system, node, 1);
 	auto & block = blocks.front ();
@@ -868,8 +868,8 @@ TEST (vote_generator, normal_upgraded_to_final)
 TEST (vote_generator, block_missing_skipped)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	nano::shared_locked<std::vector<std::shared_ptr<nano::vote>>> votes;
 	node.observers.vote.add ([votes] (nano::vote_context const & context, nano::vote_code) {

@@ -26,10 +26,10 @@ TEST (ledger_cement, single)
 	auto amount (std::numeric_limits<nano::uint128_t>::max ());
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node = system.add_node (node_flags);
+	auto & node = system.add_node (node_flags);
 	nano::keypair key1;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	nano::block_hash latest1 (node->latest (nano::dev::genesis_key.pub));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	nano::block_hash latest1 (node.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto send1 = builder
 				 .state ()
@@ -43,22 +43,22 @@ TEST (ledger_cement, single)
 				 .build ();
 
 	// Check confirmation heights before, should be uninitialized (1 for genesis).
-	auto transaction = node->ledger.tx_begin_write ();
-	ASSERT_EQ (1, node->store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().height);
-	ASSERT_EQ (nano::dev::genesis->hash (), node->store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().frontier);
+	auto transaction = node.ledger.tx_begin_write ();
+	ASSERT_EQ (1, node.store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().height);
+	ASSERT_EQ (nano::dev::genesis->hash (), node.store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().frontier);
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send1));
-	ASSERT_FALSE (node->ledger.cemented.block_exists (transaction, send1->hash ()));
-	node->ledger.cement (transaction, send1->hash ());
-	ASSERT_TRUE (node->ledger.cemented.block_exists (transaction, send1->hash ()));
-	ASSERT_EQ (2, node->ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (send1->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
+	ASSERT_FALSE (node.ledger.cemented.block_exists (transaction, send1->hash ()));
+	node.ledger.cement (transaction, send1->hash ());
+	ASSERT_TRUE (node.ledger.cemented.block_exists (transaction, send1->hash ()));
+	ASSERT_EQ (2, node.ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (send1->hash (), node.ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
 
 	// Rollbacks should fail as these blocks have been cemented
-	ASSERT_TRUE (node->ledger.rollback (transaction, latest1));
-	ASSERT_TRUE (node->ledger.rollback (transaction, send1->hash ()));
-	ASSERT_EQ (1, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
-	ASSERT_EQ (2, node->ledger.cemented_count ());
+	ASSERT_TRUE (node.ledger.rollback (transaction, latest1));
+	ASSERT_TRUE (node.ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (2, node.ledger.cemented_count ());
 }
 
 TEST (ledger_cement, multiple_accounts)
@@ -67,11 +67,11 @@ TEST (ledger_cement, multiple_accounts)
 	nano::node_flags node_flags;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config, node_flags);
+	auto & node = system.add_node (node_config, node_flags);
 	nano::keypair key1;
 	nano::keypair key2;
 	nano::keypair key3;
-	nano::block_hash latest1 (system.nodes[0]->latest (nano::dev::genesis_key.pub));
+	nano::block_hash latest1 (system.node (0).latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 
 	// Send to all accounts
@@ -79,7 +79,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (latest1)
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 300)
+				 .balance (node.online_reps.delta () + 300)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest1))
 				 .build ();
@@ -87,7 +87,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (send1->hash ())
 				 .destination (key2.pub)
-				 .balance (node->online_reps.delta () + 200)
+				 .balance (node.online_reps.delta () + 200)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send1->hash ()))
 				 .build ();
@@ -95,7 +95,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (send2->hash ())
 				 .destination (key3.pub)
-				 .balance (node->online_reps.delta () + 100)
+				 .balance (node.online_reps.delta () + 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send2->hash ()))
 				 .build ();
@@ -167,29 +167,29 @@ TEST (ledger_cement, multiple_accounts)
 					.work (*system.work.generate (send6->hash ()))
 					.build ();
 
-	auto transaction = node->ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send3));
+	auto transaction = node.ledger.tx_begin_write ();
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send3));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, open1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, open2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, open3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open3));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send4));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send5));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send4));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send5));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send6));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send6));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive2));
 
 	// Check confirmation heights of all the accounts (except genesis) are uninitialized (0),
 	// as we have any just added them to the ledger and not processed any live transactions yet.
-	ASSERT_EQ (1, node->store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().height);
-	ASSERT_EQ (nano::dev::genesis->hash (), node->store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().frontier);
-	ASSERT_FALSE (node->store.confirmation_height.get (transaction, key1.pub));
-	ASSERT_FALSE (node->store.confirmation_height.get (transaction, key2.pub));
-	ASSERT_FALSE (node->store.confirmation_height.get (transaction, key3.pub));
+	ASSERT_EQ (1, node.store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().height);
+	ASSERT_EQ (nano::dev::genesis->hash (), node.store.confirmation_height.get (transaction, nano::dev::genesis_key.pub).value ().frontier);
+	ASSERT_FALSE (node.store.confirmation_height.get (transaction, key1.pub));
+	ASSERT_FALSE (node.store.confirmation_height.get (transaction, key2.pub));
+	ASSERT_FALSE (node.store.confirmation_height.get (transaction, key3.pub));
 
 	// The nodes process a live receive which propagates across to all accounts
 	auto receive3 = builder
@@ -199,40 +199,40 @@ TEST (ledger_cement, multiple_accounts)
 					.sign (key3.prv, key3.pub)
 					.work (*system.work.generate (open3->hash ()))
 					.build ();
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive3));
-	auto confirmed = node->ledger.cement (transaction, receive3->hash ());
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive3));
+	auto confirmed = node.ledger.cement (transaction, receive3->hash ());
 	ASSERT_EQ (10, confirmed.size ());
-	ASSERT_EQ (10, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
-	ASSERT_EQ (11, node->ledger.cemented_count ());
+	ASSERT_EQ (10, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (11, node.ledger.cemented_count ());
 
-	ASSERT_TRUE (node->ledger.cemented.block_exists (transaction, receive3->hash ()));
-	ASSERT_EQ (4, node->ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
-	ASSERT_EQ (4, node->ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (send3->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (3, node->ledger.any.account_get (transaction, key1.pub).value ().block_count);
-	ASSERT_EQ (2, node->ledger.cemented.account_height (transaction, key1.pub));
-	ASSERT_EQ (send4->hash (), node->ledger.cemented.account_head (transaction, key1.pub));
-	ASSERT_EQ (4, node->ledger.any.account_get (transaction, key2.pub).value ().block_count);
-	ASSERT_EQ (3, node->ledger.cemented.account_height (transaction, key2.pub));
-	ASSERT_EQ (send6->hash (), node->ledger.cemented.account_head (transaction, key2.pub));
-	ASSERT_EQ (2, node->ledger.any.account_get (transaction, key3.pub).value ().block_count);
-	ASSERT_EQ (2, node->ledger.cemented.account_height (transaction, key3.pub));
-	ASSERT_EQ (receive3->hash (), node->ledger.cemented.account_head (transaction, key3.pub));
+	ASSERT_TRUE (node.ledger.cemented.block_exists (transaction, receive3->hash ()));
+	ASSERT_EQ (4, node.ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
+	ASSERT_EQ (4, node.ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (send3->hash (), node.ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (3, node.ledger.any.account_get (transaction, key1.pub).value ().block_count);
+	ASSERT_EQ (2, node.ledger.cemented.account_height (transaction, key1.pub));
+	ASSERT_EQ (send4->hash (), node.ledger.cemented.account_head (transaction, key1.pub));
+	ASSERT_EQ (4, node.ledger.any.account_get (transaction, key2.pub).value ().block_count);
+	ASSERT_EQ (3, node.ledger.cemented.account_height (transaction, key2.pub));
+	ASSERT_EQ (send6->hash (), node.ledger.cemented.account_head (transaction, key2.pub));
+	ASSERT_EQ (2, node.ledger.any.account_get (transaction, key3.pub).value ().block_count);
+	ASSERT_EQ (2, node.ledger.cemented.account_height (transaction, key3.pub));
+	ASSERT_EQ (receive3->hash (), node.ledger.cemented.account_head (transaction, key3.pub));
 
 	// The accounts for key1 and key2 have 1 more block in the chain than is confirmed.
 	// So this can be rolled back, but the one before that cannot. Check that this is the case
-	ASSERT_FALSE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)));
-	ASSERT_FALSE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)));
+	ASSERT_FALSE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, key2.pub)));
+	ASSERT_FALSE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, key1.pub)));
+	ASSERT_TRUE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, key1.pub)));
+	ASSERT_TRUE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, key2.pub)));
 
 	// Confirm the other latest can't be rolled back either
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key3.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, nano::dev::genesis_key.pub)));
+	ASSERT_TRUE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, key3.pub)));
+	ASSERT_TRUE (node.ledger.rollback (transaction, node.ledger.any.account_head (transaction, nano::dev::genesis_key.pub)));
 
 	// Attempt some others which have been cemented
-	ASSERT_TRUE (node->ledger.rollback (transaction, open1->hash ()));
-	ASSERT_TRUE (node->ledger.rollback (transaction, send2->hash ()));
+	ASSERT_TRUE (node.ledger.rollback (transaction, open1->hash ()));
+	ASSERT_TRUE (node.ledger.rollback (transaction, send2->hash ()));
 }
 
 TEST (ledger_cement, send_receive_between_2_accounts)
@@ -241,16 +241,16 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 	nano::node_flags node_flags;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config, node_flags);
+	auto & node = system.add_node (node_config, node_flags);
 	nano::keypair key1;
-	nano::block_hash latest (node->latest (nano::dev::genesis_key.pub));
+	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 
 	nano::block_builder builder;
 	auto send1 = builder
 				 .send ()
 				 .previous (latest)
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 2)
+				 .balance (node.online_reps.delta () + 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest))
 				 .build ();
@@ -311,7 +311,7 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 				 .send ()
 				 .previous (receive3->hash ())
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 1)
+				 .balance (node.online_reps.delta () + 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (receive3->hash ()))
 				 .build ();
@@ -327,41 +327,41 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 				 .send ()
 				 .previous (send5->hash ())
 				 .destination (key2.pub)
-				 .balance (node->online_reps.delta () + 1)
+				 .balance (node.online_reps.delta () + 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send5->hash ()))
 				 .build ();
 	// Unpocketed send
 
-	auto transaction = node->ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, open1));
+	auto transaction = node.ledger.tx_begin_write ();
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open1));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive1));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send3));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send4));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send4));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive3));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send5));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send6));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send5));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send6));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive4));
-	auto confirmed = node->ledger.cement (transaction, receive4->hash ());
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive4));
+	auto confirmed = node.ledger.cement (transaction, receive4->hash ());
 	ASSERT_EQ (10, confirmed.size ());
-	ASSERT_EQ (10, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
-	ASSERT_EQ (11, node->ledger.cemented_count ());
+	ASSERT_EQ (10, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (11, node.ledger.cemented_count ());
 
-	ASSERT_TRUE (node->ledger.cemented.block_exists (transaction, receive4->hash ()));
-	ASSERT_EQ (7, node->ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
-	ASSERT_EQ (6, node->ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (send5->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (5, node->ledger.any.account_get (transaction, key1.pub).value ().block_count);
-	ASSERT_EQ (5, node->ledger.cemented.account_height (transaction, key1.pub));
-	ASSERT_EQ (receive4->hash (), node->ledger.cemented.account_head (transaction, key1.pub));
+	ASSERT_TRUE (node.ledger.cemented.block_exists (transaction, receive4->hash ()));
+	ASSERT_EQ (7, node.ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
+	ASSERT_EQ (6, node.ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (send5->hash (), node.ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (5, node.ledger.any.account_get (transaction, key1.pub).value ().block_count);
+	ASSERT_EQ (5, node.ledger.cemented.account_height (transaction, key1.pub));
+	ASSERT_EQ (receive4->hash (), node.ledger.cemented.account_head (transaction, key1.pub));
 }
 
 TEST (ledger_cement, send_receive_self)
@@ -370,8 +370,8 @@ TEST (ledger_cement, send_receive_self)
 	nano::node_flags node_flags;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config, node_flags);
-	nano::block_hash latest (node->latest (nano::dev::genesis_key.pub));
+	auto & node = system.add_node (node_config, node_flags);
+	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 
 	nano::block_builder builder;
 	auto send1 = builder
@@ -426,30 +426,30 @@ TEST (ledger_cement, send_receive_self)
 				 .send ()
 				 .previous (receive3->hash ())
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta ())
+				 .balance (node.online_reps.delta ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (receive3->hash ()))
 				 .build ();
 
-	auto transaction = node->ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send3));
+	auto transaction = node.ledger.tx_begin_write ();
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send3));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive3));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send4));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send4));
 
-	auto confirmed = node->ledger.cement (transaction, receive3->hash ());
+	auto confirmed = node.ledger.cement (transaction, receive3->hash ());
 	ASSERT_EQ (6, confirmed.size ());
-	ASSERT_EQ (6, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (6, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
 
-	ASSERT_TRUE (node->ledger.cemented.block_exists (transaction, receive3->hash ()));
-	ASSERT_EQ (8, node->ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
-	ASSERT_EQ (7, node->ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (receive3->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (7, node->ledger.cemented_count ());
+	ASSERT_TRUE (node.ledger.cemented.block_exists (transaction, receive3->hash ()));
+	ASSERT_EQ (8, node.ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
+	ASSERT_EQ (7, node.ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (receive3->hash (), node.ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (7, node.ledger.cemented_count ());
 }
 
 TEST (ledger_cement, all_block_types)
@@ -458,11 +458,11 @@ TEST (ledger_cement, all_block_types)
 	nano::node_flags node_flags;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config, node_flags);
-	nano::block_hash latest (node->latest (nano::dev::genesis_key.pub));
+	auto & node = system.add_node (node_config, node_flags);
+	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 	nano::keypair key1;
 	nano::keypair key2;
-	auto & store = node->store;
+	auto & store = node.store;
 	nano::block_builder builder;
 	auto send = builder
 				.send ()
@@ -562,7 +562,7 @@ TEST (ledger_cement, all_block_types)
 				 .previous (state_change->hash ())
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (nano::Knano_ratio)
-				 .link (node->ledger.epoch_link (nano::epoch::epoch_1))
+				 .link (node.ledger.epoch_link (nano::epoch::epoch_1))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (state_change->hash ()))
 				 .build ();
@@ -573,7 +573,7 @@ TEST (ledger_cement, all_block_types)
 				  .previous (change->hash ())
 				  .representative (key2.pub)
 				  .balance (nano::Knano_ratio)
-				  .link (node->ledger.epoch_link (nano::epoch::epoch_1))
+				  .link (node.ledger.epoch_link (nano::epoch::epoch_1))
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				  .work (*system.work.generate (change->hash ()))
 				  .build ();
@@ -640,49 +640,49 @@ TEST (ledger_cement, all_block_types)
 						  .work (*system.work.generate (send1->hash ()))
 						  .build ();
 
-	auto transaction = node->ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, open));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_open));
+	auto transaction = node.ledger.tx_begin_write ();
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_open));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, send2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_receive));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_receive));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_send));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, receive));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, change));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_change));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_send));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, change));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_change));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, epoch));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, epoch1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, epoch));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, epoch1));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_send1));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_receive2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_send1));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_receive2));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_send2));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_send3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_send2));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_send3));
 
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_send4));
-	ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, state_receive3));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_send4));
+	ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, state_receive3));
 
-	auto confirmed = node->ledger.cement (transaction, state_send2->hash ());
+	auto confirmed = node.ledger.cement (transaction, state_send2->hash ());
 	ASSERT_EQ (15, confirmed.size ());
-	ASSERT_EQ (15, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
-	ASSERT_EQ (16, node->ledger.cemented_count ());
+	ASSERT_EQ (15, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (16, node.ledger.cemented_count ());
 
-	ASSERT_TRUE (node->ledger.cemented.block_exists (transaction, state_send2->hash ()));
+	ASSERT_TRUE (node.ledger.cemented.block_exists (transaction, state_send2->hash ()));
 	nano::confirmation_height_info confirmation_height_info;
-	ASSERT_LE (4, node->ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
-	ASSERT_EQ (3, node->ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
-	ASSERT_EQ (send1->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
+	ASSERT_LE (4, node.ledger.any.account_get (transaction, nano::dev::genesis_key.pub).value ().block_count);
+	ASSERT_EQ (3, node.ledger.cemented.account_height (transaction, nano::dev::genesis_key.pub));
+	ASSERT_EQ (send1->hash (), node.ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
 
-	ASSERT_LE (7, node->ledger.any.account_get (transaction, key1.pub).value ().block_count);
-	ASSERT_EQ (6, node->ledger.cemented.account_height (transaction, key1.pub));
-	ASSERT_EQ (state_send1->hash (), node->ledger.cemented.account_head (transaction, key1.pub));
-	ASSERT_EQ (8, node->ledger.any.account_get (transaction, key2.pub).value ().block_count);
-	ASSERT_EQ (7, node->ledger.cemented.account_height (transaction, key2.pub));
-	ASSERT_EQ (state_send2->hash (), node->ledger.cemented.account_head (transaction, key2.pub));
+	ASSERT_LE (7, node.ledger.any.account_get (transaction, key1.pub).value ().block_count);
+	ASSERT_EQ (6, node.ledger.cemented.account_height (transaction, key1.pub));
+	ASSERT_EQ (state_send1->hash (), node.ledger.cemented.account_head (transaction, key1.pub));
+	ASSERT_EQ (8, node.ledger.any.account_get (transaction, key2.pub).value ().block_count);
+	ASSERT_EQ (7, node.ledger.cemented.account_height (transaction, key2.pub));
+	ASSERT_EQ (state_send2->hash (), node.ledger.cemented.account_head (transaction, key2.pub));
 }
 
 // This test ensures a block that's cemented cannot be rolled back by the node
@@ -694,7 +694,7 @@ TEST (ledger_cement, conflict_rollback_cemented)
 
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node1 = system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
 
 	nano::keypair key1;
 	// create one side of a forked transaction on node1
@@ -708,11 +708,11 @@ TEST (ledger_cement, conflict_rollback_cemented)
 				  .work (*system.work.generate (genesis_hash))
 				  .build ();
 	{
-		auto transaction = node1->ledger.tx_begin_write ();
-		ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction, fork1a));
-		node1->ledger.cement (transaction, fork1a->hash ());
+		auto transaction = node1.ledger.tx_begin_write ();
+		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction, fork1a));
+		node1.ledger.cement (transaction, fork1a->hash ());
 	}
-	ASSERT_TRUE (nano::test::confirmed (*node1, { fork1a }));
+	ASSERT_TRUE (nano::test::confirmed (node1, { fork1a }));
 
 	// create the other side of the fork on node2
 	nano::keypair key2;
@@ -726,12 +726,12 @@ TEST (ledger_cement, conflict_rollback_cemented)
 				  .work (*system.work.generate (genesis_hash))
 				  .build ();
 
-	node1->block_processor.force (fork1b);
+	node1.block_processor.force (fork1b);
 	// node2 already has send2 forced confirmed whilst node1 should have confirmed send1 and therefore we have a cemented fork on node2
 	// and node2 should print an error message on the log that it cannot rollback send2 because it is already cemented
 	[[maybe_unused]] size_t count = 0;
-	ASSERT_TIMELY_EQ (5s, 1, (count = node1->stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_failed)));
-	ASSERT_TRUE (nano::test::confirmed (*node1, { fork1a->hash () })); // fork1a should still remain after the rollback failed event
+	ASSERT_TIMELY_EQ (5s, 1, (count = node1.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_failed)));
+	ASSERT_TRUE (nano::test::confirmed (node1, { fork1a->hash () })); // fork1a should still remain after the rollback failed event
 }
 
 TEST (ledger_cement, observers)
@@ -739,25 +739,25 @@ TEST (ledger_cement, observers)
 	auto amount (std::numeric_limits<nano::uint128_t>::max ());
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto node1 = system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
 	nano::keypair key1;
-	nano::block_hash latest1 (node1->latest (nano::dev::genesis_key.pub));
+	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto send1 = builder
 				 .send ()
 				 .previous (latest1)
 				 .destination (key1.pub)
-				 .balance (amount - node1->config.receive_minimum.number ())
+				 .balance (amount - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest1))
 				 .build ();
 
-	auto transaction = node1->ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node1->ledger.process (transaction, send1));
-	node1->ledger.cement (transaction, send1->hash ());
-	ASSERT_TRUE (node1->ledger.cemented.block_exists (transaction, send1->hash ()));
-	ASSERT_EQ (1, node1->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
-	ASSERT_EQ (2, node1->ledger.cemented_count ());
+	auto transaction = node1.ledger.tx_begin_write ();
+	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction, send1));
+	node1.ledger.cement (transaction, send1->hash ());
+	ASSERT_TRUE (node1.ledger.cemented.block_exists (transaction, send1->hash ()));
+	ASSERT_EQ (1, node1.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
+	ASSERT_EQ (2, node1.ledger.cemented_count ());
 }
 
 TEST (ledger_cement, pruned_source)

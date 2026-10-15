@@ -25,7 +25,7 @@ public:
 	std::deque<std::shared_ptr<nano::block>> blocks;
 
 	explicit test_context (size_t count = 10) :
-		node{ *system.add_node () }
+		node{ system.add_node () }
 	{
 		auto chain = nano::test::setup_chain (system, node, count);
 		blocks.insert (blocks.end (), chain.begin (), chain.end ());

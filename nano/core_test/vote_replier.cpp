@@ -29,7 +29,7 @@ TEST (vote_replier, disabled)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	auto channel = nano::test::fake_channel (node);
 	ASSERT_FALSE (node.vote_replier.request ({ { nano::dev::genesis->hash (), nano::dev::genesis->root () } }, channel));
@@ -45,7 +45,7 @@ TEST (vote_replier, request_too_large)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Build a request larger than confirm_ack_hashes_max (255)
 	nano::vote_replier::request_type request;
@@ -69,8 +69,8 @@ TEST (vote_replier, unknown_block)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto channel = nano::test::test_channel (node);
 	auto future = channel->observe<nano::messages::confirm_ack> ();
@@ -96,8 +96,8 @@ TEST (vote_replier, block_not_eligible)
 	config.backlog_scan->enable = false;
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Create a block but don't confirm it - voting policy will reject
 	auto blocks = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false /* don't confirm */);
@@ -122,8 +122,8 @@ TEST (vote_replier, single_hash_reply)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.wallets.refresh_reps ();
 
 	auto blocks = nano::test::setup_chain (system, node, 1);
@@ -150,8 +150,8 @@ TEST (vote_replier, multiple_hashes_reply)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.wallets.refresh_reps ();
 
 	auto blocks = nano::test::setup_chain (system, node, 3);
@@ -187,8 +187,8 @@ TEST (vote_replier, mixed_known_unknown)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.wallets.refresh_reps ();
 
 	auto blocks = nano::test::setup_chain (system, node, 1);
@@ -221,7 +221,7 @@ TEST (vote_replier, overfill)
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
 	config.vote_replier->channel_limit = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	auto channel = nano::test::fake_channel (node);
 
@@ -253,8 +253,8 @@ TEST (vote_replier, per_channel_fairness)
 	nano::node_config config = system.default_config ();
 	config.enable_voting = true;
 	config.vote_replier->channel_limit = 1;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.wallets.refresh_reps ();
 
 	auto blocks = nano::test::setup_chain (system, node, 1);
@@ -286,8 +286,8 @@ TEST (vote_replier, integration_confirm_req)
 	config.backlog_scan->enable = false;
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	node.wallets.refresh_reps ();
 
 	// Create and confirm a block
@@ -331,8 +331,8 @@ TEST (vote_replier, integration_confirm_req)
 TEST (vote_replier, forked_open)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Setup two forks of the open block
 	nano::keypair key;
@@ -385,8 +385,8 @@ TEST (vote_replier, epoch_conflict)
 
 	nano::node_flags node_flags;
 	node_flags.disable_rep_crawler = true;
-	auto & node = *system.add_node (node_flags);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (node_flags);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	nano::keypair key;
 	nano::keypair epoch_signer (nano::dev::genesis_key);
@@ -489,8 +489,8 @@ TEST (vote_replier, epoch_conflict)
 TEST (vote_replier, cemented_no_spacing)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	auto blocks = nano::test::setup_chain (system, node, 3);
 
@@ -522,8 +522,8 @@ TEST (vote_replier, cemented_no_spacing)
 TEST (vote_replier, multiple_representatives)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	auto & wallet = *system.wallet (0);
+	auto & node = system.add_node ();
+	auto & wallet = system.wallet (0);
 
 	// Set up two representatives with voting weight
 	nano::keypair rep2;

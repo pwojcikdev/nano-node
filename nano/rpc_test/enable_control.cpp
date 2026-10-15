@@ -87,7 +87,7 @@ std::string error_of (nano::test::system & system, rpc_context const & rpc_ctx, 
 TEST (rpc, enable_control_disabled_rejects_control_actions)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node, { .enable_control = false });
 
 	for (auto const & action : control_actions)
@@ -103,7 +103,7 @@ TEST (rpc, enable_control_disabled_rejects_control_actions)
 TEST (rpc, enable_control_enabled_admits_control_actions)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node, { .enable_control = true });
 
 	for (auto const & action : control_actions)
@@ -123,7 +123,7 @@ TEST (rpc, enable_control_enabled_admits_control_actions)
 TEST (rpc, enable_control_disabled_admits_read_actions)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node, { .enable_control = false });
 
 	for (auto const & action : { "block_count", "version", "peers", "representatives", "telemetry", "uptime" })
@@ -139,7 +139,7 @@ TEST (rpc, enable_control_disabled_admits_read_actions)
 TEST (rpc, enable_control_disabled_rejects_gated_parameters)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node, { .enable_control = false });
 
 	// stats: only type=objects requires control
@@ -182,7 +182,7 @@ TEST (rpc, enable_control_disabled_rejects_gated_parameters)
 TEST (rpc, enable_control_actions_are_known)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node, { .enable_control = true });
 
 	for (auto const & action : control_actions)

@@ -499,16 +499,16 @@ TEST (wallet_store, move_locked)
 TEST (wallet_store, import_json)
 {
 	nano::test::system system (2);
-	auto wallet1 (system.wallet (0));
-	auto wallet2 (system.wallet (1));
+	auto & wallet1 = system.wallet (0);
+	auto & wallet2 = system.wallet (1);
 	nano::keypair key1;
-	wallet1->insert_adhoc (key1.prv);
+	wallet1.insert_adhoc (key1.prv);
 	std::string json;
-	wallet1->serialize_json (json);
-	ASSERT_FALSE (wallet2->exists (key1.pub));
-	auto error (wallet2->import (json, ""));
+	wallet1.serialize_json (json);
+	ASSERT_FALSE (wallet2.exists (key1.pub));
+	auto error (wallet2.import (json, ""));
 	ASSERT_FALSE (error);
-	ASSERT_TRUE (wallet2->exists (key1.pub));
+	ASSERT_TRUE (wallet2.exists (key1.pub));
 }
 
 TEST (wallet_store, import_locked)
@@ -550,23 +550,23 @@ TEST (wallet_store, import_locked)
 TEST (wallet_store, fail_import_bad_password)
 {
 	nano::test::system system (2);
-	auto wallet1 (system.wallet (0));
-	auto wallet2 (system.wallet (1));
+	auto & wallet1 = system.wallet (0);
+	auto & wallet2 = system.wallet (1);
 	nano::keypair key1;
-	wallet1->insert_adhoc (key1.prv);
+	wallet1.insert_adhoc (key1.prv);
 	std::string json;
-	wallet1->serialize_json (json);
-	ASSERT_FALSE (wallet2->exists (key1.pub));
-	auto error (wallet2->import (json, "1"));
+	wallet1.serialize_json (json);
+	ASSERT_FALSE (wallet2.exists (key1.pub));
+	auto error (wallet2.import (json, "1"));
 	ASSERT_TRUE (error);
 }
 
 TEST (wallet_store, fail_import_corrupt)
 {
 	nano::test::system system (2);
-	auto wallet1 (system.wallet (1));
+	auto & wallet1 = system.wallet (1);
 	std::string json;
-	auto error (wallet1->import (json, "1"));
+	auto error (wallet1.import (json, "1"));
 	ASSERT_TRUE (error);
 }
 
@@ -647,20 +647,20 @@ TEST (wallet, insufficient_spend_one)
 {
 	nano::test::system system (1);
 	nano::keypair key1;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto block (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 500));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto block (system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 500));
 	ASSERT_NE (nullptr, block);
-	ASSERT_EQ (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, nano::dev::constants.genesis_amount));
+	ASSERT_EQ (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, nano::dev::constants.genesis_amount));
 }
 
 TEST (wallet, spend_all_one)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max ()));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max ()));
 	auto transaction = node1.ledger.tx_begin_read ();
 	auto info2 = node1.ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_NE (latest1, info2->head);
@@ -674,13 +674,13 @@ TEST (wallet, spend_all_one)
 TEST (wallet, send_async)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
 	std::thread thread ([&system] () {
-		ASSERT_TIMELY (10s, system.nodes[0]->balance (nano::dev::genesis_key.pub).is_zero ());
+		ASSERT_TIMELY (10s, system.node (0).balance (nano::dev::genesis_key.pub).is_zero ());
 	});
 	std::atomic<bool> success (false);
-	system.wallet (0)->send_async (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max (), [&success] (std::shared_ptr<nano::block> const & block_a) { ASSERT_NE (nullptr, block_a); success = true; });
+	system.wallet (0).send_async (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max (), [&success] (std::shared_ptr<nano::block> const & block_a) { ASSERT_NE (nullptr, block_a); success = true; });
 	thread.join ();
 	ASSERT_TIMELY (5s, success);
 }
@@ -688,13 +688,13 @@ TEST (wallet, send_async)
 TEST (wallet, spend)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
 	// Sending from empty accounts should always be an error.  Accounts need to be opened with an open block, not a send block.
-	ASSERT_EQ (nullptr, system.wallet (0)->send_action (0, key2.pub, 0));
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max ()));
+	ASSERT_EQ (nullptr, system.wallet (0).send_action (0, key2.pub, 0));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max ()));
 	auto transaction = node1.ledger.tx_begin_read ();
 	auto info2 = node1.ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info2);
@@ -709,46 +709,46 @@ TEST (wallet, spend)
 TEST (wallet, partial_spend)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, 500));
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - 500, system.nodes[0]->balance (nano::dev::genesis_key.pub));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, 500));
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - 500, system.node (0).balance (nano::dev::genesis_key.pub));
 }
 
 TEST (wallet, spend_no_previous)
 {
 	nano::test::system system (1);
 	{
-		system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-		auto transaction = system.nodes[0]->ledger.tx_begin_read ();
-		auto info1 = system.nodes[0]->ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
+		system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+		auto transaction = system.node (0).ledger.tx_begin_read ();
+		auto info1 = system.node (0).ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 		ASSERT_TRUE (info1);
 		for (auto i (0); i < 50; ++i)
 		{
 			nano::keypair key;
-			system.wallet (0)->insert_adhoc (key.prv);
+			system.wallet (0).insert_adhoc (key.prv);
 		}
 	}
 	nano::keypair key2;
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, 500));
-	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - 500, system.nodes[0]->balance (nano::dev::genesis_key.pub));
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, 500));
+	ASSERT_EQ (std::numeric_limits<nano::uint128_t>::max () - 500, system.node (0).balance (nano::dev::genesis_key.pub));
 }
 
 // Test work is precached when a key is inserted
 TEST (wallet, work)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
-	wallet->insert_adhoc (nano::dev::genesis_key.prv);
-	wallet->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & wallet = system.wallet (0);
+	wallet.insert_adhoc (nano::dev::genesis_key.prv);
+	wallet.insert_adhoc (nano::dev::genesis_key.prv);
 	auto done (false);
 	system.deadline_set (20s);
 	while (!done)
 	{
-		auto work_result = wallet->get_work (nano::dev::genesis_key.pub);
+		auto work_result = wallet.get_work (nano::dev::genesis_key.pub);
 		if (work_result)
 		{
-			done = nano::dev::network_params.work.difficulty (nano::dev::genesis->work_version (), nano::dev::genesis->hash (), work_result.value ()) >= system.nodes[0]->default_difficulty (nano::dev::genesis->work_version ());
+			done = nano::dev::network_params.work.difficulty (nano::dev::genesis->work_version (), nano::dev::genesis->hash (), work_result.value ()) >= system.node (0).default_difficulty (nano::dev::genesis->work_version ());
 		}
 		ASSERT_NO_ERROR (system.poll ());
 	}
@@ -757,13 +757,13 @@ TEST (wallet, work)
 TEST (wallet, work_generate)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
-	auto wallet (system.wallet (0));
+	auto & node1 = system.node (0);
+	auto & wallet = system.wallet (0);
 	nano::uint128_t amount1 (node1.balance (nano::dev::genesis_key.pub));
-	wallet->insert_adhoc (nano::dev::genesis_key.prv);
-	nano::account account1 = system.wallet (0)->accounts ().front ();
+	wallet.insert_adhoc (nano::dev::genesis_key.prv);
+	nano::account account1 = system.wallet (0).accounts ().front ();
 	nano::keypair key;
-	auto block (wallet->send_action (nano::dev::genesis_key.pub, key.pub, 100));
+	auto block (wallet.send_action (nano::dev::genesis_key.pub, key.pub, 100));
 	ASSERT_TIMELY (10s, node1.ledger.any.account_balance (node1.ledger.tx_begin_read (), nano::dev::genesis_key.pub) != amount1);
 	system.deadline_set (10s);
 	auto again = true;
@@ -771,7 +771,7 @@ TEST (wallet, work_generate)
 	{
 		ASSERT_NO_ERROR (system.poll ());
 		auto block_transaction = node1.ledger.tx_begin_read ();
-		auto work_result = wallet->get_work (account1);
+		auto work_result = wallet.get_work (account1);
 		again = !work_result || nano::dev::network_params.work.difficulty (block->work_version (), node1.ledger.latest_root (block_transaction, account1), work_result.value ()) < node1.default_difficulty (block->work_version ());
 	}
 }
@@ -779,14 +779,14 @@ TEST (wallet, work_generate)
 TEST (wallet, work_cache_delayed)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
-	auto wallet (system.wallet (0));
-	wallet->insert_adhoc (nano::dev::genesis_key.prv);
-	nano::account account1 = system.wallet (0)->accounts ().front ();
+	auto & node1 = system.node (0);
+	auto & wallet = system.wallet (0);
+	wallet.insert_adhoc (nano::dev::genesis_key.prv);
+	nano::account account1 = system.wallet (0).accounts ().front ();
 	nano::keypair key;
-	auto block1 (wallet->send_action (nano::dev::genesis_key.pub, key.pub, 100));
+	auto block1 (wallet.send_action (nano::dev::genesis_key.pub, key.pub, 100));
 	ASSERT_EQ (block1->hash (), node1.latest (nano::dev::genesis_key.pub));
-	auto block2 (wallet->send_action (nano::dev::genesis_key.pub, key.pub, 100));
+	auto block2 (wallet.send_action (nano::dev::genesis_key.pub, key.pub, 100));
 	ASSERT_EQ (block2->hash (), node1.latest (nano::dev::genesis_key.pub));
 	ASSERT_EQ (block2->hash (), node1.wallets.delayed_work->operator[] (nano::dev::genesis_key.pub).as_block_hash ());
 	auto threshold (node1.default_difficulty (nano::work_version::work_1));
@@ -796,7 +796,7 @@ TEST (wallet, work_cache_delayed)
 	while (again)
 	{
 		ASSERT_NO_ERROR (system.poll ());
-		work_result = wallet->get_work (account1);
+		work_result = wallet.get_work (account1);
 		if (work_result)
 		{
 			again = nano::dev::network_params.work.difficulty (nano::work_version::work_1, block2->hash (), work_result.value ()) < threshold;
@@ -809,14 +809,14 @@ TEST (wallet, work_cache_delayed)
 TEST (wallet, insert_locked)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	{
-		wallet->rekey ("1");
-		ASSERT_FALSE (wallet->is_locked ());
-		wallet->enter_password ("");
+		wallet.rekey ("1");
+		ASSERT_FALSE (wallet.is_locked ());
+		wallet.enter_password ("");
 	}
-	ASSERT_TRUE (wallet->is_locked ());
-	auto insert_result = wallet->insert_adhoc (nano::keypair ().prv);
+	ASSERT_TRUE (wallet.is_locked ());
+	auto insert_result = wallet.insert_adhoc (nano::keypair ().prv);
 	ASSERT_FALSE (insert_result);
 	ASSERT_EQ (insert_result.error (), nano::error_common::wallet_locked);
 }
@@ -824,12 +824,12 @@ TEST (wallet, insert_locked)
 TEST (wallet, insert_deterministic_locked)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
-	wallet->rekey ("1");
-	ASSERT_FALSE (wallet->is_locked ());
-	wallet->enter_password ("");
-	ASSERT_TRUE (wallet->is_locked ());
-	auto insert_result = wallet->deterministic_insert ();
+	auto & wallet = system.wallet (0);
+	wallet.rekey ("1");
+	ASSERT_FALSE (wallet.is_locked ());
+	wallet.enter_password ("");
+	ASSERT_TRUE (wallet.is_locked ());
+	auto insert_result = wallet.deterministic_insert ();
 	ASSERT_FALSE (insert_result);
 	ASSERT_EQ (insert_result.error (), nano::error_common::wallet_locked);
 }
@@ -842,18 +842,18 @@ TEST (wallet, insert_deterministic_locked)
 TEST (wallet, insert_lock_race)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	std::atomic<bool> done{ false };
 	std::thread locker ([&] () {
 		while (!done)
 		{
-			wallet->lock ();
-			wallet->enter_password ("");
+			wallet.lock ();
+			wallet.enter_password ("");
 		}
 	});
 	for (int i = 0; i < 100; ++i)
 	{
-		auto insert_result = wallet->deterministic_insert (false);
+		auto insert_result = wallet.deterministic_insert (false);
 		ASSERT_TRUE (insert_result || insert_result.error () == nano::error_common::wallet_locked);
 	}
 	done = true;
@@ -868,24 +868,24 @@ TEST (wallet, insert_lock_race)
 TEST (wallet, lock_rekey_race)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	std::atomic<bool> done{ false };
 	std::thread rekeyer ([&] () {
 		while (!done)
 		{
 			// Rekey to the current password, succeeds only while the wallet is unlocked
-			wallet->rekey ("");
+			wallet.rekey ("");
 		}
 	});
 	bool unlocked = true;
 	bool stayed_locked = true;
 	for (int i = 0; i < 100 && stayed_locked; ++i)
 	{
-		unlocked = !wallet->enter_password ("") && unlocked;
+		unlocked = !wallet.enter_password ("") && unlocked;
 		// Vary the timing so the lock samples every phase of the rekey cycle instead of phase-locking on the transaction handoff
 		std::this_thread::sleep_for (std::chrono::microseconds ((i * 37) % 1009));
-		wallet->lock ();
-		stayed_locked = wallet->is_locked ();
+		wallet.lock ();
+		stayed_locked = wallet.is_locked ();
 	}
 	done = true;
 	rekeyer.join ();
@@ -896,7 +896,7 @@ TEST (wallet, lock_rekey_race)
 TEST (wallet, move_accounts)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto wallet1 (node.wallets.create (nano::random_wallet_id ()));
 	auto wallet2 (node.wallets.create (nano::random_wallet_id ()));
 	nano::keypair key1, key2;
@@ -925,7 +925,7 @@ TEST (wallet, move_accounts)
 TEST (wallet, move_accounts_locked)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto wallet1 (node.wallets.create (nano::random_wallet_id ()));
 	auto wallet2 (node.wallets.create (nano::random_wallet_id ()));
 	nano::keypair key1;
@@ -947,13 +947,13 @@ TEST (wallet, move_accounts_locked)
 TEST (wallet, no_work)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv, false);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv, false);
 	nano::keypair key2;
-	auto block (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max (), false));
+	auto block (system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, std::numeric_limits<nano::uint128_t>::max (), false));
 	ASSERT_NE (nullptr, block);
 	ASSERT_NE (0, block->block_work ());
 	ASSERT_GE (nano::dev::network_params.work.difficulty (*block), nano::dev::network_params.work.threshold (block->work_version (), block->sideband ().details));
-	auto cached_work_result = system.wallet (0)->get_work (nano::dev::genesis_key.pub);
+	auto cached_work_result = system.wallet (0).get_work (nano::dev::genesis_key.pub);
 	ASSERT_TRUE (cached_work_result);
 	ASSERT_EQ (0, cached_work_result.value ());
 }
@@ -961,29 +961,29 @@ TEST (wallet, no_work)
 TEST (wallet, send_race)
 {
 	nano::test::system system (1);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
 	for (auto i (1); i < 60; ++i)
 	{
-		ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, nano::Knano_ratio));
-		ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio * i, system.nodes[0]->balance (nano::dev::genesis_key.pub));
+		ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, nano::Knano_ratio));
+		ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio * i, system.node (0).balance (nano::dev::genesis_key.pub));
 	}
 }
 
 TEST (wallet, password_race)
 {
 	nano::test::system system (1);
-	auto wallet = system.wallet (0);
+	auto & wallet = system.wallet (0);
 	std::thread thread ([&wallet] () {
 		for (int i = 0; i < 100; i++)
 		{
-			wallet->rekey (std::to_string (i));
+			wallet.rekey (std::to_string (i));
 		}
 	});
 	for (int i = 0; i < 100; i++)
 	{
 		// Password should always be valid, the rekey operation should be atomic.
-		bool ok = !wallet->is_locked ();
+		bool ok = !wallet.is_locked ();
 		EXPECT_TRUE (ok);
 		if (!ok)
 		{
@@ -1000,14 +1000,14 @@ TEST (wallet, password_race_corrupt_seed)
 	auto const thread_groups = 10;
 
 	nano::test::system system (1);
-	auto wallet = system.wallet (0);
+	auto & wallet = system.wallet (0);
 	nano::raw_key seed;
 	{
-		ASSERT_FALSE (wallet->rekey ("4567"));
-		auto seed_result = wallet->get_seed ();
+		ASSERT_FALSE (wallet.rekey ("4567"));
+		auto seed_result = wallet.get_seed ();
 		ASSERT_TRUE (seed_result);
 		seed = seed_result.value ();
-		ASSERT_FALSE (wallet->enter_password ("4567"));
+		ASSERT_FALSE (wallet.enter_password ("4567"));
 	}
 	std::vector<std::thread> threads;
 	for (int i = 0; i < thread_groups; i++)
@@ -1015,19 +1015,19 @@ TEST (wallet, password_race_corrupt_seed)
 		threads.emplace_back ([&wallet] () {
 			for (int i = 0; i < 10; i++)
 			{
-				wallet->rekey ("0000");
+				wallet.rekey ("0000");
 			}
 		});
 		threads.emplace_back ([&wallet] () {
 			for (int i = 0; i < 10; i++)
 			{
-				wallet->rekey ("1234");
+				wallet.rekey ("1234");
 			}
 		});
 		threads.emplace_back ([&wallet] () {
 			for (int i = 0; i < 10; i++)
 			{
-				wallet->enter_password ("1234");
+				wallet.enter_password ("1234");
 			}
 		});
 	}
@@ -1037,21 +1037,21 @@ TEST (wallet, password_race_corrupt_seed)
 	}
 	system.stop ();
 	{
-		if (!wallet->enter_password ("1234"))
+		if (!wallet.enter_password ("1234"))
 		{
-			auto seed_now = wallet->get_seed ();
+			auto seed_now = wallet.get_seed ();
 			ASSERT_TRUE (seed_now);
 			ASSERT_EQ (seed_now.value (), seed);
 		}
-		else if (!wallet->enter_password ("0000"))
+		else if (!wallet.enter_password ("0000"))
 		{
-			auto seed_now = wallet->get_seed ();
+			auto seed_now = wallet.get_seed ();
 			ASSERT_TRUE (seed_now);
 			ASSERT_EQ (seed_now.value (), seed);
 		}
-		else if (!wallet->enter_password ("4567"))
+		else if (!wallet.enter_password ("4567"))
 		{
-			auto seed_now = wallet->get_seed ();
+			auto seed_now = wallet.get_seed ();
 			ASSERT_TRUE (seed_now);
 			ASSERT_EQ (seed_now.value (), seed);
 		}
@@ -1065,53 +1065,53 @@ TEST (wallet, password_race_corrupt_seed)
 TEST (wallet, change_seed)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	nano::raw_key seed1;
 	seed1 = 1;
 	nano::public_key pub;
 	uint32_t index (4);
 	auto prv = nano::deterministic_key (seed1, index);
 	pub = nano::pub_key (prv);
-	wallet->insert_adhoc (nano::dev::genesis_key.prv, false);
-	auto block (wallet->send_action (nano::dev::genesis_key.pub, pub, 100));
+	wallet.insert_adhoc (nano::dev::genesis_key.prv, false);
+	auto block (wallet.send_action (nano::dev::genesis_key.pub, pub, 100));
 	ASSERT_NE (nullptr, block);
-	ASSERT_TIMELY (5s, nano::test::exists (*system.nodes[0], { block }));
+	ASSERT_TIMELY (5s, nano::test::exists (system.node (0), { block }));
 	{
-		wallet->change_seed (seed1);
-		auto seed2 = wallet->get_seed ();
+		wallet.change_seed (seed1);
+		auto seed2 = wallet.get_seed ();
 		ASSERT_TRUE (seed2);
 		ASSERT_EQ (seed1, seed2.value ());
-		ASSERT_EQ (index + 1, wallet->get_deterministic_index ());
+		ASSERT_EQ (index + 1, wallet.get_deterministic_index ());
 	}
-	ASSERT_TRUE (wallet->exists (pub));
+	ASSERT_TRUE (wallet.exists (pub));
 }
 
 TEST (wallet, deterministic_restore)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	nano::raw_key seed1;
 	seed1 = 1;
 	nano::public_key pub;
 	uint32_t index (4);
 	{
-		wallet->change_seed (seed1);
-		auto seed2 = wallet->get_seed ();
+		wallet.change_seed (seed1);
+		auto seed2 = wallet.get_seed ();
 		ASSERT_TRUE (seed2);
 		ASSERT_EQ (seed1, seed2.value ());
-		ASSERT_EQ (1, wallet->get_deterministic_index ());
+		ASSERT_EQ (1, wallet.get_deterministic_index ());
 		auto prv = nano::deterministic_key (seed1, index);
 		pub = nano::pub_key (prv);
 	}
-	wallet->insert_adhoc (nano::dev::genesis_key.prv, false);
-	auto block (wallet->send_action (nano::dev::genesis_key.pub, pub, 100));
+	wallet.insert_adhoc (nano::dev::genesis_key.prv, false);
+	auto block (wallet.send_action (nano::dev::genesis_key.pub, pub, 100));
 	ASSERT_NE (nullptr, block);
-	ASSERT_TIMELY (5s, nano::test::exists (*system.nodes[0], { block }));
+	ASSERT_TIMELY (5s, nano::test::exists (system.node (0), { block }));
 	{
-		wallet->deterministic_restore ();
-		ASSERT_EQ (index + 1, wallet->get_deterministic_index ());
+		wallet.deterministic_restore ();
+		ASSERT_EQ (index + 1, wallet.get_deterministic_index ());
 	}
-	ASSERT_TRUE (wallet->exists (pub));
+	ASSERT_TRUE (wallet.exists (pub));
 }
 
 /*
@@ -1121,31 +1121,31 @@ TEST (wallet, deterministic_restore)
 TEST (wallet, deterministic_restore_next)
 {
 	nano::test::system system (1);
-	auto wallet (system.wallet (0));
+	auto & wallet = system.wallet (0);
 	nano::raw_key seed1;
 	seed1 = 1;
-	wallet->change_seed (seed1);
-	ASSERT_EQ (1, wallet->get_deterministic_index ());
+	wallet.change_seed (seed1);
+	ASSERT_EQ (1, wallet.get_deterministic_index ());
 	// The next deterministic account receives a block before it exists in the wallet
 	auto prv = nano::deterministic_key (seed1, 1);
 	auto pub = nano::pub_key (prv);
-	wallet->insert_adhoc (nano::dev::genesis_key.prv, false);
-	auto block (wallet->send_action (nano::dev::genesis_key.pub, pub, 100));
+	wallet.insert_adhoc (nano::dev::genesis_key.prv, false);
+	auto block (wallet.send_action (nano::dev::genesis_key.pub, pub, 100));
 	ASSERT_NE (nullptr, block);
-	ASSERT_TIMELY (5s, nano::test::exists (*system.nodes[0], { block }));
-	wallet->deterministic_restore ();
-	ASSERT_EQ (2, wallet->get_deterministic_index ());
-	ASSERT_TRUE (wallet->exists (pub));
+	ASSERT_TIMELY (5s, nano::test::exists (system.node (0), { block }));
+	wallet.deterministic_restore ();
+	ASSERT_EQ (2, wallet.get_deterministic_index ());
+	ASSERT_TRUE (wallet.exists (pub));
 	// A repeated restore finds nothing further and leaves the index unchanged
-	wallet->deterministic_restore ();
-	ASSERT_EQ (2, wallet->get_deterministic_index ());
+	wallet.deterministic_restore ();
+	ASSERT_EQ (2, wallet.get_deterministic_index ());
 }
 
 TEST (wallet, epoch_2_validation)
 {
 	nano::test::system system (1);
-	auto & node (*system.nodes[0]);
-	auto & wallet (*system.wallet (0));
+	auto & node = system.node (0);
+	auto & wallet = system.wallet (0);
 
 	// Upgrade the genesis account to epoch 2
 	ASSERT_NE (nullptr, system.upgrade_genesis_epoch (node, nano::epoch::epoch_1));
@@ -1191,8 +1191,8 @@ TEST (wallet, epoch_2_receive_propagation)
 		nano::test::system system;
 		nano::node_flags node_flags;
 		node_flags.disable_request_loop = true;
-		auto & node (*system.add_node (node_flags));
-		auto & wallet (*system.wallet (0));
+		auto & node (system.add_node (node_flags));
+		auto & wallet = system.wallet (0);
 
 		// Upgrade the genesis account to epoch 1
 		auto epoch1 = system.upgrade_genesis_epoch (node, nano::epoch::epoch_1);
@@ -1241,8 +1241,8 @@ TEST (wallet, epoch_2_receive_unopened)
 		nano::test::system system;
 		nano::node_flags node_flags;
 		node_flags.disable_request_loop = true;
-		auto & node (*system.add_node (node_flags));
-		auto & wallet (*system.wallet (0));
+		auto & node (system.add_node (node_flags));
+		auto & wallet = system.wallet (0);
 
 		// Upgrade the genesis account to epoch 1
 		auto epoch1 = system.upgrade_genesis_epoch (node, nano::epoch::epoch_1);
@@ -1291,8 +1291,8 @@ TEST (wallet, search_receivable)
 	config.backlog_scan->enable = false;
 	nano::node_flags flags;
 	flags.disable_search_pending = true;
-	auto & node (*system.add_node (config, flags));
-	auto & wallet (*system.wallet (0));
+	auto & node (system.add_node (config, flags));
+	auto & wallet = system.wallet (0);
 
 	wallet.insert_adhoc (nano::dev::genesis_key.prv);
 	nano::block_builder builder;
@@ -1340,15 +1340,15 @@ TEST (wallet, receive_pruned)
 	nano::test::system system;
 	nano::node_flags node_flags;
 	node_flags.disable_request_loop = true;
-	auto & node1 = *system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 	nano::node_config config = system.default_config ();
 	config.enable_voting = false; // Remove after allowing pruned voting
-	auto & node2 = *system.add_node (config, node_flags);
+	auto & node2 = system.add_node (config, node_flags);
 
-	auto & wallet1 = *system.wallet (0);
-	auto & wallet2 = *system.wallet (1);
+	auto & wallet1 = system.wallet (0);
+	auto & wallet2 = system.wallet (1);
 
 	nano::keypair key;
 	nano::state_block_builder builder;

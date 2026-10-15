@@ -56,7 +56,7 @@ TEST (active_elections, confirm_election_by_request)
 	nano::node_config node_config1;
 	// Disable vote rebroadcasting to prevent node1 from actively sending votes to node2
 	node_config1.vote_rebroadcaster->enable = false;
-	auto & node1 = *system.add_node (node_config1);
+	auto & node1 = system.add_node (node_config1);
 
 	nano::state_block_builder builder{};
 	auto send1 = builder
@@ -73,7 +73,7 @@ TEST (active_elections, confirm_election_by_request)
 	ASSERT_TRUE (nano::test::process (node1, { send1 }));
 
 	// Add rep key to node1
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Ensure election on node1 is already confirmed before connecting with node2
 	ASSERT_TIMELY (5s, nano::test::confirmed (node1, { send1 }));
@@ -87,7 +87,7 @@ TEST (active_elections, confirm_election_by_request)
 	// Create a second node
 	nano::node_flags node_flags2{};
 	node_flags2.disable_rep_crawler = true;
-	auto & node2 = *system.add_node (node_flags2);
+	auto & node2 = system.add_node (node_flags2);
 
 	// Process send1 block as live block on node2, this should start an election
 	node2.process_active (send1);
@@ -146,8 +146,8 @@ TEST (active_elections, confirm_frontier)
 		node_flags.disable_ongoing_bootstrap = true;
 		nano::node_config node_config;
 		node_config.bootstrap->enable = false;
-		auto & node1 = *system.add_node (node_config, node_flags);
-		system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+		auto & node1 = system.add_node (node_config, node_flags);
+		system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 		ASSERT_TRUE (nano::test::process (node1, { send->clone () }));
 		nano::test::confirm (node1.ledger, send->hash ());
@@ -160,7 +160,7 @@ TEST (active_elections, confirm_frontier)
 	nano::node_config node_config2;
 	node_config2.bootstrap->enable = false;
 	// start node2 later so that we do not get the gossip traffic
-	auto & node2 = *system.add_node (node_config2, node_flags2);
+	auto & node2 = system.add_node (node_config2, node_flags2);
 
 	ASSERT_EQ (nano::block_status::progress, node2.process (send));
 	ASSERT_TIMELY (5s, !node2.active.empty ());
@@ -185,7 +185,7 @@ TEST (active_elections, confirm_fork)
 {
 	nano::test::system system;
 	// One node is enough because we can cast the deciding vote locally.
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	nano::keypair dest;
 	nano::state_block_builder builder{};
@@ -239,7 +239,7 @@ TEST (active_elections, confirm_fork_cache)
 {
 	nano::test::system system;
 	// One node is enough because we can cast the deciding vote locally.
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	nano::keypair dest;
 	nano::state_block_builder builder{};
@@ -287,7 +287,7 @@ TEST (active_elections, fork_cached_before_publish)
 	nano::node_config config = system.default_config ();
 	// Only the test may start the election
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::keypair key1, key2;
 	nano::block_builder builder;
@@ -347,7 +347,7 @@ TEST (active_elections, fork_during_election_start)
 	nano::node_config config = system.default_config ();
 	// Only the processed batch may start the elections
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Fund the accounts, the cemented sends let the priority scheduler activate each account as soon as it is opened
 	auto const count = 16;
@@ -418,8 +418,8 @@ TEST (active_elections, DISABLED_keep_local)
 	// Disable frontier confirmation to allow the test to finish before
 	node_config.backlog_scan->enable = false;
 
-	auto & node = *system.add_node (node_config);
-	auto & wallet (*system.wallet (0));
+	auto & node = system.add_node (node_config);
+	auto & wallet = system.wallet (0);
 
 	nano::keypair key1{};
 	nano::keypair key2{};
@@ -485,7 +485,7 @@ TEST (active_elections, DISABLED_keep_local)
 TEST (active_elections, cached_vote_basic)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 	nano::keypair key;
 	auto send = nano::send_block_builder ()
@@ -509,7 +509,7 @@ TEST (active_elections, cached_vote_basic)
 TEST (active_elections, cached_vote_non_final)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 
 	auto send = nano::send_block_builder ()
 				.previous (nano::dev::genesis->hash ())
@@ -535,7 +535,7 @@ TEST (active_elections, cached_vote_non_final)
 TEST (active_elections, cached_vote_fork)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 
 	auto const latest = node.latest (nano::dev::genesis_key.pub);
 	nano::keypair key{};
@@ -577,7 +577,7 @@ TEST (active_elections, cached_vote_existing)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 	nano::keypair key;
 	nano::block_builder builder;
@@ -631,7 +631,7 @@ TEST (active_elections, cached_vote_multiple)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair key1;
 	nano::block_builder builder;
 
@@ -686,7 +686,7 @@ TEST (active_elections, cached_vote_election_start)
 	node_config.backlog_scan->enable = false;
 	node_config.priority_scheduler->enable = false;
 	node_config.optimistic_scheduler->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::block_hash latest (node.latest (nano::dev::genesis_key.pub));
 	nano::keypair key1, key2;
 	nano::send_block_builder send_block_builder;
@@ -789,7 +789,7 @@ TEST (active_elections, vote_replays)
 	nano::node_config node_config = system.default_config ();
 	node_config.enable_voting = false;
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair key;
 	nano::state_block_builder builder;
 
@@ -883,7 +883,7 @@ TEST (active_elections, dropped_cleanup)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_request_loop = true;
-	auto & node (*system.add_node (flags));
+	auto & node (system.add_node (flags));
 	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto hash = chain[0]->hash ();
 
@@ -941,7 +941,7 @@ TEST (active_elections, erase_seals_live_election)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair key;
 	nano::send_block_builder builder;
 	auto send = builder.make_block ()
@@ -982,9 +982,9 @@ TEST (active_elections, republish_winner)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	node_config.peering_port = system.get_available_port ();
-	auto & node2 = *system.add_node (node_config);
+	auto & node2 = system.add_node (node_config);
 
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -1049,7 +1049,7 @@ TEST (active_elections, fork_filter_cleanup)
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key{};
 	nano::state_block_builder builder{};
 	auto const latest_hash = nano::dev::genesis->hash ();
@@ -1095,7 +1095,7 @@ TEST (active_elections, fork_filter_cleanup)
 
 	// Instantiate a new node
 	node_config.peering_port = system.get_available_port ();
-	auto & node2 = *system.add_node (node_config);
+	auto & node2 = system.add_node (node_config);
 
 	// Process the first initial block on node2
 	node2.process_active (send1);
@@ -1129,7 +1129,7 @@ TEST (active_elections, fork_replacement_tally)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node1 (*system.add_node (node_config));
+	auto & node1 (system.add_node (node_config));
 
 	size_t const reps_count = 20;
 	size_t const max_blocks = 10;
@@ -1247,7 +1247,7 @@ TEST (active_elections, fork_replacement_tally)
 
 	// Process correct block
 	node_config.peering_port = system.get_available_port ();
-	auto & node2 (*system.add_node (node_config));
+	auto & node2 (system.add_node (node_config));
 	node1.network.filter.clear ();
 	ASSERT_TRUE (node2.network.flood_block (send_last, nano::transport::traffic_type::test));
 	ASSERT_TIMELY (5s, node1.stats.count (nano::stat::type::message, nano::stat::detail::publish, nano::stat::dir::in) > 0);
@@ -1287,11 +1287,11 @@ TEST (active_elections, confirmation_consistency)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node = system.add_node (node_config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	for (unsigned i = 0; i < 10; ++i)
 	{
-		auto block (system.wallet (0)->send_action (nano::dev::genesis_key.pub, nano::public_key (), node.config.receive_minimum.number ()));
+		auto block (system.wallet (0).send_action (nano::dev::genesis_key.pub, nano::public_key (), node.config.receive_minimum.number ()));
 		ASSERT_NE (nullptr, block);
 		ASSERT_TIMELY (5s, node.block_confirmed (block->hash ()));
 		ASSERT_NO_ERROR (system.poll_until_true (1s, [&node, &block, i] {
@@ -1305,7 +1305,7 @@ TEST (active_elections, confirmation_consistency)
 TEST (active_elections, confirm_new)
 {
 	nano::test::system system (1);
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	auto send = nano::send_block_builder ()
 				.previous (nano::dev::genesis->hash ())
 				.destination (nano::public_key ())
@@ -1315,9 +1315,9 @@ TEST (active_elections, confirm_new)
 				.build ();
 	node1.process_active (send);
 	ASSERT_TIMELY_EQ (5s, 1, node1.active.size ());
-	auto & node2 = *system.add_node ();
+	auto & node2 = system.add_node ();
 	// Add key to node2
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	// Let node2 know about the block
 	auto send_copy = nano::send_block_builder ().make_block ().from (*send).build ();
 	ASSERT_TIMELY (5s, node2.block (send_copy->hash ()));
@@ -1332,7 +1332,7 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 	nano::test::system system;
 	nano::node_flags node_flags;
 	node_flags.disable_request_loop = true;
-	auto & node = *system.add_node (node_flags);
+	auto & node = system.add_node (node_flags);
 	nano::keypair key;
 	nano::state_block_builder builder;
 	auto send = builder.make_block ()
@@ -1377,7 +1377,7 @@ TEST (active_elections, activate_account_chain)
 	nano::node_flags flags;
 	nano::node_config config = system.default_config ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -1469,7 +1469,7 @@ TEST (active_elections, activate_inactive)
 	nano::node_flags flags;
 	nano::node_config config = system.default_config ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -1524,7 +1524,7 @@ TEST (active_elections, activate_inactive)
 TEST (active_elections, list_active)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 
 	nano::keypair key;
 	nano::state_block_builder builder;
@@ -1582,7 +1582,7 @@ TEST (active_elections, vacancy)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.active_elections->size = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 	nano::state_block_builder builder;
 	auto send = builder.make_block ()
 				.account (nano::dev::genesis_key.pub)
@@ -1622,7 +1622,7 @@ TEST (active_elections, limit_vote_hinted_elections)
 	config.optimistic_scheduler->enable = false;
 	config.active_elections->size = aec_limit;
 	config.active_elections->hinted_limit_percentage = 10; // Should give us a limit of 1 hinted election
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Setup representatives
 	// Enough weight to trigger election hinting but not enough to confirm block on its own
@@ -1687,7 +1687,7 @@ TEST (active_elections, bound_election_winners)
 	config.active_elections->max_election_winners = 5;
 	// Large batch size would complicate this testcase
 	config.cementing_set->batch_size = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Start elections for a couple of blocks, number of elections is larger than the election winner set limit
 	auto blocks = nano::test::setup_independent_blocks (system, node, 10);
@@ -1739,8 +1739,8 @@ TEST (active_elections, broadcast_block_on_activation)
 	// Disables bootstrap listener to make sure the block won't be shared by this channel.
 	flags.disable_bootstrap_listener = true;
 
-	auto node1 = system.add_node (config1, flags);
-	auto node2 = system.add_node (config2, flags);
+	auto & node1 = system.add_node (config1, flags);
+	auto & node2 = system.add_node (config2, flags);
 
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -1753,15 +1753,15 @@ TEST (active_elections, broadcast_block_on_activation)
 				 .work (*system.work.generate (nano::dev::genesis->hash ()))
 				 .build ();
 	// Adds a block to the first node
-	node1->process_active (send1);
+	node1.process_active (send1);
 
 	// The second node should not have the block
-	ASSERT_NEVER (500ms, node2->block (send1->hash ()));
+	ASSERT_NEVER (500ms, node2.block (send1->hash ()));
 
 	// Activating the election should broadcast the block
-	node1->scheduler.manual.push (send1);
-	ASSERT_TIMELY (5s, node1->active.active (send1->qualified_root ()));
-	ASSERT_TIMELY (5s, node2->block_or_pruned_exists (send1->hash ()));
+	node1.scheduler.manual.push (send1);
+	ASSERT_TIMELY (5s, node1.active.active (send1->qualified_root ()));
+	ASSERT_TIMELY (5s, node2.block_or_pruned_exists (send1->hash ()));
 }
 
 TEST (active_elections, stale_election)
@@ -1772,7 +1772,7 @@ TEST (active_elections, stale_election)
 	nano::node_config node_config = system.default_config ();
 	node_config.active_elections->stale_threshold = 2s; // Short threshold for faster testing
 
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	// Create a test block
 	nano::keypair key;
@@ -1818,7 +1818,7 @@ TEST (active_elections, stale_election_multiple)
 	nano::node_config node_config = system.default_config ();
 	node_config.active_elections->stale_threshold = 2s; // Short threshold for faster testing
 
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	// Create 10 independent blocks that will each have their own election
 	auto blocks = nano::test::setup_independent_blocks (system, node, 10);
@@ -1859,7 +1859,7 @@ TEST (active_elections, stale_election_multiple)
 TEST (active_elections, transition_optimistic_to_priority)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Create a block for optimistic election
 	nano::state_block_builder builder;
@@ -1900,7 +1900,7 @@ TEST (active_elections, transition_optimistic_to_priority)
 TEST (active_elections, transition_hinted_to_priority)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Create a block for hinted election
 	nano::state_block_builder builder;
@@ -1949,7 +1949,7 @@ TEST (active_elections, cancel_cemented_races)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Create many chains with many blocks
 	const int chain_count = 10;
@@ -2029,7 +2029,7 @@ TEST (active_elections, cancel_already_cemented)
 	// Configure checkup interval for faster test execution
 	config.active_elections->checkup_interval = 100ms;
 
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Create a chain of blocks
 	auto const chain_count = 1;

@@ -183,7 +183,7 @@ TEST (block_rebroadcaster_index, cleanup_empty)
 TEST (block_rebroadcaster, basic_operation)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Create a block
 	nano::keypair key;
@@ -211,7 +211,7 @@ TEST (block_rebroadcaster, basic_operation)
 TEST (block_rebroadcaster, duplicate_block)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Deduplication covers only blocks waiting in the queue, so stop the processing thread to keep the first push queued
 	node.block_rebroadcaster.stop ();
@@ -240,7 +240,7 @@ TEST (block_rebroadcaster, disabled)
 	nano::test::system system;
 	nano::node_config config = system.default_config ();
 	config.block_rebroadcaster->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Create a block
 	nano::keypair key;
@@ -269,8 +269,8 @@ TEST (block_rebroadcaster, propagates_to_peer)
 	config.vote_rebroadcaster->enable = false;
 	config.local_block_broadcaster->enable = false;
 
-	auto & node_a = *system.add_node (config);
-	auto & node_b = *system.add_node (config);
+	auto & node_a = system.add_node (config);
+	auto & node_b = system.add_node (config);
 
 	// Ensure nodes are connected
 	ASSERT_TIMELY_EQ (5s, node_a.network.size (), 1);
@@ -320,7 +320,7 @@ TEST (block_rebroadcaster, cooldown)
 	config.vote_rebroadcaster->enable = false;
 	config.local_block_broadcaster->enable = false;
 
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Add a peer node with rebroadcaster disabled to avoid interference
 	nano::node_config peer_config = system.default_config ();
@@ -328,7 +328,7 @@ TEST (block_rebroadcaster, cooldown)
 	peer_config.bootstrap->enable = false;
 	peer_config.vote_rebroadcaster->enable = false;
 	peer_config.local_block_broadcaster->enable = false;
-	auto & peer_node = *system.add_node (peer_config);
+	auto & peer_node = system.add_node (peer_config);
 
 	// Create a block
 	nano::keypair key;
@@ -377,7 +377,7 @@ TEST (block_rebroadcaster, stale_election_rebroadcasts)
 	config.vote_rebroadcaster->enable = false;
 	config.local_block_broadcaster->enable = false;
 
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Add a peer node with rebroadcaster disabled to avoid interference
 	nano::node_config peer_config = system.default_config ();
@@ -385,7 +385,7 @@ TEST (block_rebroadcaster, stale_election_rebroadcasts)
 	peer_config.bootstrap->enable = false;
 	peer_config.vote_rebroadcaster->enable = false;
 	peer_config.local_block_broadcaster->enable = false;
-	auto & peer_node = *system.add_node (peer_config);
+	auto & peer_node = system.add_node (peer_config);
 
 	// Create a block
 	nano::keypair key;

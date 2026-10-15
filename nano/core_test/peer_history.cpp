@@ -10,9 +10,9 @@ TEST (peer_history, store_live)
 {
 	nano::test::system system;
 
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
-	auto & node3 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
+	auto & node3 = system.add_node ();
 
 	ASSERT_TIMELY (5s, node1.peer_history.exists (node2.network.endpoint ()));
 	ASSERT_TIMELY (5s, node1.peer_history.exists (node3.network.endpoint ()));
@@ -31,8 +31,8 @@ TEST (peer_history, erase_old)
 	auto node_config = system.default_config ();
 	node_config.peer_history->erase_cutoff = 1s;
 
-	auto & node1 = *system.add_node (node_config);
-	auto & node2 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
+	auto & node2 = system.add_node (node_config);
 
 	ASSERT_TIMELY (5s, node1.peer_history.exists (node2.network.endpoint ()));
 	ASSERT_TIMELY (5s, node2.peer_history.exists (node1.network.endpoint ()));

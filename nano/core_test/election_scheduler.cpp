@@ -131,7 +131,7 @@ TEST (election_scheduler, activate_one)
 
 	nano::node_config config;
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	auto send1 = builder.make_block ()
@@ -167,12 +167,12 @@ TEST (election_scheduler, transition_optimistic_to_priority)
 	config.enable_voting = true;
 	config.hinted_scheduler->enable = false;
 	config.network_params.network.vote_broadcast_interval = 15000ms;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Add representative
 	const nano::uint128_t rep_weight = nano::Knano_ratio * 100;
 	nano::keypair rep = nano::test::setup_rep (system, node, rep_weight);
-	system.wallet (0)->insert_adhoc (rep.prv);
+	system.wallet (0).insert_adhoc (rep.prv);
 
 	// Create a chain of blocks - and trigger an optimistic election for the last block
 	const int howmany_blocks = 2;
@@ -223,7 +223,7 @@ TEST (election_scheduler, no_vacancy)
 	config.active_elections->size = 1;
 	config.priority_scheduler->reserved_elections = 0;
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder{};
 	nano::keypair key{};

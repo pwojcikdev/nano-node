@@ -303,10 +303,10 @@ TEST (vote_rebroadcaster, basic_rebroadcast)
 	config.optimistic_scheduler->enable = false;
 
 	// Node without rep key in wallet - will act as rebroadcaster
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Add a peer node to receive rebroadcasts
-	auto & peer_node = *system.add_node (config);
+	auto & peer_node = system.add_node (config);
 
 	// Create a block and start an election
 	auto block = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false).front ();
@@ -344,11 +344,11 @@ TEST (vote_rebroadcaster, local_representative_votes_skipped)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
-	auto & peer_node = *system.add_node (config); // Needed to allow rebroadcasting
+	auto & node = system.add_node (config);
+	auto & peer_node = system.add_node (config); // Needed to allow rebroadcasting
 
 	// Insert genesis key into wallet - making it a local representative
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Wait for wallet reps to be computed
 	ASSERT_TIMELY (5s, node.wallets.reps ().exists (nano::dev::genesis_key.pub));
@@ -382,11 +382,11 @@ TEST (vote_rebroadcaster, disabled_when_principal_representative)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
-	auto & peer_node = *system.add_node (config); // Needed to allow rebroadcasting
+	auto & node = system.add_node (config);
+	auto & peer_node = system.add_node (config); // Needed to allow rebroadcasting
 
 	// Insert genesis key into wallet - this makes the node host a principal representative
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// Wait for principal status to be detected
 	ASSERT_TIMELY (5s, node.wallets.reps ().have_half_rep ());
@@ -449,8 +449,8 @@ TEST (vote_rebroadcaster, non_principal_rep_votes_rejected)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
-	auto & peer_node = *system.add_node (config); // Needed to allow rebroadcasting
+	auto & node = system.add_node (config);
+	auto & peer_node = system.add_node (config); // Needed to allow rebroadcasting
 
 	// Create a block and start election
 	auto block = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false).front ();
@@ -485,7 +485,7 @@ TEST (vote_rebroadcaster, duplicate_vote_ignored)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Deduplication covers only votes waiting in the queue, so stop the processing thread to keep the first push queued
 	node.vote_rebroadcaster.stop ();
@@ -528,8 +528,8 @@ TEST (vote_rebroadcaster, disabled)
 	config.hinted_scheduler->enable = false;
 	config.optimistic_scheduler->enable = false;
 
-	auto & node = *system.add_node (config);
-	auto & peer_node = *system.add_node (config); // Needed to allow rebroadcasting
+	auto & node = system.add_node (config);
+	auto & peer_node = system.add_node (config); // Needed to allow rebroadcasting
 
 	// Create a block and start election
 	auto block = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false).front ();

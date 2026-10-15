@@ -17,7 +17,7 @@ using namespace std::chrono_literals;
 TEST (vote_processor, producer_consumer)
 {
 	nano::test::system system (1);
-	auto & node (*system.nodes[0]);
+	auto & node = system.node (0);
 	auto channel (std::make_shared<nano::transport::inproc::channel> (node, node));
 
 	unsigned number_of_producers{ 40 }; // Enough to overwhelm any vote processing threads

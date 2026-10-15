@@ -9,7 +9,7 @@
 TEST (stats, counters)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	// Initial state
 	ASSERT_EQ (0, node.stats.count (nano::stat::type::ledger, nano::stat::dir::in));
@@ -35,7 +35,7 @@ TEST (stats, counters)
 TEST (stats, counters_aggregate_all)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	node.stats.add (nano::stat::type::ledger, nano::stat::detail::test, nano::stat::dir::in, 1, true);
 
@@ -53,7 +53,7 @@ TEST (stats, counters_aggregate_all)
 TEST (stats, samples)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 
 	node.stats.sample (nano::stat::sample::active_election_duration, 5, { 1, 10 });
 	node.stats.sample (nano::stat::sample::active_election_duration, 5, { 1, 10 });

@@ -30,7 +30,7 @@ TEST (flamegraph, large_direct_processing)
 	auto circulating = 10 * nano::Knano_ratio;
 	nano::test::system system;
 	system.ledger_initialization_set (reps, circulating);
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	auto prepare = [&] () {
 		nano::state_block_builder builder;
 		std::deque<std::shared_ptr<nano::block>> blocks;
@@ -98,11 +98,11 @@ TEST (flamegraph, large_confirmation)
 	system.initialization_blocks.insert (system.initialization_blocks.end (), blocks.begin (), blocks.end ());
 	nano::node_config config;
 	nano::node_flags flags;
-	auto & node1 = *system.add_node (config, flags, nano::transport::transport_type::tcp, reps[0]);
-	auto & node2 = *system.add_node (config, flags, nano::transport::transport_type::tcp, reps[1]);
-	auto & node3 = *system.add_node (config, flags, nano::transport::transport_type::tcp, reps[2]);
-	auto & node4 = *system.add_node (config, flags, nano::transport::transport_type::tcp, reps[3]);
-	ASSERT_TIMELY (300s, std::all_of (system.nodes.begin (), system.nodes.end (), [&] (auto const & node) {
-		return node->block_confirmed (system.initialization_blocks.back ()->hash ());
+	auto & node1 = system.add_node ({ .config = config, .flags = flags, .rep = reps[0] });
+	auto & node2 = system.add_node ({ .config = config, .flags = flags, .rep = reps[1] });
+	auto & node3 = system.add_node ({ .config = config, .flags = flags, .rep = reps[2] });
+	auto & node4 = system.add_node ({ .config = config, .flags = flags, .rep = reps[3] });
+	ASSERT_TIMELY (300s, std::ranges::all_of (system.nodes (), [&] (nano::node & node) {
+		return node.block_confirmed (system.initialization_blocks.back ()->hash ());
 	}));
 }

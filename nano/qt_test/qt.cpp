@@ -32,11 +32,11 @@ TEST (wallet, construction)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto wallet_l = system.nodes[0]->wallets.create (nano::random_wallet_id ());
+	auto wallet_l = system.node (0).wallets.create (nano::random_wallet_id ());
 	auto key_result = wallet_l->deterministic_insert ();
 	ASSERT_TRUE (key_result);
 	auto key = key_result.value ();
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key);
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key);
 	wallet->start ();
 	std::string account = key.to_account ();
 	ASSERT_EQ (account, wallet->self.account_text->text ().toStdString ());
@@ -51,17 +51,17 @@ TEST (wallet, DISABLED_status)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto wallet_l = system.nodes[0]->wallets.create (nano::random_wallet_id ());
+	auto wallet_l = system.node (0).wallets.create (nano::random_wallet_id ());
 	nano::keypair key;
 	ASSERT_TRUE (wallet_l->insert_adhoc (key.prv));
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key.pub);
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key.pub);
 	wallet->start ();
 	auto wallet_has = [wallet] (nano_qt::status_types status_ty) {
 		return wallet->active_status.active.find (status_ty) != wallet->active_status.active.end ();
 	};
 	ASSERT_EQ ("Status: Disconnected, Blocks: 1", wallet->status->text ().toStdString ());
-	auto outer_node = nano::test::add_outer_node (system);
-	nano::test::establish_tcp (system, *system.nodes[0], outer_node->network.endpoint ());
+	auto & outer_node = system.add_node ({ .connect = false });
+	nano::test::establish_tcp (system, system.node (0), outer_node.network.endpoint ());
 	// Because of the wallet "vulnerable" message, this won't be the message displayed.
 	// However, it will still be part of the status set.
 	ASSERT_FALSE (wallet_has (nano_qt::status_types::synchronizing));
@@ -71,7 +71,7 @@ TEST (wallet, DISABLED_status)
 		test_application->processEvents ();
 		ASSERT_NO_ERROR (system.poll ());
 	}
-	system.nodes[0]->network.cleanup (std::chrono::steady_clock::now () + std::chrono::seconds (5));
+	system.node (0).network.cleanup (std::chrono::steady_clock::now () + std::chrono::seconds (5));
 	while (wallet_has (nano_qt::status_types::synchronizing))
 	{
 		test_application->processEvents ();
@@ -84,10 +84,10 @@ TEST (wallet, status_with_peer)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (2);
-	auto wallet_l = system.nodes[0]->wallets.create (nano::random_wallet_id ());
+	auto wallet_l = system.node (0).wallets.create (nano::random_wallet_id ());
 	nano::keypair key;
 	ASSERT_TRUE (wallet_l->insert_adhoc (key.prv));
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key.pub);
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key.pub);
 	wallet->start ();
 	auto wallet_has = [wallet] (nano_qt::status_types status_ty) {
 		return wallet->active_status.active.find (status_ty) != wallet->active_status.active.end ();
@@ -95,7 +95,7 @@ TEST (wallet, status_with_peer)
 	// Because of the wallet "vulnerable" message, this won't be the message displayed.
 	// However, it will still be part of the status set.
 	system.deadline_set (25s);
-	system.nodes[0]->network.cleanup (std::chrono::steady_clock::now () + std::chrono::seconds (5));
+	system.node (0).network.cleanup (std::chrono::steady_clock::now () + std::chrono::seconds (5));
 	while (wallet_has (nano_qt::status_types::synchronizing))
 	{
 		test_application->processEvents ();
@@ -108,10 +108,10 @@ TEST (wallet, startup_balance)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto wallet_l (system.nodes[0]->wallets.create (nano::random_wallet_id ()));
+	auto wallet_l (system.node (0).wallets.create (nano::random_wallet_id ()));
 	nano::keypair key;
 	ASSERT_TRUE (wallet_l->insert_adhoc (key.prv));
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key.pub));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key.pub));
 	wallet->needs_balance_refresh = true;
 	wallet->start ();
 	wallet->application.processEvents (QEventLoop::AllEvents);
@@ -122,10 +122,10 @@ TEST (wallet, select_account)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto wallet_l = system.nodes[0]->wallets.create (nano::random_wallet_id ());
+	auto wallet_l = system.node (0).wallets.create (nano::random_wallet_id ());
 	auto key1 = wallet_l->deterministic_insert ().value ();
 	auto key2 = wallet_l->deterministic_insert ().value ();
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key1);
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key1);
 	wallet->start ();
 	ASSERT_EQ (key1, wallet->account);
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
@@ -154,10 +154,10 @@ TEST (wallet, main)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto wallet_l (system.nodes[0]->wallets.create (nano::random_wallet_id ()));
+	auto wallet_l (system.node (0).wallets.create (nano::random_wallet_id ()));
 	nano::keypair key;
 	ASSERT_TRUE (wallet_l->insert_adhoc (key.prv));
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], wallet_l, key.pub));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), wallet_l, key.pub));
 	wallet->start ();
 	ASSERT_EQ (wallet->entry_window, wallet->main_stack->currentWidget ());
 	QTest::mouseClick (wallet->send_blocks, Qt::LeftButton);
@@ -185,20 +185,20 @@ TEST (wallet, password_change)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::keypair ().prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::keypair ().prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->settings_button, Qt::LeftButton);
 	// Password "1" should not match current empty password
-	ASSERT_TRUE (system.wallet (0)->enter_password ("1"));
+	ASSERT_TRUE (system.wallet (0).enter_password ("1"));
 	// Unlock wallet with correct (empty) password before changing
-	ASSERT_FALSE (system.wallet (0)->enter_password (""));
+	ASSERT_FALSE (system.wallet (0).enter_password (""));
 	QTest::keyClicks (wallet->settings.new_password, "1");
 	QTest::keyClicks (wallet->settings.retype_password, "1");
 	QTest::mouseClick (wallet->settings.change, Qt::LeftButton);
 	// After password change, password "1" should work
-	ASSERT_FALSE (system.wallet (0)->enter_password ("1"));
+	ASSERT_FALSE (system.wallet (0).enter_password ("1"));
 	ASSERT_EQ ("", wallet->settings.new_password->text ());
 	ASSERT_EQ ("", wallet->settings.retype_password->text ());
 }
@@ -207,21 +207,21 @@ TEST (client, password_nochange)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::keypair ().prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::keypair ().prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->settings_button, Qt::LeftButton);
 	// Wait for wallet to be initialized (password should work with empty string)
-	ASSERT_TIMELY (10s, !system.wallet (0)->enter_password (""));
+	ASSERT_TIMELY (10s, !system.wallet (0).enter_password (""));
 	// Verify empty password works
-	ASSERT_FALSE (system.wallet (0)->enter_password (""));
+	ASSERT_FALSE (system.wallet (0).enter_password (""));
 	// Try to change password with mismatched retype
 	QTest::keyClicks (wallet->settings.new_password, "1");
 	QTest::keyClicks (wallet->settings.retype_password, "2");
 	QTest::mouseClick (wallet->settings.change, Qt::LeftButton);
 	// Password should still be empty after failed change
-	ASSERT_FALSE (system.wallet (0)->enter_password (""));
+	ASSERT_FALSE (system.wallet (0).enter_password (""));
 	ASSERT_EQ ("1", wallet->settings.new_password->text ());
 	ASSERT_EQ ("", wallet->settings.retype_password->text ());
 }
@@ -230,9 +230,9 @@ TEST (wallet, enter_password)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (2);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::keypair ().prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::keypair ().prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	ASSERT_NE (-1, wallet->settings.layout->indexOf (wallet->settings.password));
 	ASSERT_NE (-1, wallet->settings.layout->indexOf (wallet->settings.lock_toggle));
@@ -243,7 +243,7 @@ TEST (wallet, enter_password)
 	QTest::mouseClick (wallet->settings.lock_toggle, Qt::LeftButton);
 	test_application->processEvents ();
 	ASSERT_NE (wallet->status->text ().toStdString ().rfind ("Status: Wallet password empty", 0), std::string::npos);
-	ASSERT_FALSE (system.wallet (0)->rekey ("abc"));
+	ASSERT_FALSE (system.wallet (0).rekey ("abc"));
 	QTest::mouseClick (wallet->settings_button, Qt::LeftButton);
 	QTest::mouseClick (wallet->settings.lock_toggle, Qt::LeftButton);
 	test_application->processEvents ();
@@ -263,10 +263,10 @@ TEST (wallet, send)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (2);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
-	auto key1 = system.wallet (1)->insert_adhoc (nano::keypair ().prv).value ();
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
+	auto key1 = system.wallet (1).insert_adhoc (nano::keypair ().prv).value ();
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	ASSERT_NE (wallet->rendering_ratio, nano::raw_ratio);
 	QTest::mouseClick (wallet->send_blocks, Qt::LeftButton);
@@ -296,13 +296,13 @@ TEST (wallet, send_locked)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
 	nano::keypair key1;
 	{
-		system.wallet (0)->enter_password ("0");
+		system.wallet (0).enter_password ("0");
 	}
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->send_blocks, Qt::LeftButton);
 	QTest::keyClicks (wallet->send_account, key1.pub.to_account ().c_str ());
@@ -323,10 +323,10 @@ TEST (wallet, DISABLED_process_block)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	nano::block_hash latest (system.nodes[0]->latest (nano::dev::genesis_key.pub));
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::keypair ().prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	nano::block_hash latest (system.node (0).latest (nano::dev::genesis_key.pub));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::keypair ().prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	ASSERT_EQ ("Process", wallet->block_entry.process->text ());
 	ASSERT_EQ ("Back", wallet->block_entry.back->text ());
@@ -345,9 +345,9 @@ TEST (wallet, DISABLED_process_block)
 	QTest::keyClicks (wallet->block_entry.block, QString::fromStdString (block_json));
 	QTest::mouseClick (wallet->block_entry.process, Qt::LeftButton);
 	{
-		auto transaction (system.nodes[0]->ledger.tx_begin_read ());
+		auto transaction (system.node (0).ledger.tx_begin_read ());
 		system.deadline_set (10s);
-		while (system.nodes[0]->ledger.any.block_exists (transaction, send.hash ()))
+		while (system.node (0).ledger.any.block_exists (transaction, send.hash ()))
 		{
 			ASSERT_NO_ERROR (system.poll ());
 		}
@@ -361,10 +361,10 @@ TEST (wallet, create_send)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	wallet->client_window->show ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
@@ -382,8 +382,8 @@ TEST (wallet, create_send)
 	bool error (false);
 	auto send = std::make_shared<nano::state_block> (error, tree1);
 	ASSERT_FALSE (error);
-	ASSERT_EQ (nano::block_status::progress, system.nodes[0]->process (send));
-	ASSERT_EQ (nano::block_status::old, system.nodes[0]->process (send));
+	ASSERT_EQ (nano::block_status::progress, system.node (0).process (send));
+	ASSERT_EQ (nano::block_status::old, system.node (0).process (send));
 }
 
 TEST (wallet, create_open_receive)
@@ -391,15 +391,15 @@ TEST (wallet, create_open_receive)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
-	system.wallet (0)->send_action (nano::dev::genesis_key.pub, key.pub, 100);
-	nano::block_hash latest1 (system.nodes[0]->latest (nano::dev::genesis_key.pub));
-	system.wallet (0)->send_action (nano::dev::genesis_key.pub, key.pub, 100);
-	nano::block_hash latest2 (system.nodes[0]->latest (nano::dev::genesis_key.pub));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
+	system.wallet (0).send_action (nano::dev::genesis_key.pub, key.pub, 100);
+	nano::block_hash latest1 (system.node (0).latest (nano::dev::genesis_key.pub));
+	system.wallet (0).send_action (nano::dev::genesis_key.pub, key.pub, 100);
+	nano::block_hash latest2 (system.node (0).latest (nano::dev::genesis_key.pub));
 	ASSERT_NE (latest1, latest2);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	wallet->client_window->show ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
@@ -416,8 +416,8 @@ TEST (wallet, create_open_receive)
 	bool error (false);
 	auto open = std::make_shared<nano::state_block> (error, tree1);
 	ASSERT_FALSE (error);
-	ASSERT_EQ (nano::block_status::progress, system.nodes[0]->process (open));
-	ASSERT_EQ (nano::block_status::old, system.nodes[0]->process (open));
+	ASSERT_EQ (nano::block_status::progress, system.node (0).process (open));
+	ASSERT_EQ (nano::block_status::old, system.node (0).process (open));
 	wallet->block_creation.block->clear ();
 	wallet->block_creation.source->clear ();
 	wallet->block_creation.receive->click ();
@@ -431,8 +431,8 @@ TEST (wallet, create_open_receive)
 	bool error2 (false);
 	auto receive = std::make_shared<nano::state_block> (error2, tree2);
 	ASSERT_FALSE (error2);
-	ASSERT_EQ (nano::block_status::progress, system.nodes[0]->process (receive));
-	ASSERT_EQ (nano::block_status::old, system.nodes[0]->process (receive));
+	ASSERT_EQ (nano::block_status::progress, system.node (0).process (receive));
+	ASSERT_EQ (nano::block_status::old, system.node (0).process (receive));
 }
 
 TEST (wallet, create_change)
@@ -440,9 +440,9 @@ TEST (wallet, create_change)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	wallet->client_window->show ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
@@ -459,8 +459,8 @@ TEST (wallet, create_change)
 	bool error (false);
 	auto change = std::make_shared<nano::state_block> (error, tree1);
 	ASSERT_FALSE (error);
-	ASSERT_EQ (nano::block_status::progress, system.nodes[0]->process (change));
-	ASSERT_EQ (nano::block_status::old, system.nodes[0]->process (change));
+	ASSERT_EQ (nano::block_status::progress, system.node (0).process (change));
+	ASSERT_EQ (nano::block_status::old, system.node (0).process (change));
 }
 
 TEST (history, short_text)
@@ -468,9 +468,9 @@ TEST (history, short_text)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	nano::logger logger;
 	nano::stats stats{ logger };
 	auto store = nano::test::make_store (logger, stats);
@@ -502,9 +502,9 @@ TEST (history, pruned_source)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	nano::logger logger;
 	nano::stats stats{ logger };
 	auto store = nano::test::make_store (logger, stats);
@@ -654,7 +654,7 @@ TEST (history, pruned_source)
 	ASSERT_EQ ("0 raw", amount9->text ().toStdString ());
 	// Pruning for state blocks. Open state block
 	nano::keypair key2;
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key2.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key2.prv));
 	{
 		auto transaction = ledger.tx_begin_write ();
 		auto latest_key (ledger.any.account_head (transaction, key.pub));
@@ -694,9 +694,9 @@ TEST (wallet, startup_work)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	auto work1_result = wallet->wallet_m->get_work (nano::dev::genesis_key.pub);
@@ -717,15 +717,15 @@ TEST (wallet, block_viewer)
 	nano_qt::eventloop_processor processor;
 	nano::keypair key;
 	nano::test::system system (1);
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
-	nano::account account = system.wallet (0)->accounts ().front ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), account));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
+	nano::account account = system.wallet (0).accounts ().front ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_NE (-1, wallet->advanced.layout->indexOf (wallet->advanced.block_viewer));
 	QTest::mouseClick (wallet->advanced.block_viewer, Qt::LeftButton);
 	ASSERT_EQ (wallet->block_viewer.window, wallet->main_stack->currentWidget ());
-	nano::block_hash latest (system.nodes[0]->latest (nano::dev::genesis_key.pub));
+	nano::block_hash latest (system.node (0).latest (nano::dev::genesis_key.pub));
 	QTest::keyClicks (wallet->block_viewer.hash, latest.to_string ().c_str ());
 	QTest::mouseClick (wallet->block_viewer.retrieve, Qt::LeftButton);
 	ASSERT_FALSE (wallet->block_viewer.block->toPlainText ().toStdString ().empty ());
@@ -740,16 +740,16 @@ TEST (wallet, import)
 	std::string json;
 	nano::keypair key1;
 	nano::keypair key2;
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key1.prv));
-	system.wallet (0)->serialize_json (json);
-	ASSERT_TRUE (system.wallet (1)->insert_adhoc (key2.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key1.prv));
+	system.wallet (0).serialize_json (json);
+	ASSERT_TRUE (system.wallet (1).insert_adhoc (key2.prv));
 	auto path{ nano::unique_path () / "wallet.json" };
 	{
 		std::ofstream stream;
 		stream.open (path.string ().c_str ());
 		stream << json;
 	}
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[1], system.wallet (1), key2.pub));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (1), system.wallet (1).shared_from_this (), key2.pub));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -759,9 +759,9 @@ TEST (wallet, import)
 	ASSERT_EQ (wallet->import.window, wallet->main_stack->currentWidget ());
 	QTest::keyClicks (wallet->import.filename, path.string ().c_str ());
 	QTest::keyClicks (wallet->import.password, "");
-	ASSERT_FALSE (system.wallet (1)->exists (key1.pub));
+	ASSERT_FALSE (system.wallet (1).exists (key1.pub));
 	QTest::mouseClick (wallet->import.perform, Qt::LeftButton);
-	ASSERT_TRUE (system.wallet (1)->exists (key1.pub));
+	ASSERT_TRUE (system.wallet (1).exists (key1.pub));
 }
 
 TEST (wallet, republish)
@@ -775,10 +775,10 @@ TEST (wallet, republish)
 	node_config.bootstrap->enable = false;
 
 	nano::test::system system;
-	auto & node1 = *system.add_node (node_config, node_flags);
-	auto & node2 = *system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
+	auto & node2 = system.add_node (node_config, node_flags);
 
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
 	nano::keypair key;
 	nano::block_hash hash;
 	{
@@ -793,7 +793,7 @@ TEST (wallet, republish)
 	ASSERT_FALSE (node2.ledger.any.block_exists (node2.ledger.tx_begin_read (), hash));
 
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, node1, system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, node1, system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -815,8 +815,8 @@ TEST (wallet, ignore_empty_adhoc)
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
 	nano::keypair key1;
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (key1.prv));
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1.pub));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (key1.prv));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1.pub));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -841,12 +841,12 @@ TEST (wallet, change_seed)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	ASSERT_TRUE (system.wallet (0)->deterministic_insert ());
-	auto seed3 = system.wallet (0)->get_seed ();
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	ASSERT_TRUE (system.wallet (0).deterministic_insert ());
+	auto seed3 = system.wallet (0).get_seed ();
 	ASSERT_TRUE (seed3);
 	auto wallet_key (key1);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), wallet_key));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), wallet_key));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -857,10 +857,10 @@ TEST (wallet, change_seed)
 	nano::raw_key seed;
 	seed.clear ();
 	QTest::keyClicks (wallet->import.seed, seed.to_string ().c_str ());
-	auto seed1 = system.wallet (0)->get_seed ();
+	auto seed1 = system.wallet (0).get_seed ();
 	ASSERT_TRUE (seed1);
 	ASSERT_NE (seed, seed1.value ());
-	ASSERT_TRUE (system.wallet (0)->exists (key1));
+	ASSERT_TRUE (system.wallet (0).exists (key1));
 	ASSERT_EQ (2, wallet->accounts.model->rowCount ());
 	QTest::mouseClick (wallet->import.import_seed, Qt::LeftButton);
 	ASSERT_EQ (2, wallet->accounts.model->rowCount ());
@@ -868,27 +868,27 @@ TEST (wallet, change_seed)
 	QTest::mouseClick (wallet->import.import_seed, Qt::LeftButton);
 	ASSERT_EQ (1, wallet->accounts.model->rowCount ());
 	ASSERT_TRUE (wallet->import.clear_line->text ().toStdString ().empty ());
-	auto seed2 = system.wallet (0)->get_seed ();
+	auto seed2 = system.wallet (0).get_seed ();
 	ASSERT_TRUE (seed2);
 	ASSERT_EQ (seed, seed2.value ());
-	ASSERT_FALSE (system.wallet (0)->exists (key1));
+	ASSERT_FALSE (system.wallet (0).exists (key1));
 	ASSERT_NE (key1, wallet->account);
 	auto key2 (wallet->account);
-	ASSERT_TRUE (system.wallet (0)->exists (key2));
+	ASSERT_TRUE (system.wallet (0).exists (key2));
 	QTest::keyClicks (wallet->import.seed, seed3.value ().to_string ().c_str ());
 	QTest::keyClicks (wallet->import.clear_line, "clear keys");
 	QTest::mouseClick (wallet->import.import_seed, Qt::LeftButton);
 	ASSERT_EQ (key1, wallet->account);
-	ASSERT_FALSE (system.wallet (0)->exists (key2));
-	ASSERT_TRUE (system.wallet (0)->exists (key1));
+	ASSERT_FALSE (system.wallet (0).exists (key2));
+	ASSERT_TRUE (system.wallet (0).exists (key1));
 }
 
 TEST (wallet, seed_work_generation)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1));
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -907,26 +907,26 @@ TEST (wallet, seed_work_generation)
 	while (!work_result || work_result.value () == 0)
 	{
 		auto ec = system.poll ();
-		work_result = system.wallet (0)->get_work (pub);
+		work_result = system.wallet (0).get_work (pub);
 		ASSERT_NO_ERROR (ec);
 	}
-	auto transaction = system.nodes[0]->ledger.tx_begin_read ();
-	ASSERT_GE (nano::dev::network_params.work.difficulty (nano::work_version::work_1, system.nodes[0]->ledger.latest_root (transaction, pub), work_result.value ()), system.nodes[0]->default_difficulty (nano::work_version::work_1));
+	auto transaction = system.node (0).ledger.tx_begin_read ();
+	ASSERT_GE (nano::dev::network_params.work.difficulty (nano::work_version::work_1, system.node (0).ledger.latest_root (transaction, pub), work_result.value ()), system.node (0).default_difficulty (nano::work_version::work_1));
 }
 
 TEST (wallet, backup_seed)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1));
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
 	QTest::mouseClick (wallet->accounts_button, Qt::LeftButton);
 	ASSERT_EQ (wallet->accounts.window, wallet->main_stack->currentWidget ());
 	QTest::mouseClick (wallet->accounts.backup_seed, Qt::LeftButton);
-	auto seed = system.wallet (0)->get_seed ();
+	auto seed = system.wallet (0).get_seed ();
 	ASSERT_TRUE (seed);
 	ASSERT_EQ (seed.value ().to_string (), test_application->clipboard ()->text ().toStdString ());
 }
@@ -935,9 +935,9 @@ TEST (wallet, import_locked)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	system.wallet (0)->rekey ("1");
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1));
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	system.wallet (0).rekey ("1");
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1));
 	wallet->start ();
 	QTest::mouseClick (wallet->show_advanced, Qt::LeftButton);
 	ASSERT_EQ (wallet->advanced.window, wallet->main_stack->currentWidget ());
@@ -947,14 +947,14 @@ TEST (wallet, import_locked)
 	seed1.clear ();
 	QTest::keyClicks (wallet->import.seed, seed1.to_string ().c_str ());
 	QTest::keyClicks (wallet->import.clear_line, "clear keys");
-	system.wallet (0)->enter_password ("");
+	system.wallet (0).enter_password ("");
 	QTest::mouseClick (wallet->import.import_seed, Qt::LeftButton);
-	auto seed2 = system.wallet (0)->get_seed ();
+	auto seed2 = system.wallet (0).get_seed ();
 	ASSERT_FALSE (seed2);
 	ASSERT_EQ (seed2.error (), nano::error_common::wallet_locked);
-	system.wallet (0)->enter_password ("1");
+	system.wallet (0).enter_password ("1");
 	QTest::mouseClick (wallet->import.import_seed, Qt::LeftButton);
-	auto seed3 = system.wallet (0)->get_seed ();
+	auto seed3 = system.wallet (0).get_seed ();
 	ASSERT_TRUE (seed3);
 	ASSERT_EQ (seed1, seed3.value ());
 }
@@ -963,16 +963,16 @@ TEST (wallet, epoch_2_validation)
 {
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
-	auto & node = system.nodes[0];
+	auto & node = system.node (0);
 
 	// Upgrade the genesis account to epoch 2
-	ASSERT_NE (nullptr, system.upgrade_genesis_epoch (*node, nano::epoch::epoch_1));
-	ASSERT_NE (nullptr, system.upgrade_genesis_epoch (*node, nano::epoch::epoch_2));
+	ASSERT_NE (nullptr, system.upgrade_genesis_epoch (node, nano::epoch::epoch_1));
+	ASSERT_NE (nullptr, system.upgrade_genesis_epoch (node, nano::epoch::epoch_2));
 
-	ASSERT_TRUE (system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv));
+	ASSERT_TRUE (system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv));
 
 	auto account (nano::dev::genesis_key.pub);
-	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, *node, system.wallet (0), account));
+	auto wallet (std::make_shared<nano_qt::wallet> (*test_application, processor, node, system.wallet (0).shared_from_this (), account));
 	wallet->start ();
 	wallet->client_window->show ();
 
@@ -989,7 +989,7 @@ TEST (wallet, epoch_2_validation)
 		bool error (false);
 		auto block = std::make_shared<nano::state_block> (error, tree1);
 		EXPECT_FALSE (error);
-		EXPECT_EQ (nano::block_status::progress, node->process (block));
+		EXPECT_EQ (nano::block_status::progress, node.process (block));
 		return block->hash ();
 	};
 
@@ -1028,7 +1028,7 @@ TEST (wallet, epoch_2_validation)
 	while (++tries < max_tries)
 	{
 		nano::keypair key;
-		ASSERT_TRUE (system.wallet (0)->insert_adhoc (key.prv));
+		ASSERT_TRUE (system.wallet (0).insert_adhoc (key.prv));
 		auto send1 = do_send (key.pub);
 		do_open (send1, key.pub);
 		auto send2 = do_send (key.pub);
@@ -1046,10 +1046,10 @@ TEST (wallet, import_malformed_seed)
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
 	// The wallet holds two accounts of its seed, which an import would clear
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	auto key2 = system.wallet (0)->deterministic_insert ().value ();
-	auto seed = system.wallet (0)->get_seed ().value ();
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1);
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	auto key2 = system.wallet (0).deterministic_insert ().value ();
+	auto seed = system.wallet (0).get_seed ().value ();
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1);
 	wallet->start ();
 
 	// A new seed typed without its last digit and confirmed with 'clear keys' is refused for its length, keeping the confirmation
@@ -1067,9 +1067,9 @@ TEST (wallet, import_malformed_seed)
 	ASSERT_EQ ("Incorrect seed. Only HEX characters allowed", wallet->import.import_seed->text ().toStdString ());
 
 	// The wallet keeps its seed and both accounts, and still shows the same account
-	ASSERT_EQ (seed, system.wallet (0)->get_seed ().value ());
-	ASSERT_TRUE (system.wallet (0)->exists (key1));
-	ASSERT_TRUE (system.wallet (0)->exists (key2));
+	ASSERT_EQ (seed, system.wallet (0).get_seed ().value ());
+	ASSERT_TRUE (system.wallet (0).exists (key1));
+	ASSERT_TRUE (system.wallet (0).exists (key2));
 	ASSERT_EQ (key1, wallet->account);
 }
 
@@ -1081,8 +1081,8 @@ TEST (wallet, import_malformed_adhoc_key)
 	nano_qt::eventloop_processor processor;
 	nano::test::system system (1);
 	// The wallet holds a single account
-	auto key1 = system.wallet (0)->deterministic_insert ().value ();
-	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, *system.nodes[0], system.wallet (0), key1);
+	auto key1 = system.wallet (0).deterministic_insert ().value ();
+	auto wallet = std::make_shared<nano_qt::wallet> (*test_application, processor, system.node (0), system.wallet (0).shared_from_this (), key1);
 	wallet->start ();
 
 	// A key missing its last digit, or with a 0x prefix in place of its first two digits, is refused and left in the field to correct
@@ -1096,5 +1096,5 @@ TEST (wallet, import_malformed_adhoc_key)
 	}
 
 	// Neither became an account of the wallet
-	ASSERT_EQ (1, system.wallet (0)->accounts ().size ());
+	ASSERT_EQ (1, system.wallet (0).accounts ().size ());
 }

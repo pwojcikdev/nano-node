@@ -43,7 +43,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 	config.active_elections->size = 10;
 	// Keep reserved small to allow fair activation across buckets regardless of AEC
 	config.priority_scheduler->reserved_elections = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// Create two accounts with different balances so they fall into different buckets via bucketing
 	nano::state_block_builder builder;
@@ -156,7 +156,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 	// Allow 2 reserved elections per bucket, more than AEC capacity
 	config.priority_scheduler->reserved_elections = 2;
 	config.priority_scheduler->max_elections = 2;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair account_a, account_b;
@@ -270,7 +270,7 @@ TEST (priority_scheduler, queue_activations)
 	// Allow bucket to start 1 election regardless of vacancy, but not more
 	config.priority_scheduler->reserved_elections = 1;
 	config.priority_scheduler->max_elections = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair keypair1, keypair2;
@@ -379,7 +379,7 @@ TEST (priority_scheduler, cancel_worst_election)
 	config.active_elections->size = 10;
 	config.priority_scheduler->reserved_elections = 1;
 	config.priority_scheduler->max_elections = 1;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair account_c, account_d;
@@ -492,7 +492,7 @@ TEST (priority_scheduler, activate_successors)
 
 	nano::node_config config = system.default_config ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config);
+	auto & node = system.add_node (config);
 
 	nano::state_block_builder builder;
 	nano::keypair destination_account;
@@ -555,7 +555,7 @@ TEST (priority_scheduler, stress_test)
 	nano::node_flags flags;
 	flags.disable_activate_successors = true; // Full control over activations
 
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	// Create N unconfirmed open blocks
 	// All have balance = 1 raw, so they land in the same bucket

@@ -29,11 +29,11 @@ using namespace std::chrono_literals;
 TEST (rep_crawler, rep_list)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 	ASSERT_EQ (0, node2.rep_crawler.representative_count ());
 	// Node #1 has a rep
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (5s, node2.rep_crawler.representative_count (), 1);
 	auto reps = node2.rep_crawler.representatives ();
 	ASSERT_EQ (1, reps.size ());
@@ -43,10 +43,10 @@ TEST (rep_crawler, rep_list)
 TEST (rep_crawler, rep_weight)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
-	auto & node3 = *system.add_node ();
+	auto & node = system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
+	auto & node3 = system.add_node ();
 	nano::keypair keypair1;
 	nano::keypair keypair2;
 	nano::block_builder builder;
@@ -130,7 +130,7 @@ TEST (rep_crawler, rep_weight)
 TEST (rep_crawler, rep_remove)
 {
 	nano::test::system system;
-	auto & searching_node = *system.add_node (); // will be used to find principal representatives
+	auto & searching_node = system.add_node (); // will be used to find principal representatives
 	nano::keypair keys_rep1; // Principal representative 1
 	nano::keypair keys_rep2; // Principal representative 2
 	nano::block_builder builder;
@@ -212,9 +212,9 @@ TEST (rep_crawler, rep_remove)
 	ASSERT_TIMELY_EQ (5s, searching_node.rep_crawler.representative_count (), 0);
 
 	// Add working node for genesis representative
-	auto node_genesis_rep = system.add_node ([&] { nano::node_config c; c.peering_port = system.get_available_port (); return c; }());
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto channel_genesis_rep (searching_node.network.find_node_id (node_genesis_rep->get_node_id ()));
+	auto & node_genesis_rep = system.add_node ([&] { nano::node_config c; c.peering_port = system.get_available_port (); return c; }());
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
+	auto channel_genesis_rep (searching_node.network.find_node_id (node_genesis_rep.get_node_id ()));
 	ASSERT_NE (nullptr, channel_genesis_rep);
 
 	// genesis_rep should be found as principal representative after receiving a vote from it
@@ -223,12 +223,11 @@ TEST (rep_crawler, rep_remove)
 	ASSERT_TIMELY_EQ (10s, searching_node.rep_crawler.representative_count (), 1);
 
 	// Start a node for Rep2 and wait until it is connected
-	auto node_rep2 (std::make_shared<nano::node> (
-	nano::unique_path (), [&] { nano::node_config c; c.peering_port = system.get_available_port (); return c; }(), system.work, nano::node_flags{}));
-	node_rep2->start ();
-	searching_node.network.tcp_channels.start_tcp (node_rep2->network.endpoint ());
+	auto config = system.default_config ();
+	auto & node_rep2 = system.add_node ({ .config = config, .connect = false });
+	searching_node.network.tcp_channels.start_tcp (node_rep2.network.endpoint ());
 	std::shared_ptr<nano::transport::channel> channel_rep2;
-	ASSERT_TIMELY (10s, (channel_rep2 = searching_node.network.tcp_channels.find_node_id (node_rep2->get_node_id ())) != nullptr);
+	ASSERT_TIMELY (10s, (channel_rep2 = searching_node.network.tcp_channels.find_node_id (node_rep2.get_node_id ())) != nullptr);
 
 	// Rep2 should be found as a principal representative after receiving a vote from it
 	auto vote_rep2 = std::make_shared<nano::vote> (keys_rep2.pub, keys_rep2.prv, 0, 0, std::vector<nano::block_hash>{ nano::dev::genesis->hash () });
@@ -236,7 +235,7 @@ TEST (rep_crawler, rep_remove)
 	ASSERT_TIMELY_EQ (10s, searching_node.rep_crawler.representative_count (), 2);
 
 	// When Rep2 is stopped, it should not be found as principal representative anymore
-	system.stop_node (*node_rep2);
+	system.stop_node (node_rep2);
 	ASSERT_TIMELY_EQ (10s, searching_node.rep_crawler.representative_count (), 1);
 
 	// Now only genesisRep should be found:
@@ -248,10 +247,10 @@ TEST (rep_crawler, rep_remove)
 TEST (rep_crawler, rep_connection_close)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 	// Add working representative (node 2)
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (10s, node1.rep_crawler.representative_count (), 1);
 	system.stop_node (node2);
 	// Remove representative with closed channel
@@ -261,9 +260,9 @@ TEST (rep_crawler, rep_connection_close)
 TEST (rep_crawler, rep_local)
 {
 	nano::test::system system;
-	auto & node = *system.add_node ();
+	auto & node = system.add_node ();
 	ASSERT_EQ (0, node.online_reps.online ());
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (5s, node.rep_crawler.representative_count (), 1);
 	auto reps = node.rep_crawler.representatives ();
 	ASSERT_EQ (1, reps.size ());
@@ -278,14 +277,14 @@ TEST (rep_crawler, rep_local)
 TEST (rep_crawler, DISABLED_recently_confirmed)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	ASSERT_EQ (1, node1.ledger.block_count ());
 	auto const block = nano::dev::genesis;
 	nano::election_status status;
 	status.winner = block;
 	node1.active.recently_confirmed.put (block->qualified_root (), block->hash (), status);
-	auto & node2 (*system.add_node ());
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node2 (system.add_node ());
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	auto channel = node1.network.find_node_id (node2.get_node_id ());
 	ASSERT_NE (nullptr, channel);
 	node1.rep_crawler.query (channel); // this query should be dropped due to the recently_confirmed entry
@@ -296,16 +295,16 @@ TEST (rep_crawler, DISABLED_recently_confirmed)
 TEST (rep_crawler, two_reps_one_node)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 
 	// create a second PR account
 	nano::keypair second_rep = nano::test::setup_rep (system, node1, node1.balance (nano::dev::genesis_key.pub) / 10);
 	ASSERT_EQ (0, node2.rep_crawler.representative_count ());
 
 	// enable the two PRs in node1
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (0)->insert_adhoc (second_rep.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (second_rep.prv);
 
 	ASSERT_TIMELY_EQ (15s, node2.rep_crawler.representative_count (), 2);
 	auto reps = node2.rep_crawler.representatives ();
@@ -319,8 +318,8 @@ TEST (rep_crawler, two_reps_one_node)
 TEST (rep_crawler, ignore_rebroadcasted)
 {
 	nano::test::system system;
-	auto & node1 = *system.add_node ();
-	auto & node2 = *system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 
 	auto channel1to2 = node1.network.find_node_id (node2.get_node_id ());
 	ASSERT_NE (nullptr, channel1to2);

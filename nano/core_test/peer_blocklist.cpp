@@ -117,27 +117,27 @@ TEST (peer_blocklist, mixed)
 TEST (peer_blocklist, address_inbound)
 {
 	nano::test::system system (1);
-	auto node0 = system.nodes[0];
-	auto node1 = nano::test::add_outer_node (system);
+	auto & node0 = system.node (0);
+	auto & node1 = system.add_node ({ .connect = false });
 	auto const loopback = boost::asio::ip::address_v6::loopback ();
 
-	ASSERT_TRUE (node0->peer_blocklist.add (loopback));
-	node1->network.merge_peer (node0->network.endpoint ());
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::blocklisted, nano::stat::dir::in) >= 1);
-	ASSERT_TIMELY (5s, node1->tcp_listener.connection_count (nano::transport::tcp_listener::connection_type::outbound) == 0);
-	ASSERT_EQ (0, node0->network.size ());
-	ASSERT_EQ (0, node1->network.size ());
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
+	ASSERT_TRUE (node0.peer_blocklist.add (loopback));
+	node1.network.merge_peer (node0.network.endpoint ());
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::blocklisted, nano::stat::dir::in) >= 1);
+	ASSERT_TIMELY (5s, node1.tcp_listener.connection_count (nano::transport::tcp_listener::connection_type::outbound) == 0);
+	ASSERT_EQ (0, node0.network.size ());
+	ASSERT_EQ (0, node1.network.size ());
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
 
-	ASSERT_TRUE (node0->peer_blocklist.remove (loopback));
+	ASSERT_TRUE (node0.peer_blocklist.remove (loopback));
 
 	// Clear the failed attempt, as a live node does periodically
-	node1->network.cleanup (std::chrono::steady_clock::now ());
-	node1->network.syn_cookies.purge (std::chrono::steady_clock::now ());
+	node1.network.cleanup (std::chrono::steady_clock::now ());
+	node1.network.syn_cookies.purge (std::chrono::steady_clock::now ());
 
-	node1->network.merge_peer (node0->network.endpoint ());
-	ASSERT_TIMELY (5s, node0->network.find_node_id (node1->get_node_id ()) != nullptr);
-	ASSERT_TIMELY (5s, node1->network.find_node_id (node0->get_node_id ()) != nullptr);
+	node1.network.merge_peer (node0.network.endpoint ());
+	ASSERT_TIMELY (5s, node0.network.find_node_id (node1.get_node_id ()) != nullptr);
+	ASSERT_TIMELY (5s, node1.network.find_node_id (node0.get_node_id ()) != nullptr);
 }
 
 /*
@@ -146,22 +146,22 @@ TEST (peer_blocklist, address_inbound)
 TEST (peer_blocklist, address_outbound)
 {
 	nano::test::system system (1);
-	auto node0 = system.nodes[0];
-	auto node1 = nano::test::add_outer_node (system);
+	auto & node0 = system.node (0);
+	auto & node1 = system.add_node ({ .connect = false });
 	auto const loopback = boost::asio::ip::address_v6::loopback ();
 
-	ASSERT_TRUE (node0->peer_blocklist.add (loopback));
+	ASSERT_TRUE (node0.peer_blocklist.add (loopback));
 
-	ASSERT_FALSE (node0->network.track_reachout (node1->network.endpoint ()));
-	ASSERT_FALSE (node0->network.merge_peer (node1->network.endpoint ()));
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::network, nano::stat::detail::merge_peer));
+	ASSERT_FALSE (node0.network.track_reachout (node1.network.endpoint ()));
+	ASSERT_FALSE (node0.network.merge_peer (node1.network.endpoint ()));
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::network, nano::stat::detail::merge_peer));
 
-	ASSERT_FALSE (node0->tcp_listener.connect (loopback, node1->network.endpoint ().port ()));
-	ASSERT_EQ (1, node0->stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::blocklisted, nano::stat::dir::out));
-	ASSERT_EQ (0, node0->tcp_listener.attempt_count ());
+	ASSERT_FALSE (node0.tcp_listener.connect (loopback, node1.network.endpoint ().port ()));
+	ASSERT_EQ (1, node0.stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::blocklisted, nano::stat::dir::out));
+	ASSERT_EQ (0, node0.tcp_listener.attempt_count ());
 
-	ASSERT_EQ (0, node0->network.size ());
-	ASSERT_EQ (0, node1->network.size ());
+	ASSERT_EQ (0, node0.network.size ());
+	ASSERT_EQ (0, node1.network.size ());
 }
 
 /*
@@ -172,21 +172,21 @@ TEST (peer_blocklist, address_outbound)
 TEST (peer_blocklist, node_id_inbound)
 {
 	nano::test::system system (1);
-	auto node0 = system.nodes[0];
-	auto node1 = nano::test::add_outer_node (system);
+	auto & node0 = system.node (0);
+	auto & node1 = system.add_node ({ .connect = false });
 
-	ASSERT_TRUE (node0->peer_blocklist.add (node1->get_node_id ()));
-	node1->network.merge_peer (node0->network.endpoint ());
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
-	ASSERT_EQ (nullptr, node0->network.find_node_id (node1->get_node_id ()));
-	ASSERT_EQ (0, node0->network.size ());
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
-	ASSERT_TIMELY (5s, node1->network.find_node_id (node0->get_node_id ()) == nullptr);
+	ASSERT_TRUE (node0.peer_blocklist.add (node1.get_node_id ()));
+	node1.network.merge_peer (node0.network.endpoint ());
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
+	ASSERT_EQ (nullptr, node0.network.find_node_id (node1.get_node_id ()));
+	ASSERT_EQ (0, node0.network.size ());
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
+	ASSERT_TIMELY (5s, node1.network.find_node_id (node0.get_node_id ()) == nullptr);
 
 	// A node that is not blocklisted connects from the same address
-	auto node2 = system.add_node ();
-	ASSERT_NE (nullptr, node0->network.find_node_id (node2->get_node_id ()));
-	ASSERT_EQ (nullptr, node0->network.find_node_id (node1->get_node_id ()));
+	auto & node2 = system.add_node ();
+	ASSERT_NE (nullptr, node0.network.find_node_id (node2.get_node_id ()));
+	ASSERT_EQ (nullptr, node0.network.find_node_id (node1.get_node_id ()));
 }
 
 /*
@@ -195,16 +195,16 @@ TEST (peer_blocklist, node_id_inbound)
 TEST (peer_blocklist, node_id_outbound)
 {
 	nano::test::system system (1);
-	auto node0 = system.nodes[0];
-	auto node1 = nano::test::add_outer_node (system);
+	auto & node0 = system.node (0);
+	auto & node1 = system.add_node ({ .connect = false });
 
-	ASSERT_TRUE (node0->peer_blocklist.add (node1->get_node_id ()));
-	ASSERT_TRUE (node0->network.merge_peer (node1->network.endpoint ()));
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
-	ASSERT_EQ (nullptr, node0->network.find_node_id (node1->get_node_id ()));
-	ASSERT_EQ (0, node0->network.size ());
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
-	ASSERT_TIMELY (5s, node1->network.find_node_id (node0->get_node_id ()) == nullptr);
+	ASSERT_TRUE (node0.peer_blocklist.add (node1.get_node_id ()));
+	ASSERT_TRUE (node0.network.merge_peer (node1.network.endpoint ()));
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
+	ASSERT_EQ (nullptr, node0.network.find_node_id (node1.get_node_id ()));
+	ASSERT_EQ (0, node0.network.size ());
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_channels, nano::stat::detail::channel_accepted));
+	ASSERT_TIMELY (5s, node1.network.find_node_id (node0.get_node_id ()) == nullptr);
 }
 
 /*
@@ -215,26 +215,26 @@ TEST (peer_blocklist, disconnect_node_id)
 	auto const test_start = std::chrono::steady_clock::now ();
 
 	nano::test::system system (2);
-	auto node0 = system.nodes[0];
-	auto node1 = system.nodes[1];
-	ASSERT_NE (nullptr, node0->network.find_node_id (node1->get_node_id ()));
+	auto & node0 = system.node (0);
+	auto & node1 = system.node (1);
+	ASSERT_NE (nullptr, node0.network.find_node_id (node1.get_node_id ()));
 
-	ASSERT_TRUE (node0->peer_blocklist.add (node1->get_node_id ()));
+	ASSERT_TRUE (node0.peer_blocklist.add (node1.get_node_id ()));
 
 	// Nothing has been idle since the test started, so only the blocklisted channel closes
-	node0->network.cleanup (test_start);
-	ASSERT_EQ (1, node0->stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::idle));
-	ASSERT_TIMELY (5s, node0->network.find_node_id (node1->get_node_id ()) == nullptr);
-	ASSERT_TIMELY (5s, node1->network.find_node_id (node0->get_node_id ()) == nullptr);
+	node0.network.cleanup (test_start);
+	ASSERT_EQ (1, node0.stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::idle));
+	ASSERT_TIMELY (5s, node0.network.find_node_id (node1.get_node_id ()) == nullptr);
+	ASSERT_TIMELY (5s, node1.network.find_node_id (node0.get_node_id ()) == nullptr);
 
 	// The dropped peer is refused when it reconnects
-	node1->network.cleanup (std::chrono::steady_clock::now ());
-	node1->network.syn_cookies.purge (std::chrono::steady_clock::now ());
-	ASSERT_TRUE (node1->network.merge_peer (node0->network.endpoint ()));
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
-	ASSERT_EQ (nullptr, node0->network.find_node_id (node1->get_node_id ()));
-	ASSERT_EQ (0, node0->network.size ());
+	node1.network.cleanup (std::chrono::steady_clock::now ());
+	node1.network.syn_cookies.purge (std::chrono::steady_clock::now ());
+	ASSERT_TRUE (node1.network.merge_peer (node0.network.endpoint ()));
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::tcp_channels_rejected, nano::stat::detail::blocklisted) >= 1);
+	ASSERT_EQ (nullptr, node0.network.find_node_id (node1.get_node_id ()));
+	ASSERT_EQ (0, node0.network.size ());
 }
 
 /*
@@ -245,16 +245,16 @@ TEST (peer_blocklist, disconnect_address)
 	auto const test_start = std::chrono::steady_clock::now ();
 
 	nano::test::system system (2);
-	auto node0 = system.nodes[0];
-	auto node1 = system.nodes[1];
-	ASSERT_EQ (1, node0->network.size ());
+	auto & node0 = system.node (0);
+	auto & node1 = system.node (1);
+	ASSERT_EQ (1, node0.network.size ());
 
-	ASSERT_TRUE (node0->peer_blocklist.add (boost::asio::ip::address_v6::loopback ()));
+	ASSERT_TRUE (node0.peer_blocklist.add (boost::asio::ip::address_v6::loopback ()));
 
-	node0->network.cleanup (test_start);
-	ASSERT_EQ (1, node0->stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
-	ASSERT_TIMELY_EQ (5s, node0->network.size (), 0);
-	ASSERT_TIMELY_EQ (5s, node1->network.size (), 0);
+	node0.network.cleanup (test_start);
+	ASSERT_EQ (1, node0.stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
+	ASSERT_TIMELY_EQ (5s, node0.network.size (), 0);
+	ASSERT_TIMELY_EQ (5s, node1.network.size (), 0);
 }
 
 /*
@@ -263,17 +263,17 @@ TEST (peer_blocklist, disconnect_address)
 TEST (peer_blocklist, disconnect_idle)
 {
 	nano::test::system system (2);
-	auto node0 = system.nodes[0];
-	auto node1 = system.nodes[1];
-	ASSERT_EQ (1, node0->network.size ());
+	auto & node0 = system.node (0);
+	auto & node1 = system.node (1);
+	ASSERT_EQ (1, node0.network.size ());
 
-	ASSERT_TRUE (node0->peer_blocklist.add (node1->get_node_id ()));
+	ASSERT_TRUE (node0.peer_blocklist.add (node1.get_node_id ()));
 
 	// A cutoff in the future makes every channel idle
-	node0->network.cleanup (std::chrono::steady_clock::now () + 1h);
-	ASSERT_EQ (1, node0->stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::idle));
-	ASSERT_TIMELY_EQ (5s, node0->network.size (), 0);
+	node0.network.cleanup (std::chrono::steady_clock::now () + 1h);
+	ASSERT_EQ (1, node0.stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::blocklisted));
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_channels_purge, nano::stat::detail::idle));
+	ASSERT_TIMELY_EQ (5s, node0.network.size (), 0);
 }
 
 /*
@@ -443,9 +443,9 @@ TEST (peer_blocklist, config_applied)
 	auto config = system.default_config ();
 	config.peer_blocklist->node_ids = { key.pub, key.pub };
 	config.peer_blocklist->ip_addresses = { address, boost::asio::ip::make_address ("::ffff:192.0.2.1") };
-	auto node = system.add_node (config);
+	auto & node = system.add_node (config);
 
-	ASSERT_TRUE (node->peer_blocklist.contains (key.pub));
-	ASSERT_TRUE (node->peer_blocklist.contains (address));
-	ASSERT_EQ (2, node->peer_blocklist.size ());
+	ASSERT_TRUE (node.peer_blocklist.contains (key.pub));
+	ASSERT_TRUE (node.peer_blocklist.contains (address));
+	ASSERT_EQ (2, node.peer_blocklist.size ());
 }

@@ -27,7 +27,7 @@ using namespace std::chrono_literals;
 TEST (election, construction)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (
 	node, nano::dev::genesis, nano::election_behavior::priority, 0, [] (auto const &) {}, [] (auto const &) {}, [] (auto const &) {});
 }
@@ -36,8 +36,8 @@ TEST (election, construction)
 TEST (election, tick_broadcast_vote)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
+	auto & node = system.node (0);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	auto const now = std::chrono::steady_clock::now ();
@@ -52,8 +52,8 @@ TEST (election, tick_broadcast_vote)
 TEST (election, broadcast_vote_final)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
+	auto & node = system.node (0);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	election->force_confirm ();
@@ -65,7 +65,7 @@ TEST (election, broadcast_vote_final)
 TEST (election, sealed_after_confirmation)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	election->force_confirm ();
 	ASSERT_TRUE (election->confirmed ());
@@ -81,7 +81,7 @@ TEST (election, sealed_after_confirmation)
 TEST (election, sealed_after_cancellation)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
 	ASSERT_EQ (nano::vote_code::indeterminate, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
@@ -98,7 +98,7 @@ TEST (election, sealed_after_cancellation)
 TEST (election, sealed_after_expiry)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	// Tick past the time to live so the election expires
 	auto const actions = election->tick (std::chrono::steady_clock::now () + 10min);
@@ -114,7 +114,7 @@ TEST (election, sealed_after_expiry)
 TEST (election, sealed_state_transitions)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto make_election = [&node] () {
 		return std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	};
@@ -165,7 +165,7 @@ TEST (election, sealed_state_transitions)
 TEST (election, sealed_no_publish)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
 	nano::keypair key;
@@ -178,7 +178,7 @@ TEST (election, sealed_no_publish)
 TEST (election, sealed_round_frozen)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	// A final vote carrying the full genesis weight reaches final quorum and confirms on the spot
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
@@ -202,7 +202,7 @@ TEST (election, final_tally_follows_winner_switch)
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	// Split the weight so that only genesis can reach the quorum of two thirds: a minor rep holds a tenth of the supply and genesis keeps the rest
 	auto const minor = nano::test::setup_rep (system, node, nano::dev::constants.genesis_amount / 10);
@@ -269,8 +269,8 @@ TEST (election, final_tally_follows_winner_switch)
 TEST (election, sealed_no_broadcast_vote)
 {
 	nano::test::system system (1);
-	auto & node = *system.nodes[0];
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
+	auto & node = system.node (0);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
 	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
@@ -281,8 +281,8 @@ TEST (election, sealed_no_broadcast_vote)
 TEST (election, behavior)
 {
 	nano::test::system system (1);
-	auto chain = nano::test::setup_chain (system, *system.nodes[0], 1, nano::dev::genesis_key, false);
-	auto election = nano::test::start_election (system, *system.nodes[0], chain[0]->hash ());
+	auto chain = nano::test::setup_chain (system, system.node (0), 1, nano::dev::genesis_key, false);
+	auto election = nano::test::start_election (system, system.node (0), chain[0]->hash ());
 	ASSERT_NE (nullptr, election);
 	ASSERT_EQ (nano::election_behavior::manual, election->behavior ());
 	ASSERT_EQ (nano::election_behavior::manual, election->get_extended_status ().behavior);
@@ -296,7 +296,7 @@ TEST (election, quorum_minimum_flip_success)
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
 
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	auto const latest_hash = nano::dev::genesis->hash ();
 	nano::state_block_builder builder{};
 
@@ -345,7 +345,7 @@ TEST (election, quorum_minimum_flip_fail)
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::state_block_builder builder;
 
 	auto send1 = builder.make_block ()
@@ -396,7 +396,7 @@ TEST (election, quorum_minimum_confirm_success)
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder.state ()
@@ -428,7 +428,7 @@ TEST (election, quorum_minimum_confirm_fail)
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 
 	nano::block_builder builder;
 	auto send1 = builder.state ()
@@ -465,8 +465,8 @@ TEST (election, quorum_minimum_update_weight_before_quorum_checks)
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 
-	auto & node1 = *system.add_node (node_config);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 = system.add_node (node_config);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	nano::keypair key1;
 	nano::send_block_builder builder;
@@ -498,9 +498,9 @@ TEST (election, quorum_minimum_update_weight_before_quorum_checks)
 	ASSERT_TIMELY_EQ (5s, node1.ledger.block_count (), 4);
 
 	node_config.peering_port = system.get_available_port ();
-	auto & node2 = *system.add_node (node_config);
+	auto & node2 = system.add_node (node_config);
 
-	system.wallet (1)->insert_adhoc (key1.prv);
+	system.wallet (1).insert_adhoc (key1.prv);
 	ASSERT_TIMELY_EQ (10s, node2.ledger.block_count (), 4);
 
 	std::shared_ptr<nano::election> election;
@@ -528,8 +528,8 @@ TEST (election, quorum_minimum_update_weight_before_quorum_checks)
 TEST (election, continuous_voting)
 {
 	nano::test::system system{};
-	auto & node1 = *system.add_node ();
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 = system.add_node ();
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
 	// We want genesis to have just enough voting weight to be a principal rep, but not enough to confirm blocks on their own
 	nano::keypair key1{};
@@ -672,7 +672,7 @@ TEST (election, evicted_fork_keeps_receiving_votes)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 
@@ -694,7 +694,7 @@ TEST (election, evicted_route_released_after_last_vote_moves)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 
@@ -726,7 +726,7 @@ TEST (election, in_flight_vote_restores_released_route)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 
@@ -758,7 +758,7 @@ TEST (election, in_flight_vote_restores_evicted_route)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 	auto reference = std::dynamic_pointer_cast<nano::state_block> (fixture.fork_new);
@@ -815,7 +815,7 @@ TEST (election, evicted_routes_do_not_accumulate)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 	auto reference = std::dynamic_pointer_cast<nano::state_block> (fixture.fork_new);
@@ -855,7 +855,7 @@ TEST (election, erase_disconnects_evicted_forks)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 
@@ -881,7 +881,7 @@ TEST (election, evicted_fork_readmission_confirms)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::keypair rep_key;
 	auto fixture = setup_evicted_fork (system, node, rep_key);
 

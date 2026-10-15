@@ -48,7 +48,7 @@ TEST (socket_functions, last_ipv6_subnet_address)
 TEST (socket_functions, count_subnetwork_connections)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
 	auto address0 = boost::asio::ip::make_address ("a41d:b7b1:ffff:ffff:ffff:ffff:ffff:ffff"); // out of network prefix
 	auto address1 = boost::asio::ip::make_address ("a41d:b7b2:8298:cf45:672e:bd1a:e7fb:f713"); // reference address
@@ -58,13 +58,13 @@ TEST (socket_functions, count_subnetwork_connections)
 	auto address5 = boost::asio::ip::make_address ("a41d:b7b3::"); // out of the network prefix
 	auto address6 = boost::asio::ip::make_address ("a41d:b7b3::1"); // out of the network prefix
 
-	auto connection0 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection1 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection2 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection3 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection4 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection5 = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto connection6 = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto connection0 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection1 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection2 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection3 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection4 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection5 = std::make_shared<nano::transport::tcp_socket> (node);
+	auto connection6 = std::make_shared<nano::transport::tcp_socket> (node);
 
 	nano::transport::address_socket_mmap connections_per_address;
 	connections_per_address.emplace (address0, connection0);
@@ -88,19 +88,19 @@ TEST (socket, disconnection_of_silent_connections)
 	config.tcp->io_timeout = std::chrono::seconds::max ();
 	// Silent connections are connections open by external peers that don't contribute with any data.
 	config.tcp->silent_timeout = std::chrono::seconds{ 5 };
-	auto node = system.add_node (config);
+	auto & node = system.add_node (config);
 
 	// On a connection, a server data socket is created. The shared pointer guarantees the object's lifecycle until the end of this test.
 	std::promise<std::shared_ptr<nano::transport::tcp_socket>> server_data_socket_promise;
 	std::future<std::shared_ptr<nano::transport::tcp_socket>> server_data_socket_future = server_data_socket_promise.get_future ();
-	node->tcp_listener.connection_accepted.add ([&server_data_socket_promise] (auto const & socket, auto const & server) {
+	node.tcp_listener.connection_accepted.add ([&server_data_socket_promise] (auto const & socket, auto const & server) {
 		server_data_socket_promise.set_value (socket);
 	});
 
-	boost::asio::ip::tcp::endpoint dst_endpoint{ boost::asio::ip::address_v6::loopback (), node->tcp_listener.endpoint ().port () };
+	boost::asio::ip::tcp::endpoint dst_endpoint{ boost::asio::ip::address_v6::loopback (), node.tcp_listener.endpoint ().port () };
 
 	// Instantiates a client to simulate an incoming connection.
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 	std::atomic<bool> connected{ false };
 	// Opening a connection that will be closed because it remains silent during the tolerance time.
 	client_socket->async_connect (dst_endpoint, [client_socket, &connected] (boost::system::error_code const & ec_a) {
@@ -115,9 +115,9 @@ TEST (socket, disconnection_of_silent_connections)
 	ASSERT_TIMELY (10s, !server_data_socket->alive ());
 
 	// Just to ensure the disconnection wasn't due to the timer timeout.
-	ASSERT_EQ (0, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
 	// Asserts the silent checker worked.
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_silent_connection_drop, nano::stat::dir::in));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_silent_connection_drop, nano::stat::dir::in));
 }
 
 // FIXME: Socket no longer queues writes, so this test is no longer valid
@@ -310,8 +310,8 @@ TEST (socket_timeout, connect)
 {
 	// create one node and set timeout to 1 second
 	nano::test::system system (1);
-	std::shared_ptr<nano::node> node = system.nodes[0];
-	node->config.tcp->io_timeout = 1s;
+	auto & node = system.node (0);
+	node.config.tcp->io_timeout = 1s;
 
 	// try to connect to an IP address that most likely does not exist and will not reply
 	// we want the tcp stack to not receive a negative reply, we want it to see silence and to keep trying
@@ -319,7 +319,7 @@ TEST (socket_timeout, connect)
 	boost::asio::ip::tcp::endpoint endpoint (boost::asio::ip::make_address_v6 ("::ffff:10.255.254.253"), 1234);
 
 	// create a client socket and try to connect to the IP address that will not respond
-	auto socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto socket = std::make_shared<nano::transport::tcp_socket> (node);
 	std::atomic<bool> done = false;
 	boost::system::error_code ec;
 	socket->async_connect (endpoint, [&ec, &done] (boost::system::error_code const & ec_a) {
@@ -336,8 +336,8 @@ TEST (socket_timeout, read)
 {
 	// create one node and set timeout to 1 second
 	nano::test::system system (1);
-	std::shared_ptr<nano::node> node = system.nodes[0];
-	node->config.tcp->io_timeout = std::chrono::seconds (2);
+	auto & node = system.node (0);
+	node.config.tcp->io_timeout = std::chrono::seconds (2);
 
 	// create a server socket
 	boost::asio::ip::tcp::endpoint endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ());
@@ -353,7 +353,7 @@ TEST (socket_timeout, read)
 	});
 
 	// create a client socket to connect and call async_read, which should time out
-	auto socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto socket = std::make_shared<nano::transport::tcp_socket> (node);
 	std::atomic<bool> done = false;
 	boost::system::error_code ec;
 	socket->async_connect (acceptor.local_endpoint (), [&socket, &ec, &done] (boost::system::error_code const & ec_a) {
@@ -372,28 +372,28 @@ TEST (socket_timeout, read)
 	// check that the callback was called and we got an error
 	ASSERT_TIMELY_EQ (10s, done, true);
 	ASSERT_TRUE (ec);
-	ASSERT_EQ (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_read_error));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_read_error));
 
 	// check that the socket was closed due to tcp_io_timeout timeout
-	ASSERT_EQ (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
 }
 
 TEST (socket_timeout, write)
 {
 	// create one node and set timeout to 1 second
 	nano::test::system system (1);
-	std::shared_ptr<nano::node> node = system.nodes[0];
-	node->config.tcp->io_timeout = std::chrono::seconds (2);
+	auto & node = system.node (0);
+	node.config.tcp->io_timeout = std::chrono::seconds (2);
 
 	// create a server socket
 	boost::asio::ip::tcp::endpoint endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ());
-	boost::asio::ip::tcp::acceptor acceptor (node->io_ctx);
+	boost::asio::ip::tcp::acceptor acceptor (node.io_ctx);
 	acceptor.open (endpoint.protocol ());
 	acceptor.bind (endpoint);
 	acceptor.listen (boost::asio::socket_base::max_listen_connections);
 
 	// asynchronously accept an incoming connection and create a newsock and do not receive any data
-	boost::asio::ip::tcp::socket newsock (node->io_ctx);
+	boost::asio::ip::tcp::socket newsock (node.io_ctx);
 	acceptor.async_accept (newsock, [] (boost::system::error_code const & ec_a) {
 		EXPECT_FALSE (ec_a);
 	});
@@ -401,7 +401,7 @@ TEST (socket_timeout, write)
 	// create a client socket and send lots of data to fill the socket queue on the local and remote side
 	// eventually, the all tcp queues should fill up and async_write will not be able to progress
 	// and the timeout should kick in and close the socket, which will cause the async_write to return an error
-	auto socket = std::make_shared<nano::transport::tcp_socket> (*node, nano::transport::socket_endpoint::client); // socket with a max queue size much larger than OS buffers
+	auto socket = std::make_shared<nano::transport::tcp_socket> (node, nano::transport::socket_endpoint::client); // socket with a max queue size much larger than OS buffers
 
 	auto ec_0 = socket->blocking_connect (acceptor.local_endpoint ());
 	ASSERT_FALSE (ec_0);
@@ -422,28 +422,28 @@ TEST (socket_timeout, write)
 
 	// check that the callback was called and we got an error
 	ASSERT_TRUE (ec);
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_write_error));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_write_error));
 
 	// check that the socket was closed due to tcp_io_timeout timeout
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::out));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::out));
 }
 
 TEST (socket_timeout, read_overlapped)
 {
 	// create one node and set timeout to 1 second
 	nano::test::system system (1);
-	std::shared_ptr<nano::node> node = system.nodes[0];
-	node->config.tcp->io_timeout = std::chrono::seconds (2);
+	auto & node = system.node (0);
+	node.config.tcp->io_timeout = std::chrono::seconds (2);
 
 	// create a server socket
 	boost::asio::ip::tcp::endpoint endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ());
-	boost::asio::ip::tcp::acceptor acceptor (node->io_ctx);
+	boost::asio::ip::tcp::acceptor acceptor (node.io_ctx);
 	acceptor.open (endpoint.protocol ());
 	acceptor.bind (endpoint);
 	acceptor.listen (boost::asio::socket_base::max_listen_connections);
 
 	// asynchronously accept an incoming connection and send one byte only
-	boost::asio::ip::tcp::socket newsock (node->io_ctx);
+	boost::asio::ip::tcp::socket newsock (node.io_ctx);
 	acceptor.async_accept (newsock, [&newsock] (boost::system::error_code const & ec_a) {
 		EXPECT_FALSE (ec_a);
 
@@ -455,7 +455,7 @@ TEST (socket_timeout, read_overlapped)
 	});
 
 	// create a client socket to connect and call async_read twice, the second call should time out
-	auto socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	auto ec_0 = socket->blocking_connect (acceptor.local_endpoint ());
 	ASSERT_FALSE (ec_0);
@@ -471,28 +471,28 @@ TEST (socket_timeout, read_overlapped)
 	ASSERT_TRUE (ec_2);
 
 	// check that the callback was called and we got an error
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_read_error));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_read_error));
 
 	// check that the socket was closed due to tcp_io_timeout timeout
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::in));
 }
 
 TEST (socket_timeout, write_overlapped)
 {
 	// create one node and set timeout to 1 second
 	nano::test::system system (1);
-	std::shared_ptr<nano::node> node = system.nodes[0];
-	node->config.tcp->io_timeout = std::chrono::seconds (2);
+	auto & node = system.node (0);
+	node.config.tcp->io_timeout = std::chrono::seconds (2);
 
 	// create a server socket
 	boost::asio::ip::tcp::endpoint endpoint (boost::asio::ip::address_v6::loopback (), system.get_available_port ());
-	boost::asio::ip::tcp::acceptor acceptor (node->io_ctx);
+	boost::asio::ip::tcp::acceptor acceptor (node.io_ctx);
 	acceptor.open (endpoint.protocol ());
 	acceptor.bind (endpoint);
 	acceptor.listen (boost::asio::socket_base::max_listen_connections);
 
 	// asynchronously accept an incoming connection and read 2 bytes only
-	boost::asio::ip::tcp::socket newsock (node->io_ctx);
+	boost::asio::ip::tcp::socket newsock (node.io_ctx);
 	auto buffer = std::make_shared<std::vector<uint8_t>> (1);
 	acceptor.async_accept (newsock, [&newsock, &buffer] (boost::system::error_code const & ec_a) {
 		EXPECT_FALSE (ec_a);
@@ -506,7 +506,7 @@ TEST (socket_timeout, write_overlapped)
 	// create a client socket and send lots of data to fill the socket queue on the local and remote side
 	// eventually, the all tcp queues should fill up and async_write will not be able to progress
 	// and the timeout should kick in and close the socket, which will cause the async_write to return an error
-	auto socket = std::make_shared<nano::transport::tcp_socket> (*node, nano::transport::socket_endpoint::client);
+	auto socket = std::make_shared<nano::transport::tcp_socket> (node, nano::transport::socket_endpoint::client);
 
 	auto ec_0 = socket->blocking_connect (acceptor.local_endpoint ());
 	ASSERT_FALSE (ec_0);
@@ -532,8 +532,8 @@ TEST (socket_timeout, write_overlapped)
 
 	// check that the callback was called and we got an error
 	ASSERT_TRUE (ec);
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_write_error));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_write_error));
 
 	// check that the socket was closed due to tcp_io_timeout timeout
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::out));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::tcp_io_timeout_drop, nano::stat::dir::out));
 }

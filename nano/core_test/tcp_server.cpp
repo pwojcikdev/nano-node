@@ -23,19 +23,19 @@ using namespace std::chrono_literals;
 TEST (tcp_server, handshake_success)
 {
 	nano::test::system system;
-	auto node1 = system.add_node ();
-	auto node2 = system.add_node ();
+	auto & node1 = system.add_node ();
+	auto & node2 = system.add_node ();
 
 	// Establish connection between nodes
-	node1->network.merge_peer (node2->network.endpoint ());
+	node1.network.merge_peer (node2.network.endpoint ());
 
 	// Wait for handshake to complete successfully
-	ASSERT_TIMELY (10s, node1->network.find_node_id (node2->get_node_id ()));
-	ASSERT_TIMELY (10s, node2->network.find_node_id (node1->get_node_id ()));
+	ASSERT_TIMELY (10s, node1.network.find_node_id (node2.get_node_id ()));
+	ASSERT_TIMELY (10s, node2.network.find_node_id (node1.get_node_id ()));
 
 	// Verify no handshake aborts occurred
-	ASSERT_EQ (node1->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
-	ASSERT_EQ (node2->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
+	ASSERT_EQ (node1.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
+	ASSERT_EQ (node2.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
 }
 
 /*
@@ -44,19 +44,19 @@ TEST (tcp_server, handshake_success)
 TEST (tcp_server, handshake_records_remote_protocol_version)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto & node = system.add_node ();
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
-	auto const remote_protocol_version = node->network_params.network.protocol_version_min;
-	ASSERT_LT (remote_protocol_version, node->network_params.network.protocol_version);
+	auto const remote_protocol_version = node.network_params.network.protocol_version_min;
+	ASSERT_LT (remote_protocol_version, node.network_params.network.protocol_version);
 
 	// Begin a normal two-step handshake while advertising an older, still-supported protocol version.
 	nano::messages::node_id_handshake::query_payload initial_query{ nano::random_pool::generate<nano::uint256_union> () };
-	nano::messages::node_id_handshake initial_handshake{ node->network_params.network, initial_query };
+	nano::messages::node_id_handshake initial_handshake{ node.network_params.network, initial_query };
 	initial_handshake.header.version_max = remote_protocol_version;
 	initial_handshake.header.version_using = remote_protocol_version;
 	initial_handshake.header.version_min = remote_protocol_version;
@@ -94,11 +94,11 @@ TEST (tcp_server, handshake_records_remote_protocol_version)
 	response.node_id = remote_node_id.pub;
 	nano::messages::node_id_handshake::response_payload::v3_payload response_v3;
 	response_v3.salt = nano::random_pool::generate<nano::uint256_union> ();
-	response_v3.genesis = node->network_params.ledger.genesis->hash ();
+	response_v3.genesis = node.network_params.ledger.genesis->hash ();
 	response.ext = response_v3;
 	response.sign (node_handshake.query->cookie, remote_node_id);
 
-	nano::messages::node_id_handshake final_handshake{ node->network_params.network, std::nullopt, response };
+	nano::messages::node_id_handshake final_handshake{ node.network_params.network, std::nullopt, response };
 	final_handshake.header.version_max = remote_protocol_version;
 	final_handshake.header.version_using = remote_protocol_version;
 	final_handshake.header.version_min = remote_protocol_version;
@@ -108,12 +108,12 @@ TEST (tcp_server, handshake_records_remote_protocol_version)
 	ASSERT_FALSE (final_write_ec);
 	ASSERT_EQ (final_bytes_written, final_buffer.size ());
 
-	ASSERT_TIMELY (5s, node->network.find_node_id (remote_node_id.pub));
-	auto channel = node->network.find_node_id (remote_node_id.pub);
+	ASSERT_TIMELY (5s, node.network.find_node_id (remote_node_id.pub));
+	auto channel = node.network.find_node_id (remote_node_id.pub);
 	ASSERT_TRUE (channel);
 	ASSERT_EQ (channel->get_network_version (), remote_protocol_version);
-	ASSERT_EQ (node->network.tcp_channels.list (remote_protocol_version).size (), 1);
-	ASSERT_TRUE (node->network.tcp_channels.list (remote_protocol_version + 1).empty ());
+	ASSERT_EQ (node.network.tcp_channels.list (remote_protocol_version).size (), 1);
+	ASSERT_TRUE (node.network.tcp_channels.list (remote_protocol_version + 1).empty ());
 }
 
 /*
@@ -124,17 +124,17 @@ TEST (tcp_server, handshake_records_remote_protocol_version)
 TEST (tcp_server, handshake_deserialization_failure)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
 	// Create a client socket to connect to the node
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect using blocking helper
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
 	// Ensure the server has accepted the connection
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Send malformed handshake data that will fail deserialization
 	// Create an invalid message header with wrong message type and invalid size
@@ -163,10 +163,10 @@ TEST (tcp_server, handshake_deserialization_failure)
 
 	// The server should close the connection after receiving malformed data
 	// Wait for the connection to be dropped
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify stats show the handshake was aborted
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
 }
 
 /*
@@ -176,16 +176,16 @@ TEST (tcp_server, handshake_deserialization_failure)
 TEST (tcp_server, handshake_incomplete_message)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
 	// Create a client socket
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect using blocking helper
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Send only partial header (not enough bytes for a complete header)
 	std::vector<uint8_t> partial_header;
@@ -209,21 +209,21 @@ TEST (tcp_server, handshake_incomplete_message)
 	client_socket->close ();
 
 	// Server should detect incomplete message and close connection
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 }
 
 TEST (tcp_server, handshake_invalid_message_type_aborts)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect to the node
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Create a valid header but with an invalid message type for handshake phase
 	std::vector<uint8_t> invalid_handshake_data;
@@ -254,10 +254,10 @@ TEST (tcp_server, handshake_invalid_message_type_aborts)
 	ASSERT_EQ (bytes_written, invalid_handshake_data.size ());
 
 	// The server should abort the connection because it received a non-handshake message during handshake
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify the handshake was aborted
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
 }
 
 /*
@@ -266,28 +266,28 @@ TEST (tcp_server, handshake_invalid_message_type_aborts)
 TEST (tcp_server, handshake_self_connection_rejected)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect to the node
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Create a handshake response claiming to be from the same node
 	nano::messages::node_id_handshake::query_payload query{ nano::random_pool::generate<nano::uint256_union> () };
 
 	nano::messages::node_id_handshake::response_payload response;
-	response.node_id = node->node_id.pub; // Use our own node ID
+	response.node_id = node.node_id.pub; // Use our own node ID
 	response.ext = nano::messages::node_id_handshake::response_payload::v2_payload{
 		nano::random_pool::generate<nano::uint256_union> (), // salt
-		node->network_params.ledger.genesis->hash () // genesis
+		node.network_params.ledger.genesis->hash () // genesis
 	};
-	response.sign (query.cookie, node->node_id); // Sign with our own key
+	response.sign (query.cookie, node.node_id); // Sign with our own key
 
-	nano::messages::node_id_handshake handshake_msg (node->network_params.network, query, response);
+	nano::messages::node_id_handshake handshake_msg (node.network_params.network, query, response);
 
 	// Send the handshake with our own node ID
 	auto shared_const_buffer = handshake_msg.to_shared_const_buffer ();
@@ -296,10 +296,10 @@ TEST (tcp_server, handshake_self_connection_rejected)
 	ASSERT_EQ (bytes_written, shared_const_buffer.size ());
 
 	// The server should reject the connection due to self-connection
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify the handshake was rejected
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::handshake, nano::stat::detail::invalid_node_id), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::handshake, nano::stat::detail::invalid_node_id), 1);
 }
 
 /*
@@ -308,19 +308,19 @@ TEST (tcp_server, handshake_self_connection_rejected)
 TEST (tcp_server, handshake_multiple_queries_rejected)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect to node1
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Send first handshake query
 	nano::messages::node_id_handshake::query_payload query1{ nano::random_pool::generate<nano::uint256_union> () };
-	nano::messages::node_id_handshake handshake1 (node->network_params.network, query1);
+	nano::messages::node_id_handshake handshake1 (node.network_params.network, query1);
 
 	auto buffer1 = handshake1.to_shared_const_buffer ();
 	auto [write_ec1, bytes_written1] = client_socket->blocking_write (buffer1, buffer1.size ());
@@ -329,7 +329,7 @@ TEST (tcp_server, handshake_multiple_queries_rejected)
 
 	// Send second handshake query (should be rejected)
 	nano::messages::node_id_handshake::query_payload query2{ nano::random_pool::generate<nano::uint256_union> () };
-	nano::messages::node_id_handshake handshake2 (node->network_params.network, query2);
+	nano::messages::node_id_handshake handshake2 (node.network_params.network, query2);
 
 	auto buffer2 = handshake2.to_shared_const_buffer ();
 	auto [write_ec2, bytes_written2] = client_socket->blocking_write (buffer2, buffer2.size ());
@@ -337,10 +337,10 @@ TEST (tcp_server, handshake_multiple_queries_rejected)
 	ASSERT_EQ (bytes_written2, buffer2.size ());
 
 	// The server should abort the connection due to multiple queries
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify the handshake was aborted due to multiple queries
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_error), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_error), 1);
 }
 
 /*
@@ -349,22 +349,22 @@ TEST (tcp_server, handshake_multiple_queries_rejected)
 TEST (tcp_server, handshake_outdated_protocol_version)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect to the node
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Create a handshake message with outdated protocol version
 	std::vector<uint8_t> handshake_data;
 
 	nano::messages::message_header header (nano::dev::network_params.network, nano::messages::message_type::node_id_handshake);
-	header.version_using = node->network_params.network.protocol_version_min - 1; // Use version below minimum
-	header.version_min = node->network_params.network.protocol_version_min - 1;
+	header.version_using = node.network_params.network.protocol_version_min - 1; // Use version below minimum
+	header.version_min = node.network_params.network.protocol_version_min - 1;
 	header.extensions = 0;
 
 	// Serialize the header
@@ -375,7 +375,7 @@ TEST (tcp_server, handshake_outdated_protocol_version)
 
 	// Add a basic handshake payload
 	nano::messages::node_id_handshake::query_payload query{ nano::random_pool::generate<nano::uint256_union> () };
-	nano::messages::node_id_handshake handshake_msg (node->network_params.network, query);
+	nano::messages::node_id_handshake handshake_msg (node.network_params.network, query);
 	{
 		nano::vectorstream stream (handshake_data);
 		handshake_msg.serialize (stream);
@@ -388,11 +388,11 @@ TEST (tcp_server, handshake_outdated_protocol_version)
 	ASSERT_EQ (bytes_written, handshake_data.size ());
 
 	// The server should reject the connection due to outdated protocol version
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify the handshake was aborted
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::outdated_version), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::outdated_version), 1);
 }
 
 /*
@@ -401,28 +401,28 @@ TEST (tcp_server, handshake_outdated_protocol_version)
 TEST (tcp_server, handshake_wrong_network_id)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
 
 	// Connect to the node
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
 
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// Create a handshake message with wrong network ID
 	std::vector<uint8_t> handshake_data;
 
 	// Use a different network ID - create a different network_constants
-	nano::network_type wrong_network = (node->network_params.network.current_network == nano::network_type::nano_live_network)
+	nano::network_type wrong_network = (node.network_params.network.current_network == nano::network_type::nano_live_network)
 	? nano::network_type::nano_beta_network
 	: nano::network_type::nano_live_network;
 	nano::network_constants wrong_network_constants (nano::work_thresholds::publish_dev, wrong_network);
 
 	nano::messages::message_header header (wrong_network_constants, nano::messages::message_type::node_id_handshake);
-	header.version_using = node->network_params.network.protocol_version;
-	header.version_min = node->network_params.network.protocol_version_min;
+	header.version_using = node.network_params.network.protocol_version;
+	header.version_min = node.network_params.network.protocol_version_min;
 	header.extensions = 0;
 
 	// Serialize the header
@@ -433,7 +433,7 @@ TEST (tcp_server, handshake_wrong_network_id)
 
 	// Add a basic handshake payload
 	nano::messages::node_id_handshake::query_payload query{ nano::random_pool::generate<nano::uint256_union> () };
-	nano::messages::node_id_handshake handshake_msg (node->network_params.network, query);
+	nano::messages::node_id_handshake handshake_msg (node.network_params.network, query);
 	{
 		nano::vectorstream stream (handshake_data);
 		handshake_msg.serialize (stream);
@@ -446,11 +446,11 @@ TEST (tcp_server, handshake_wrong_network_id)
 	ASSERT_EQ (bytes_written, handshake_data.size ());
 
 	// The server should reject the connection due to wrong network ID
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
 
 	// Verify the handshake was aborted
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::invalid_network), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::invalid_network), 1);
 }
 
 /*
@@ -459,12 +459,12 @@ TEST (tcp_server, handshake_wrong_network_id)
 TEST (tcp_server, rejects_publish_without_block_type)
 {
 	nano::test::system system;
-	auto node = system.add_node ();
+	auto & node = system.add_node ();
 
-	auto client_socket = std::make_shared<nano::transport::tcp_socket> (*node);
-	auto ec = client_socket->blocking_connect (node->network.endpoint ());
+	auto client_socket = std::make_shared<nano::transport::tcp_socket> (node);
+	auto ec = client_socket->blocking_connect (node.network.endpoint ());
 	ASSERT_FALSE (ec);
-	ASSERT_TIMELY_EQ (5s, node->tcp_listener.all_sockets ().size (), 1);
+	ASSERT_TIMELY_EQ (5s, node.tcp_listener.all_sockets ().size (), 1);
 
 	// The payload length of a publish follows from its block type, so this header declares no usable length
 	nano::messages::message_header header (nano::dev::network_params.network, nano::messages::message_type::publish);
@@ -480,9 +480,9 @@ TEST (tcp_server, rejects_publish_without_block_type)
 	ASSERT_FALSE (write_ec);
 	ASSERT_EQ (bytes_written, header_data.size ());
 
-	ASSERT_TIMELY (5s, node->tcp_listener.all_sockets ().empty ());
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::invalid_header), 1);
-	ASSERT_TIMELY_EQ (5s, node->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
+	ASSERT_TIMELY (5s, node.tcp_listener.all_sockets ().empty ());
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server_message_error, nano::stat::detail::invalid_header), 1);
+	ASSERT_TIMELY_EQ (5s, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 1);
 }
 
 /*
@@ -494,31 +494,31 @@ TEST (tcp_server, handshake_flags_exchanged)
 
 	nano::node_flags flags1;
 	flags1.capabilities_override = nano::node_capabilities_flags{ nano::node_capabilities::topo_index };
-	auto node1 = system.add_node (flags1);
+	auto & node1 = system.add_node (flags1);
 
 	nano::node_flags flags2;
 	flags2.capabilities_override = nano::node_capabilities_flags{ nano::node_capabilities::vote_storage };
-	auto node2 = system.add_node (flags2);
+	auto & node2 = system.add_node (flags2);
 
-	node1->network.merge_peer (node2->network.endpoint ());
+	node1.network.merge_peer (node2.network.endpoint ());
 
-	ASSERT_TIMELY (10s, node1->network.find_node_id (node2->get_node_id ()));
-	ASSERT_TIMELY (10s, node2->network.find_node_id (node1->get_node_id ()));
+	ASSERT_TIMELY (10s, node1.network.find_node_id (node2.get_node_id ()));
+	ASSERT_TIMELY (10s, node2.network.find_node_id (node1.get_node_id ()));
 
 	// node1's channel to node2 should carry node2's capabilities (vote_storage)
-	auto chan1 = node1->network.find_node_id (node2->get_node_id ());
+	auto chan1 = node1.network.find_node_id (node2.get_node_id ());
 	ASSERT_TRUE (chan1);
 	ASSERT_TRUE (chan1->get_flags ().test (nano::node_capabilities::vote_storage));
 	ASSERT_FALSE (chan1->get_flags ().test (nano::node_capabilities::topo_index));
 
 	// node2's channel to node1 should carry node1's capabilities (topo_index)
-	auto chan2 = node2->network.find_node_id (node1->get_node_id ());
+	auto chan2 = node2.network.find_node_id (node1.get_node_id ());
 	ASSERT_TRUE (chan2);
 	ASSERT_TRUE (chan2->get_flags ().test (nano::node_capabilities::topo_index));
 	ASSERT_FALSE (chan2->get_flags ().test (nano::node_capabilities::vote_storage));
 
-	ASSERT_EQ (node1->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
-	ASSERT_EQ (node2->stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
+	ASSERT_EQ (node1.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
+	ASSERT_EQ (node2.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort), 0);
 }
 
 /*
@@ -528,25 +528,25 @@ TEST (tcp_server, handshake_peering_only_flag)
 {
 	nano::test::system system;
 
-	auto node1 = system.add_node ();
+	auto & node1 = system.add_node ();
 
 	nano::node_flags peering_flags;
 	peering_flags.peering_only = true;
-	auto node2 = system.add_node (peering_flags);
+	auto & node2 = system.add_node (peering_flags);
 
-	node1->network.merge_peer (node2->network.endpoint ());
+	node1.network.merge_peer (node2.network.endpoint ());
 
-	ASSERT_TIMELY (10s, node1->network.find_node_id (node2->get_node_id ()));
-	ASSERT_TIMELY (10s, node2->network.find_node_id (node1->get_node_id ()));
+	ASSERT_TIMELY (10s, node1.network.find_node_id (node2.get_node_id ()));
+	ASSERT_TIMELY (10s, node2.network.find_node_id (node1.get_node_id ()));
 
 	// node1's channel to the peering-only node2 reports it as not serving a ledger
-	auto chan1 = node1->network.find_node_id (node2->get_node_id ());
+	auto chan1 = node1.network.find_node_id (node2.get_node_id ());
 	ASSERT_TRUE (chan1);
 	ASSERT_TRUE (chan1->get_flags ().test (nano::node_capabilities::no_ledger));
 	ASSERT_FALSE (chan1->serves_ledger ());
 
 	// node2's channel to the full node1 reports it as serving a ledger
-	auto chan2 = node2->network.find_node_id (node1->get_node_id ());
+	auto chan2 = node2.network.find_node_id (node1.get_node_id ());
 	ASSERT_TRUE (chan2);
 	ASSERT_FALSE (chan2->get_flags ().test (nano::node_capabilities::no_ledger));
 	ASSERT_TRUE (chan2->serves_ledger ());

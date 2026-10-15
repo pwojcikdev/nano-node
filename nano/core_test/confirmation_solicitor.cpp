@@ -45,10 +45,10 @@ TEST (confirmation_solicitor, batches)
 	node_flags.disable_rep_crawler = true;
 	nano::node_config config1 = system.default_config ();
 	config1.block_rebroadcaster->enable = false;
-	auto & node1 = *system.add_node (config1, node_flags);
+	auto & node1 = system.add_node (config1, node_flags);
 	nano::node_config config2 = system.default_config ();
 	config2.block_rebroadcaster->enable = false;
-	auto & node2 = *system.add_node (config2, node_flags);
+	auto & node2 = system.add_node (config2, node_flags);
 	auto channel1 = nano::test::establish_tcp (system, node2, node1.network.endpoint ());
 	// Solicitor will only solicit from this representative
 	nano::representative representative{ nano::dev::genesis_key.pub, channel1 };
@@ -82,10 +82,10 @@ TEST (confirmation_solicitor, different_hash)
 	node_flags.disable_rep_crawler = true;
 	nano::node_config config1 = system.default_config ();
 	config1.block_rebroadcaster->enable = false;
-	auto & node1 = *system.add_node (config1, node_flags);
+	auto & node1 = system.add_node (config1, node_flags);
 	nano::node_config config2 = system.default_config ();
 	config2.block_rebroadcaster->enable = false;
-	auto & node2 = *system.add_node (config2, node_flags);
+	auto & node2 = system.add_node (config2, node_flags);
 	auto channel1 = nano::test::establish_tcp (system, node2, node1.network.endpoint ());
 	// Solicitor will only solicit from this representative
 	nano::representative representative{ nano::dev::genesis_key.pub, channel1 };
@@ -117,8 +117,8 @@ TEST (confirmation_solicitor, bypass_max_requests_cap)
 	nano::node_flags node_flags;
 	node_flags.disable_request_loop = true;
 	node_flags.disable_rep_crawler = true;
-	auto & node1 = *system.add_node (node_flags);
-	auto & node2 = *system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
+	auto & node2 = system.add_node (node_flags);
 	nano::confirmation_solicitor solicitor (node2.network, node2.config);
 	std::vector<nano::representative> representatives;
 	auto max_representatives = std::max<size_t> (solicitor.max_election_requests, solicitor.max_election_broadcasts);

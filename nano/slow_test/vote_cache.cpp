@@ -139,7 +139,7 @@ TEST (vote_cache, perf_singlethreaded)
 	nano::node_flags flags;
 	nano::node_config config = system.default_config ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	const int rep_count = 50;
 	const int block_count = 1024 * 128 * 2; // 2x the inactive vote cache size
@@ -198,7 +198,7 @@ TEST (vote_cache, perf_multithreaded)
 	nano::node_flags flags;
 	nano::node_config config = system.default_config ();
 	config.backlog_scan->enable = false;
-	auto & node = *system.add_node (config, flags);
+	auto & node = system.add_node (config, flags);
 
 	const int thread_count = 12;
 	const int rep_count = 50;

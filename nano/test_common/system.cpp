@@ -57,18 +57,13 @@ nano::test::system::system () :
 	}
 }
 
-nano::test::system::system (uint16_t count_a, nano::transport::transport_type type_a) :
-	system (count_a, type_a, nano::node_flags{})
-{
-}
-
-nano::test::system::system (uint16_t count_a, nano::transport::transport_type type_a, nano::node_flags const & flags_a) :
+nano::test::system::system (uint16_t count, nano::node_flags const & flags) :
 	system ()
 {
-	nodes.reserve (count_a);
-	for (uint16_t i (0); i < count_a; ++i)
+	nodes_m.reserve (count);
+	for (uint16_t i = 0; i < count; ++i)
 	{
-		add_node (default_config (), flags_a, type_a);
+		add_node ({ .flags = flags });
 	}
 }
 
@@ -95,13 +90,9 @@ void nano::test::system::stop ()
 {
 	logger.debug (nano::log::type::system, "Stopping...");
 
-	for (auto & node : nodes)
+	for (auto & entry : nodes_m)
 	{
-		stop_node (*node);
-	}
-	for (auto & node : disconnected_nodes)
-	{
-		stop_node (*node);
+		stop_node (*entry.node);
 	}
 
 	stats.stop ();
@@ -121,89 +112,91 @@ void nano::test::system::set_cemented_initialization_blocks (std::deque<std::sha
 
 nano::node & nano::test::system::node (std::size_t index) const
 {
-	debug_assert (index < nodes.size ());
-	return *nodes[index];
+	debug_assert (index < nodes_m.size ());
+	return *nodes_m[index].node;
 }
 
-std::shared_ptr<nano::node> nano::test::system::add_node (nano::transport::transport_type type_a)
+nano::node & nano::test::system::add_node (nano::node_config const & config, nano::node_flags const & flags)
 {
-	return add_node (default_config (), nano::node_flags{}, type_a);
+	return add_node ({ .config = config, .flags = flags });
 }
 
-std::shared_ptr<nano::node> nano::test::system::add_node (nano::node_flags const & node_flags_a, nano::transport::transport_type type_a)
+nano::node & nano::test::system::add_node (nano::node_flags const & flags)
 {
-	return add_node (default_config (), node_flags_a, type_a);
+	return add_node ({ .flags = flags });
 }
 
-std::shared_ptr<nano::node> nano::test::system::add_node (nano::node_config const & node_config_a, nano::transport::transport_type type_a)
+nano::node & nano::test::system::add_node (node_options options)
 {
-	return add_node (node_config_a, nano::node_flags{}, type_a);
-}
-
-/** Returns the node added. */
-std::shared_ptr<nano::node> nano::test::system::add_node (nano::node_config const & node_config_a, nano::node_flags const & node_flags_a, nano::transport::transport_type type_a, std::optional<nano::keypair> const & rep)
-{
-	auto node (std::make_shared<nano::node> (nano::unique_path (), node_config_a, work, node_flags_a, node_sequence++));
+	nano::node_config const config = options.config ? std::move (*options.config) : default_config ();
+	auto const path = options.path ? *options.path : nano::unique_path ();
+	auto node = std::make_shared<nano::node> (path, config, work, options.flags, static_cast<unsigned> (nodes_m.size ()));
 	setup_node (*node);
-	auto wallet = node->wallets.create (nano::random_wallet_id ());
-	if (rep)
+
+	// A read-only node cannot write a wallet, so it gets none
+	if (!options.flags.read_only)
 	{
-		auto result = wallet->insert_adhoc (rep->prv);
-		debug_assert (result);
+		auto wallet = node->wallets.create (nano::random_wallet_id ());
+		if (options.rep)
+		{
+			auto inserted = wallet->insert_adhoc (options.rep->prv);
+			debug_assert (inserted);
+		}
 	}
-	node->start ();
-
-	// Check that we don't start more nodes than limit for single IP address
-	debug_assert (nodes.size () < node->config.network->max_peers_per_ip || node->flags.disable_max_peers_per_ip);
-
-	// Connect with other nodes
-	for (auto const & other_node : nodes)
+	if (options.before_start)
 	{
-		if (other_node->stopped)
+		options.before_start (*node);
+	}
+
+	if (options.start)
+	{
+		node->start ();
+
+		// Check that we don't start more nodes than limit for single IP address
+		debug_assert (nodes_m.size () < node->config.network->max_peers_per_ip || node->flags.disable_max_peers_per_ip);
+
+		if (options.connect)
+		{
+			connect_node (*node);
+		}
+
+		logger.debug (nano::log::type::system, "Node started: {}", nano::log::as_node_id (node->get_node_id ()));
+	}
+
+	nodes_m.push_back ({ .node = node, .connect = options.connect, .started = options.start });
+	return *node;
+}
+
+void nano::test::system::connect_node (nano::node & node)
+{
+	for (auto const & other : nodes_m)
+	{
+		// Only nodes that peer and are up can answer the handshake
+		if (!other.connect || !other.started || other.node->stopped)
 		{
 			continue;
 		}
 
-		logger.debug (nano::log::type::system, "Connecting nodes: {} and {}", node->identifier (), other_node->identifier ());
+		logger.debug (nano::log::type::system, "Connecting nodes: {} and {}", node.identifier (), other.node->identifier ());
 
-		// TCP is the only transport layer available.
-		debug_assert (type_a == nano::transport::transport_type::tcp);
-		node->network.merge_peer (other_node->network.endpoint ());
+		node.network.merge_peer (other.node->network.endpoint ());
 
 		auto ec = poll_until_true (5s, [&] () {
-			bool result_1 = node->network.find_node_id (other_node->get_node_id ()) != nullptr;
-			bool result_2 = other_node->network.find_node_id (node->get_node_id ()) != nullptr;
+			bool result_1 = node.network.find_node_id (other.node->get_node_id ()) != nullptr;
+			bool result_2 = other.node->network.find_node_id (node.get_node_id ()) != nullptr;
 			return result_1 && result_2;
 		});
 		debug_assert (!ec);
 	}
-
-	logger.debug (nano::log::type::system, "Node started: {}", nano::log::as_node_id (node->get_node_id ()));
-
-	nodes.push_back (node);
-	return node;
-}
-
-std::shared_ptr<nano::node> nano::test::system::make_disconnected_node ()
-{
-	return make_disconnected_node (default_config (), nano::node_flags{});
-}
-
-// TODO: Merge with add_node
-std::shared_ptr<nano::node> nano::test::system::make_disconnected_node (nano::node_config const & node_config, nano::node_flags const & flags)
-{
-	auto node = std::make_shared<nano::node> (nano::unique_path (), node_config, work, flags);
-	setup_node (*node);
-	node->start ();
-
-	logger.debug (nano::log::type::system, "Node started (disconnected): {}", nano::log::as_node_id (node->get_node_id ()));
-
-	disconnected_nodes.push_back (node);
-	return node;
 }
 
 void nano::test::system::setup_node (nano::node & node)
 {
+	if (initialization_blocks.empty () && initialization_blocks_cemented.empty ())
+	{
+		return;
+	}
+
 	auto transaction = node.ledger.tx_begin_write ();
 
 	for (auto block : initialization_blocks)
@@ -223,12 +216,6 @@ void nano::test::system::setup_node (nano::node & node)
 		})
 		!= cemented.end ());
 	}
-}
-
-void nano::test::system::register_node (std::shared_ptr<nano::node> const & node)
-{
-	debug_assert (std::find (nodes.begin (), nodes.end (), node) == nodes.end ());
-	nodes.push_back (node);
 }
 
 void nano::test::system::stop_node (nano::node & node)
@@ -266,12 +253,25 @@ void nano::test::system::ledger_initialization_set (std::deque<nano::keypair> co
 	}
 }
 
-std::shared_ptr<nano::wallet::wallet> nano::test::system::wallet (size_t index_a)
+nano::wallet::wallet & nano::test::system::wallet (std::size_t index)
 {
-	debug_assert (nodes.size () > index_a);
-	auto wallets (nodes[index_a]->wallets.all_wallets ());
+	auto wallets = node (index).wallets.all_wallets ();
 	debug_assert (wallets.size () == 1);
-	return wallets.begin ()->second;
+	return *wallets.begin ()->second;
+}
+
+uint64_t nano::test::system::work_generate (nano::root const & root)
+{
+	auto const result = work.generate (root);
+	release_assert (result.has_value (), "work generation failed");
+	return *result;
+}
+
+uint64_t nano::test::system::work_generate (nano::root const & root, uint64_t difficulty)
+{
+	auto const result = work.generate (root, difficulty);
+	release_assert (result.has_value (), "work generation failed");
+	return *result;
 }
 
 uint64_t nano::test::system::work_generate_limited (nano::block_hash const & root_a, uint64_t min_a, uint64_t max_a)
@@ -431,7 +431,7 @@ public:
 
 void nano::test::system::generate_usage_traffic (uint32_t count_a, uint32_t wait_a)
 {
-	for (size_t i (0), n (nodes.size ()); i != n; ++i)
+	for (size_t i (0), n (nodes_m.size ()); i != n; ++i)
 	{
 		generate_usage_traffic (count_a, wait_a, i);
 	}
@@ -439,9 +439,9 @@ void nano::test::system::generate_usage_traffic (uint32_t count_a, uint32_t wait
 
 void nano::test::system::generate_usage_traffic (uint32_t count_a, uint32_t wait_a, size_t index_a)
 {
-	debug_assert (nodes.size () > index_a);
+	debug_assert (nodes_m.size () > index_a);
 	debug_assert (count_a > 0);
-	auto generate (std::make_shared<traffic_generator> (count_a, wait_a, nodes[index_a], *this));
+	auto generate (std::make_shared<traffic_generator> (count_a, wait_a, nodes_m[index_a].node, *this));
 	generate->run ();
 }
 
@@ -486,7 +486,7 @@ void nano::test::system::generate_receive (nano::node & node_a)
 	}
 	if (send_block != nullptr)
 	{
-		auto receive_error (wallet (0)->receive_sync (send_block, nano::dev::genesis_key.pub, std::numeric_limits<nano::uint128_t>::max ()));
+		auto receive_error (wallet (0).receive_sync (send_block, nano::dev::genesis_key.pub, std::numeric_limits<nano::uint128_t>::max ()));
 		(void)receive_error;
 	}
 }
@@ -563,7 +563,7 @@ void nano::test::system::generate_send_existing (nano::node & node_a, std::vecto
 	}
 	if (!amount.is_zero ())
 	{
-		auto hash (wallet (0)->send_sync (source, destination, amount));
+		auto hash (wallet (0).send_sync (source, destination, amount));
 		(void)hash;
 		debug_assert (!hash.is_zero ());
 	}
@@ -575,7 +575,7 @@ void nano::test::system::generate_change_known (nano::node & node_a, std::vector
 	if (!node_a.latest (source).is_zero ())
 	{
 		nano::account destination (get_random_account (accounts_a));
-		auto change_error (wallet (0)->change_sync (source, destination));
+		auto change_error (wallet (0).change_sync (source, destination));
 		(void)change_error;
 		debug_assert (!change_error);
 	}
@@ -588,7 +588,7 @@ void nano::test::system::generate_change_unknown (nano::node & node_a, std::vect
 	{
 		nano::keypair key;
 		nano::account destination (key.pub);
-		auto change_error (wallet (0)->change_sync (source, destination));
+		auto change_error (wallet (0).change_sync (source, destination));
 		(void)change_error;
 		debug_assert (!change_error);
 	}
@@ -609,7 +609,7 @@ void nano::test::system::generate_send_new (nano::node & node_a, std::vector<nan
 		auto pub_result = node_a.wallets.all_wallets ().begin ()->second->deterministic_insert ();
 		debug_assert (pub_result);
 		accounts_a.push_back (pub_result.value ());
-		auto hash = wallet (0)->send_sync (source, pub_result.value (), amount);
+		auto hash = wallet (0).send_sync (source, pub_result.value (), amount);
 		(void)hash;
 		debug_assert (!hash.is_zero ());
 	}
@@ -619,7 +619,7 @@ void nano::test::system::generate_mass_activity (uint32_t count_a, nano::node & 
 {
 	std::vector<nano::account> accounts;
 	auto dev_genesis_key = nano::dev::genesis_key;
-	auto insert_result = wallet (0)->insert_adhoc (dev_genesis_key.prv);
+	auto insert_result = wallet (0).insert_adhoc (dev_genesis_key.prv);
 	debug_assert (insert_result);
 	accounts.push_back (dev_genesis_key.pub);
 	auto previous (std::chrono::steady_clock::now ());

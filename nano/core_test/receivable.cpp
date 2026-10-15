@@ -14,7 +14,7 @@ using namespace std::chrono_literals;
 TEST (receivable, pending_table_query_epochs)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	nano::keypair key2;
 	nano::block_builder builder;
 

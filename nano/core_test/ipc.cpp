@@ -22,11 +22,11 @@ using namespace std::chrono_literals;
 TEST (ipc, asynchronous)
 {
 	nano::test::system system (1);
-	system.nodes[0]->config.ipc_config->transport_tcp.enabled = true;
-	system.nodes[0]->config.ipc_config->transport_tcp.port = system.get_available_port ();
+	system.node (0).config.ipc_config->transport_tcp.enabled = true;
+	system.node (0).config.ipc_config->transport_tcp.port = system.get_available_port ();
 	nano::node_rpc_config node_rpc_config;
-	nano::ipc::ipc_server ipc (*system.nodes[0], node_rpc_config);
-	nano::ipc::ipc_client client (system.nodes[0]->io_ctx_shared);
+	nano::ipc::ipc_server ipc (system.node (0), node_rpc_config);
+	nano::ipc::ipc_client client (system.node (0).io_ctx_shared);
 
 	auto req (nano::ipc::prepare_request (nano::ipc::payload_encoding::json_v1, std::string (R"({"action": "block_count"})")));
 	auto res (std::make_shared<std::vector<uint8_t>> ());
@@ -62,11 +62,11 @@ TEST (ipc, asynchronous)
 TEST (ipc, synchronous)
 {
 	nano::test::system system (1);
-	system.nodes[0]->config.ipc_config->transport_tcp.enabled = true;
-	system.nodes[0]->config.ipc_config->transport_tcp.port = system.get_available_port ();
+	system.node (0).config.ipc_config->transport_tcp.enabled = true;
+	system.node (0).config.ipc_config->transport_tcp.port = system.get_available_port ();
 	nano::node_rpc_config node_rpc_config;
-	nano::ipc::ipc_server ipc (*system.nodes[0], node_rpc_config);
-	nano::ipc::ipc_client client (system.nodes[0]->io_ctx_shared);
+	nano::ipc::ipc_server ipc (system.node (0), node_rpc_config);
+	nano::ipc::ipc_client client (system.node (0).io_ctx_shared);
 
 	// Start blocking IPC client in a separate thread
 	std::atomic<bool> call_completed{ false };
@@ -195,10 +195,10 @@ TEST (ipc, permissions_default_user_order)
 TEST (ipc, invalid_endpoint)
 {
 	nano::test::system system (1);
-	system.nodes[0]->config.ipc_config->transport_tcp.enabled = true;
-	system.nodes[0]->config.ipc_config->transport_tcp.port = system.get_available_port ();
+	system.node (0).config.ipc_config->transport_tcp.enabled = true;
+	system.node (0).config.ipc_config->transport_tcp.port = system.get_available_port ();
 	nano::node_rpc_config node_rpc_config;
-	nano::ipc::ipc_client client (system.nodes[0]->io_ctx_shared);
+	nano::ipc::ipc_client client (system.node (0).io_ctx_shared);
 
 	std::atomic<bool> call_completed{ false };
 	client.async_connect ("::-1", 24077, [&client, &call_completed] (nano::error err) {

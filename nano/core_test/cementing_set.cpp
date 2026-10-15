@@ -726,18 +726,18 @@ TEST (confirmation_callback, observer_callbacks)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto blocks = make_chain (system, 2);
-	process (*node, blocks);
+	process (node, blocks);
 
-	node->cementing_set.add (blocks.back ()->hash ());
+	node.cementing_set.add (blocks.back ()->hash ());
 
 	// Both blocks are reported as cemented without an associated election
-	ASSERT_TIMELY_EQ (5s, 2, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 2, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
 
-	ASSERT_EQ (2, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
-	ASSERT_EQ (3, node->ledger.cemented_count ());
+	ASSERT_EQ (2, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
+	ASSERT_EQ (3, node.ledger.cemented_count ());
 }
 
 /*
@@ -749,48 +749,48 @@ TEST (confirmation_callback, confirmed_history)
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	node_config.bootstrap->enable = false;
-	auto node = system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	auto blocks = make_chain (system, 2);
-	process (*node, blocks);
+	process (node, blocks);
 	auto send = blocks.front ();
 	auto send1 = blocks.back ();
 
 	std::shared_ptr<nano::election> election;
-	ASSERT_TIMELY (5s, election = nano::test::start_election (system, *node, send1->hash ()));
+	ASSERT_TIMELY (5s, election = nano::test::start_election (system, node, send1->hash ()));
 	{
 		// The write guard prevents the cementing thread from making any ledger writes
-		auto write_guard = node->store.write_queue.wait (nano::store::writer::testing);
+		auto write_guard = node.store.write_queue.wait (nano::store::writer::testing);
 
 		election->force_confirm ();
-		ASSERT_TIMELY_EQ (10s, node->active.size (), 0);
-		ASSERT_EQ (0, node->active.recently_cemented.size ());
-		ASSERT_TRUE (node->active.empty ());
+		ASSERT_TIMELY_EQ (10s, node.active.size (), 0);
+		ASSERT_EQ (0, node.active.recently_cemented.size ());
+		ASSERT_TRUE (node.active.empty ());
 
 		// The election is confirmed, but nothing is cemented yet
-		auto transaction = node->ledger.tx_begin_read ();
-		ASSERT_FALSE (node->ledger.cemented.block_exists (transaction, send->hash ()));
+		auto transaction = node.ledger.tx_begin_read ();
+		ASSERT_FALSE (node.ledger.cemented.block_exists (transaction, send->hash ()));
 
 		// The cementing thread is parked in the write queue behind the guard
-		ASSERT_TIMELY (10s, node->store.write_queue.contains (nano::store::writer::confirmation_height));
+		ASSERT_TIMELY (10s, node.store.write_queue.contains (nano::store::writer::confirmation_height));
 
 		// No confirmation observers run before the write completes
-		ASSERT_ALWAYS_EQ (50ms, 0, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::dir::out));
+		ASSERT_ALWAYS_EQ (50ms, 0, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::dir::out));
 	}
 
-	ASSERT_TIMELY (10s, !node->store.write_queue.contains (nano::store::writer::confirmation_height));
-	ASSERT_TIMELY (5s, node->ledger.cemented.block_exists (node->ledger.tx_begin_read (), send->hash ()));
+	ASSERT_TIMELY (10s, !node.store.write_queue.contains (nano::store::writer::confirmation_height));
+	ASSERT_TIMELY (5s, node.ledger.cemented.block_exists (node.ledger.tx_begin_read (), send->hash ()));
 
 	// The election winner is reported as confirmed by quorum, the implicitly cemented dependency as inactive
-	ASSERT_TIMELY_EQ (5s, 1, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_quorum, nano::stat::dir::out));
-	ASSERT_TIMELY_EQ (5s, 1, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_quorum, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
 
 	// Each cemented block ends up in the recently cemented history
-	ASSERT_TIMELY_EQ (5s, 2, node->active.recently_cemented.size ());
-	ASSERT_TRUE (node->active.empty ());
+	ASSERT_TIMELY_EQ (5s, 2, node.active.recently_cemented.size ());
+	ASSERT_TRUE (node.active.empty ());
 
-	ASSERT_EQ (2, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
-	ASSERT_EQ (3, node->ledger.cemented_count ());
+	ASSERT_EQ (2, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
+	ASSERT_EQ (3, node.ledger.cemented_count ());
 }
 
 /*
@@ -801,34 +801,34 @@ TEST (confirmation_callback, dependent_election)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto node = system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 
 	batch_collector collector;
-	node->cementing_set.batch_cemented.add ([&] (auto const & batch) {
+	node.cementing_set.batch_cemented.add ([&] (auto const & batch) {
 		collector.collect (batch);
 	});
 
 	auto blocks = make_chain (system, 3);
-	process (*node, blocks);
+	process (node, blocks);
 	auto send1 = blocks[1];
 	auto send2 = blocks[2];
 
 	// This election is not confirmed by quorum and should be reported as confirmed by confirmation height
-	ASSERT_TRUE (nano::test::start_election (system, *node, send1->hash ()));
+	ASSERT_TRUE (nano::test::start_election (system, node, send1->hash ()));
 	// Confirming this election cements the whole chain
-	auto election = nano::test::start_election (system, *node, send2->hash ());
+	auto election = nano::test::start_election (system, node, send2->hash ());
 	ASSERT_NE (nullptr, election);
 	election->force_confirm ();
 
-	ASSERT_TIMELY_EQ (5s, 3, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
+	ASSERT_TIMELY_EQ (5s, 3, node.stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented));
 	// Once the added hash is no longer tracked, cementing of the whole chain has completed
-	ASSERT_TIMELY (5s, !node->cementing_set.contains (send2->hash ()));
+	ASSERT_TIMELY (5s, !node.cementing_set.contains (send2->hash ()));
 
 	// Each block is classified by how its confirmation was triggered
-	ASSERT_TIMELY_EQ (5s, 1, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_quorum, nano::stat::dir::out));
-	ASSERT_TIMELY_EQ (5s, 1, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_conf_height, nano::stat::dir::out));
-	ASSERT_TIMELY_EQ (5s, 1, node->stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
-	ASSERT_EQ (4, node->ledger.cemented_count ());
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_quorum, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::active_conf_height, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::confirmation_observer, nano::stat::detail::inactive_conf_height, nano::stat::dir::out));
+	ASSERT_EQ (4, node.ledger.cemented_count ());
 
 	// The source election is propagated to every context cemented under its confirmation root
 	ASSERT_TIMELY_EQ (5s, collector.size (), 3);

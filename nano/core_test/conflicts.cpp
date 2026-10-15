@@ -18,7 +18,7 @@ using namespace std::chrono_literals;
 TEST (conflicts, start_stop)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 (system.node (0));
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -41,7 +41,7 @@ TEST (conflicts, start_stop)
 TEST (conflicts, add_existing)
 {
 	nano::test::system system{ 1 };
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 
 	// create a send block to send all of the nano supply to key1
@@ -91,14 +91,14 @@ TEST (conflicts, add_existing)
 TEST (conflicts, add_two)
 {
 	nano::test::system system{};
-	auto const & node = system.add_node ();
+	auto & node = system.add_node ();
 	nano::keypair key1, key2, key3;
 	auto gk = nano::dev::genesis_key;
 
 	// create 2 new accounts, that receive 1 raw each, all blocks are force confirmed
-	auto [send1, open1] = nano::test::setup_new_account (system, *node, 1, gk, key1, gk.pub, true);
-	auto [send2, open2] = nano::test::setup_new_account (system, *node, 1, gk, key2, gk.pub, true);
-	ASSERT_EQ (5, node->ledger.cemented_count ());
+	auto [send1, open1] = nano::test::setup_new_account (system, node, 1, gk, key1, gk.pub, true);
+	auto [send2, open2] = nano::test::setup_new_account (system, node, 1, gk, key2, gk.pub, true);
+	ASSERT_EQ (5, node.ledger.cemented_count ());
 
 	// send 1 raw to account key3 from key1
 	auto send_a = nano::state_block_builder ()
@@ -123,11 +123,11 @@ TEST (conflicts, add_two)
 				  .build ();
 
 	// activate elections for the previous two send blocks (to account3) that we did not forcefully confirm
-	ASSERT_TRUE (nano::test::process (*node, { send_a, send_b }));
-	ASSERT_TRUE (nano::test::start_elections (system, *node, { send_a, send_b }));
-	ASSERT_TRUE (node->active.election (send_a->qualified_root ()));
-	ASSERT_TRUE (node->active.election (send_b->qualified_root ()));
-	ASSERT_TIMELY_EQ (5s, node->active.size (), 2);
+	ASSERT_TRUE (nano::test::process (node, { send_a, send_b }));
+	ASSERT_TRUE (nano::test::start_elections (system, node, { send_a, send_b }));
+	ASSERT_TRUE (node.active.election (send_a->qualified_root ()));
+	ASSERT_TRUE (node.active.election (send_b->qualified_root ()));
+	ASSERT_TIMELY_EQ (5s, node.active.size (), 2);
 }
 
 TEST (vote_uniquer, null)

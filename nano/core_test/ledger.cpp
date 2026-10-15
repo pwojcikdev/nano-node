@@ -2082,7 +2082,7 @@ TEST (votes, check_signature)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = std::numeric_limits<nano::uint128_t>::max ();
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -2111,7 +2111,7 @@ TEST (votes, check_signature)
 TEST (votes, add_one)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -2150,7 +2150,7 @@ TEST (votes, add_existing)
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	node_config.backlog_scan->enable = false;
-	auto & node1 = *system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 	nano::keypair key1;
 	nano::block_builder builder;
 	std::shared_ptr<nano::block> send1 = builder.state ()
@@ -2203,7 +2203,7 @@ TEST (votes, add_existing)
 TEST (votes, add_old)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -2249,7 +2249,7 @@ TEST (votes, add_old)
 TEST (votes, DISABLED_add_old_different_account)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -2304,7 +2304,7 @@ TEST (votes, DISABLED_add_old_different_account)
 TEST (votes, add_cooldown)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -2347,7 +2347,7 @@ TEST (votes, add_cooldown)
 TEST (ledger, successor)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -5242,7 +5242,7 @@ TEST (ledger, epoch_blocks_fork)
 TEST (ledger, successor_epoch)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
 	nano::block_builder builder;
@@ -5309,7 +5309,7 @@ TEST (ledger, epoch_open_pending)
 {
 	nano::block_builder builder{};
 	nano::test::system system{ 1 };
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
 	nano::keypair key1{};
 	// Epoch open should succeed even without pending entries
@@ -5339,7 +5339,7 @@ TEST (ledger, block_hash_account_conflict)
 {
 	nano::block_builder builder;
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair key1;
 	nano::keypair key2;
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
@@ -5428,7 +5428,7 @@ TEST (ledger, block_hash_account_conflict)
 TEST (ledger, unchecked_epoch)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair destination;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -5488,7 +5488,7 @@ TEST (ledger, unchecked_epoch_invalid)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
-	auto & node1 (*system.add_node (node_config));
+	auto & node1 (system.add_node (node_config));
 	nano::keypair destination;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -5570,7 +5570,7 @@ TEST (ledger, unchecked_epoch_invalid)
 TEST (ledger, unchecked_open)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::keypair destination;
 	nano::block_builder builder;
 	auto send1 = builder
@@ -5622,7 +5622,7 @@ TEST (ledger, unchecked_open)
 TEST (ledger, unchecked_receive)
 {
 	nano::test::system system{ 1 };
-	auto & node1 = *system.nodes[0];
+	auto & node1 = system.node (0);
 	nano::keypair destination{};
 	nano::block_builder builder;
 	auto send1 = builder
@@ -5734,7 +5734,7 @@ TEST (ledger, confirmation_height_not_updated)
 TEST (ledger, zero_rep_weight)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::block_builder builder;
 	auto block1 = builder.state ()
 				  .account (nano::dev::genesis_key.pub)

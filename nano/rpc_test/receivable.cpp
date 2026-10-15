@@ -25,10 +25,10 @@ using namespace nano::test;
 TEST (rpc, receivable)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
@@ -43,10 +43,10 @@ TEST (rpc, receivable)
 TEST (rpc, receivable_sorting)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
@@ -64,10 +64,10 @@ TEST (rpc, receivable_sorting)
 TEST (rpc, receivable_threshold_sufficient)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
@@ -95,10 +95,10 @@ TEST (rpc, receivable_threshold_sufficient)
 TEST (rpc, receivable_threshold_insufficient)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
@@ -112,10 +112,10 @@ TEST (rpc, receivable_threshold_insufficient)
 TEST (rpc, receivable_source_min_version)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
@@ -145,8 +145,8 @@ TEST (rpc, receivable_unconfirmed)
 	nano::node_config config;
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
-	auto node = add_ipc_enabled_node (system, config);
-	auto chain = nano::test::setup_chain (system, *node, 1, nano::dev::genesis_key, false);
+	auto & node = add_ipc_enabled_node (system, config);
+	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto block1 = chain[0];
 
 	auto const rpc_ctx = add_rpc (system, node);
@@ -159,14 +159,14 @@ TEST (rpc, receivable_unconfirmed)
 	request.put ("include_only_confirmed", "false");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 	// Unconfirmed queries include blocks in active elections by default
-	ASSERT_NE (nullptr, nano::test::start_election (system, *node, block1->hash ()));
+	ASSERT_NE (nullptr, nano::test::start_election (system, node, block1->hash ()));
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 	// Explicitly excluding active blocks drops the entry while its election is running
 	request.put ("include_active", "false");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 0));
 	request.put ("include_active", "true");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
-	nano::test::confirm (node->ledger, block1);
+	nano::test::confirm (node.ledger, block1);
 	request.put ("include_only_confirmed", "true");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 }
@@ -180,10 +180,10 @@ TEST (rpc, receivable_exists_include_active)
 	nano::node_config config;
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
-	auto node = add_ipc_enabled_node (system, config);
-	auto chain = nano::test::setup_chain (system, *node, 1, nano::dev::genesis_key, false);
+	auto & node = add_ipc_enabled_node (system, config);
+	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto block1 = chain[0];
-	ASSERT_NE (nullptr, nano::test::start_election (system, *node, block1->hash ()));
+	ASSERT_NE (nullptr, nano::test::start_election (system, node, block1->hash ()));
 
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
@@ -207,9 +207,9 @@ TEST (rpc, receivable_exists_include_active)
 
 /*TEST (rpc, amounts)
 {
-	auto block2 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 200));
-	auto block3 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 300));
-	auto block4 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 400));
+	auto block2 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 200));
+	auto block3 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 300));
+	auto block4 (system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 400));
 	rpc_ctx.io_scope->renew ();
 
 	ASSERT_TIMELY_EQ (10s, node->ledger.account_receivable (node->store.tx_begin_read (), key1.pub), 1000);
@@ -234,23 +234,23 @@ TEST (rpc, receivable_exists_include_active)
 TEST (rpc, receivable_offset_and_sorting)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	nano::keypair key1;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 
-	auto block1 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 200);
-	auto block2 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 100);
-	auto block3 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 400);
-	auto block4 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 300);
-	auto block5 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 300);
-	auto block6 = system.wallet (0)->send_action (nano::dev::genesis_key.pub, key1.pub, 300);
+	auto block1 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 200);
+	auto block2 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 100);
+	auto block3 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 400);
+	auto block4 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 300);
+	auto block5 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 300);
+	auto block6 = system.wallet (0).send_action (nano::dev::genesis_key.pub, key1.pub, 300);
 
 	// check that all blocks got confirmed
-	ASSERT_TIMELY_EQ (5s, node->ledger.account_receivable (node->ledger.tx_begin_read (), key1.pub, true), 1600);
+	ASSERT_TIMELY_EQ (5s, node.ledger.account_receivable (node.ledger.tx_begin_read (), key1.pub, true), 1600);
 
 	// check confirmation height is as expected, there is no perfect clarity yet when confirmation height updates after a block get confirmed
 	nano::confirmation_height_info confirmation_height_info;
-	ASSERT_FALSE (node->store.confirmation_height.get (node->store.tx_begin_read (), nano::dev::genesis_key.pub, confirmation_height_info));
+	ASSERT_FALSE (node.store.confirmation_height.get (node.store.tx_begin_read (), nano::dev::genesis_key.pub, confirmation_height_info));
 	ASSERT_EQ (confirmation_height_info.height, 7);
 	ASSERT_EQ (confirmation_height_info.frontier, block6->hash ());
 
@@ -388,11 +388,11 @@ TEST (rpc, receivable_offset_and_sorting)
 TEST (rpc, receivable_burn)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto block1 (system.wallet (0)->send_action (nano::dev::genesis_key.pub, nano::dev::constants.burn_account, 100));
+	auto & node = add_ipc_enabled_node (system);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto block1 (system.wallet (0).send_action (nano::dev::genesis_key.pub, nano::dev::constants.burn_account, 100));
 	auto const rpc_ctx = add_rpc (system, node);
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 	boost::property_tree::ptree request;
 	request.put ("action", "receivable");
 	request.put ("account", nano::dev::constants.burn_account.to_account ());
@@ -409,35 +409,35 @@ TEST (rpc, receivable_burn)
 TEST (rpc, search_receivable)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto wallet (node->wallets.wallet_ids ().front ().to_string ());
-	auto latest (node->latest (nano::dev::genesis_key.pub));
+	auto & node = add_ipc_enabled_node (system);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	auto wallet (node.wallets.wallet_ids ().front ().to_string ());
+	auto latest (node.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto block = builder
 				 .send ()
 				 .previous (latest)
 				 .destination (nano::dev::genesis_key.pub)
-				 .balance (nano::dev::constants.genesis_amount - node->config.receive_minimum.number ())
+				 .balance (nano::dev::constants.genesis_amount - node.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*node->work_generate_blocking (latest))
+				 .work (*node.work_generate_blocking (latest))
 				 .build ();
 	{
-		auto transaction = node->ledger.tx_begin_write ();
-		ASSERT_EQ (nano::block_status::progress, node->ledger.process (transaction, block));
+		auto transaction = node.ledger.tx_begin_write ();
+		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, block));
 	}
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	request.put ("action", "search_receivable");
 	request.put ("wallet", wallet);
 	auto response (wait_response (system, rpc_ctx, request));
-	ASSERT_TIMELY_EQ (10s, node->balance (nano::dev::genesis_key.pub), nano::dev::constants.genesis_amount);
+	ASSERT_TIMELY_EQ (10s, node.balance (nano::dev::genesis_key.pub), nano::dev::constants.genesis_amount);
 }
 
 TEST (rpc, accounts_pending_deprecated)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
 	boost::property_tree::ptree child;
@@ -453,10 +453,10 @@ TEST (rpc, accounts_pending_deprecated)
 TEST (rpc, accounts_receivable_blocks)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
@@ -479,10 +479,10 @@ TEST (rpc, accounts_receivable_blocks)
 TEST (rpc, accounts_receivable_sorting)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
@@ -556,9 +556,9 @@ TEST (rpc, receivable_sorting_tie_parity)
 		nano::test::system system;
 		nano::node_config config = system.default_config ();
 		config.extended_ledger_index = extended_index;
-		auto node = add_ipc_enabled_node (system, config);
-		ASSERT_EQ (extended_index, node->ledger.flags.account_receivable_by_amount_index);
-		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (*node, key1.pub, sends));
+		auto & node = add_ipc_enabled_node (system, config);
+		ASSERT_EQ (extended_index, node.ledger.flags.account_receivable_by_amount_index);
+		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (node, key1.pub, sends));
 
 		auto const rpc_ctx = add_rpc (system, node);
 		for (auto const offset : { 0, 1 })
@@ -636,11 +636,11 @@ TEST (rpc, receivable_sorting_confirmed_offset_parity)
 		nano::test::system system;
 		nano::node_config config = system.default_config ();
 		config.extended_ledger_index = extended_index;
-		auto node = add_ipc_enabled_node (system, config);
-		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (*node, key1.pub, sends));
+		auto & node = add_ipc_enabled_node (system, config);
+		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (node, key1.pub, sends));
 		{
-			auto transaction = node->ledger.tx_begin_write ();
-			node->ledger.cement (transaction, sends[1]);
+			auto transaction = node.ledger.tx_begin_write ();
+			node.ledger.cement (transaction, sends[1]);
 		}
 
 		auto const rpc_ctx = add_rpc (system, node);
@@ -674,7 +674,7 @@ TEST (rpc, receivable_sorting_confirmed_offset_parity)
 TEST (rpc, receivable_unsorted_offset_after_threshold)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
+	auto & node = add_ipc_enabled_node (system);
 	nano::block_builder builder;
 
 	// Pick a destination for which the below-threshold send sorts first in hash order, so it would consume the offset if it were not filtered first
@@ -690,7 +690,7 @@ TEST (rpc, receivable_unsorted_offset_after_threshold)
 				   .balance (nano::dev::constants.genesis_amount - 1)
 				   .link (key1.pub)
 				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				   .work (*node->work_generate_blocking (nano::dev::genesis->hash ()))
+				   .work (*node.work_generate_blocking (nano::dev::genesis->hash ()))
 				   .build ();
 		send_high1 = builder.state ()
 					 .account (nano::dev::genesis_key.pub)
@@ -699,7 +699,7 @@ TEST (rpc, receivable_unsorted_offset_after_threshold)
 					 .balance (nano::dev::constants.genesis_amount - 101)
 					 .link (key1.pub)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*node->work_generate_blocking (send_low->hash ()))
+					 .work (*node.work_generate_blocking (send_low->hash ()))
 					 .build ();
 		send_high2 = builder.state ()
 					 .account (nano::dev::genesis_key.pub)
@@ -708,12 +708,12 @@ TEST (rpc, receivable_unsorted_offset_after_threshold)
 					 .balance (nano::dev::constants.genesis_amount - 301)
 					 .link (key1.pub)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*node->work_generate_blocking (send_high1->hash ()))
+					 .work (*node.work_generate_blocking (send_high1->hash ()))
 					 .build ();
 	} while (send_low->hash ().number () > send_high1->hash ().number () || send_low->hash ().number () > send_high2->hash ().number ());
-	ASSERT_EQ (nano::block_status::progress, node->process (send_low));
-	ASSERT_EQ (nano::block_status::progress, node->process (send_high1));
-	ASSERT_EQ (nano::block_status::progress, node->process (send_high2));
+	ASSERT_EQ (nano::block_status::progress, node.process (send_low));
+	ASSERT_EQ (nano::block_status::progress, node.process (send_high1));
+	ASSERT_EQ (nano::block_status::progress, node.process (send_high2));
 
 	// The above-threshold sends in hash ascending order, matching the unsorted scan; fixed-width hex compares like the numeric hash
 	std::vector<std::pair<std::string, std::string>> qualifying{ { send_high1->hash ().to_string (), "100" }, { send_high2->hash ().to_string (), "200" } };
@@ -754,9 +754,9 @@ TEST (rpc, accounts_receivable_sorting_top_parity)
 		nano::test::system system;
 		nano::node_config config = system.default_config ();
 		config.extended_ledger_index = extended_index;
-		auto node = add_ipc_enabled_node (system, config);
-		ASSERT_EQ (extended_index, node->ledger.flags.account_receivable_by_amount_index);
-		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (*node, key1.pub, sends));
+		auto & node = add_ipc_enabled_node (system, config);
+		ASSERT_EQ (extended_index, node.ledger.flags.account_receivable_by_amount_index);
+		ASSERT_NO_FATAL_FAILURE (setup_tied_receivables (node, key1.pub, sends));
 
 		auto const rpc_ctx = add_rpc (system, node);
 		boost::property_tree::ptree request;
@@ -796,10 +796,10 @@ TEST (rpc, accounts_receivable_sorting_top_parity)
 TEST (rpc, accounts_receivable_threshold)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1);
 	auto block1 = chain[0];
-	ASSERT_TIMELY (5s, node->block_confirmed (block1->hash ()));
+	ASSERT_TIMELY (5s, node.block_confirmed (block1->hash ()));
 
 	auto const rpc_ctx = add_rpc (system, node);
 	boost::property_tree::ptree request;
@@ -833,8 +833,8 @@ TEST (rpc, accounts_receivable_threshold)
 TEST (rpc, accounts_receivable_source)
 {
 	nano::test::system system;
-	auto node = add_ipc_enabled_node (system);
-	auto chain = nano::test::setup_chain (system, *node, 1, nano::dev::genesis_key);
+	auto & node = add_ipc_enabled_node (system);
+	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key);
 	auto block1 = chain[0];
 
 	auto const rpc_ctx = add_rpc (system, node);
@@ -873,8 +873,8 @@ TEST (rpc, accounts_receivable_confirmed)
 	nano::node_config config;
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
-	auto node = add_ipc_enabled_node (system, config);
-	auto chain = nano::test::setup_chain (system, *node, 1, nano::dev::genesis_key, false);
+	auto & node = add_ipc_enabled_node (system, config);
+	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto block1 = chain[0];
 
 	auto const rpc_ctx = add_rpc (system, node);
@@ -892,14 +892,14 @@ TEST (rpc, accounts_receivable_confirmed)
 	request.put ("include_only_confirmed", "false");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 	// Unconfirmed queries include blocks in active elections by default
-	ASSERT_NE (nullptr, nano::test::start_election (system, *node, block1->hash ()));
+	ASSERT_NE (nullptr, nano::test::start_election (system, node, block1->hash ()));
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 	// Explicitly excluding active blocks drops the entry while its election is running
 	request.put ("include_active", "false");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 0));
 	request.put ("include_active", "true");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
-	nano::test::confirm (node->ledger, block1);
+	nano::test::confirm (node.ledger, block1);
 	request.put ("include_only_confirmed", "true");
 	ASSERT_TRUE (check_block_response_count (system, rpc_ctx, request, 1));
 }

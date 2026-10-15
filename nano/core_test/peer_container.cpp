@@ -17,8 +17,8 @@ using namespace std::chrono_literals;
 TEST (peer_container, empty_peers)
 {
 	nano::test::system system (1);
-	nano::network & network (system.nodes[0]->network);
-	system.nodes[0]->network.cleanup (std::chrono::steady_clock::now ());
+	nano::network & network (system.node (0).network);
+	system.node (0).network.cleanup (std::chrono::steady_clock::now ());
 	ASSERT_EQ (0, network.size ());
 }
 
@@ -26,22 +26,22 @@ TEST (peer_container, empty_peers)
 TEST (peer_container, no_self_incoming)
 {
 	nano::test::system system{ 1 };
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 	node.network.tcp_channels.start_tcp (node.network.endpoint ());
 	auto error = system.poll_until_true (2s, [&node] {
 		auto result = node.network.tcp_channels.find_channel (nano::transport::map_endpoint_to_tcp (node.network.endpoint ()));
 		return result != nullptr;
 	});
 	ASSERT_TRUE (error);
-	ASSERT_TRUE (system.nodes[0]->network.empty ());
+	ASSERT_TRUE (system.node (0).network.empty ());
 }
 
 // Tests the function network not_a_peer function used by the nano::transport::tcp_channels.insert ()
 TEST (peer_container, reserved_ip_is_not_a_peer)
 {
 	nano::test::system system{ 1 };
-	auto not_a_peer = [&node = system.nodes[0]] (nano::endpoint endpoint_a) -> bool {
-		return node->network.not_a_peer (endpoint_a);
+	auto not_a_peer = [&node = system.node (0)] (nano::endpoint endpoint_a) -> bool {
+		return node.network.not_a_peer (endpoint_a);
 	};
 
 	// The return value as true means an error because the IP address is for reserved use
@@ -64,7 +64,7 @@ TEST (peer_container, disable_non_loopback_peers)
 	node_flags.disable_non_loopback_peers = true;
 
 	nano::test::system system;
-	auto & node = *system.add_node (node_flags);
+	auto & node = system.add_node (node_flags);
 
 	// Use a concrete non-self loopback endpoint: port 0 is reserved, and self endpoints are rejected separately.
 	auto loopback_port = node.network.endpoint ().port () == 10000 ? 10001 : 10000;
@@ -94,21 +94,21 @@ TEST (peer_container, DISABLED_tcp_channel_cleanup_works)
 	node_flags.disable_connection_cleanup = true;
 	// Disable the confirm_req messages avoiding them to affect the last_packet_set time
 	node_flags.disable_rep_crawler = true;
-	auto & node1 = *system.add_node (node_config, node_flags);
+	auto & node1 = system.add_node (node_config, node_flags);
 
 	auto config1 = node_config;
 	config1.network_params.network.keepalive_period = std::chrono::minutes (10);
-	auto outer_node1 = nano::test::add_outer_node (system, config1, node_flags);
+	auto & outer_node1 = system.add_node ({ .config = config1, .flags = node_flags, .connect = false });
 	auto config2 = config1;
 	config2.network_params.network.keepalive_period = std::chrono::minutes (10);
-	auto outer_node2 = nano::test::add_outer_node (system, config2, node_flags);
+	auto & outer_node2 = system.add_node ({ .config = config2, .flags = node_flags, .connect = false });
 	auto now = std::chrono::steady_clock::now ();
-	auto channel1 = nano::test::establish_tcp (system, node1, outer_node1->network.endpoint ());
+	auto channel1 = nano::test::establish_tcp (system, node1, outer_node1.network.endpoint ());
 	ASSERT_NE (nullptr, channel1);
 	// set the last packet sent for channel1 only to guarantee it contains a value.
 	// it won't be necessarily the same use by the cleanup cutoff time
 	channel1->set_last_packet_sent (now - std::chrono::seconds (5));
-	auto channel2 = nano::test::establish_tcp (system, node1, outer_node2->network.endpoint ());
+	auto channel2 = nano::test::establish_tcp (system, node1, outer_node2.network.endpoint ());
 	ASSERT_NE (nullptr, channel2);
 	// set the last packet sent for channel2 only to guarantee it contains a value.
 	// it won't be necessarily the same use by the cleanup cutoff time
@@ -145,7 +145,7 @@ TEST (channels, fill_random_clear)
 	nano::test::system system (1);
 	std::array<nano::endpoint, 8> target;
 	std::fill (target.begin (), target.end (), nano::endpoint (boost::asio::ip::address_v6::loopback (), 10000));
-	system.nodes[0]->network.random_fill (target);
+	system.node (0).network.random_fill (target);
 	ASSERT_TRUE (std::all_of (target.begin (), target.end (), [] (nano::endpoint const & endpoint_a) { return endpoint_a == nano::endpoint (boost::asio::ip::address_v6::any (), 0); }));
 }
 
@@ -157,10 +157,10 @@ TEST (channels, fill_random_full)
 	// create 8 peer nodes so that the random_fill is completely filled with real connection data
 	for (int i = 0; i < 8; ++i)
 	{
-		auto outer_node = nano::test::add_outer_node (system);
-		ASSERT_NE (nullptr, nano::test::establish_tcp (system, *system.nodes[0], outer_node->network.endpoint ()));
+		auto & outer_node = system.add_node ({ .connect = false });
+		ASSERT_NE (nullptr, nano::test::establish_tcp (system, system.node (0), outer_node.network.endpoint ()));
 	}
-	ASSERT_TIMELY_EQ (5s, 8, system.nodes[0]->network.tcp_channels.size ());
+	ASSERT_TIMELY_EQ (5s, 8, system.node (0).network.tcp_channels.size ());
 
 	// create an array of 8 endpoints with a known filler value
 	auto filler_endpoint = nano::endpoint (boost::asio::ip::address_v6::loopback (), 10000);
@@ -168,7 +168,7 @@ TEST (channels, fill_random_full)
 	std::fill (target.begin (), target.end (), filler_endpoint);
 
 	// random fill target array with endpoints taken from the network connections
-	system.nodes[0]->network.random_fill (target);
+	system.node (0).network.random_fill (target);
 
 	// check that all element in target got overwritten
 	auto is_filler = [&filler_endpoint] (nano::endpoint const & endpoint_a) {
@@ -185,12 +185,12 @@ TEST (channels, fill_random_part)
 	std::size_t half = target.size () / 2;
 	for (std::size_t i = 0; i < half; ++i)
 	{
-		auto outer_node = nano::test::add_outer_node (system);
-		ASSERT_NE (nullptr, nano::test::establish_tcp (system, *system.nodes[0], outer_node->network.endpoint ()));
+		auto & outer_node = system.add_node ({ .connect = false });
+		ASSERT_NE (nullptr, nano::test::establish_tcp (system, system.node (0), outer_node.network.endpoint ()));
 	}
-	ASSERT_EQ (half, system.nodes[0]->network.tcp_channels.size ());
+	ASSERT_EQ (half, system.node (0).network.tcp_channels.size ());
 	std::fill (target.begin (), target.end (), nano::endpoint (boost::asio::ip::address_v6::loopback (), 10000));
-	system.nodes[0]->network.random_fill (target);
+	system.node (0).network.random_fill (target);
 	ASSERT_TRUE (std::none_of (target.begin (), target.begin () + half, [] (nano::endpoint const & endpoint_a) { return endpoint_a == nano::endpoint (boost::asio::ip::address_v6::loopback (), 10000); }));
 	ASSERT_TRUE (std::none_of (target.begin (), target.begin () + half, [] (nano::endpoint const & endpoint_a) { return endpoint_a == nano::endpoint (boost::asio::ip::address_v6::loopback (), 0); }));
 	ASSERT_TRUE (std::all_of (target.begin () + half, target.end (), [] (nano::endpoint const & endpoint_a) { return endpoint_a == nano::endpoint (boost::asio::ip::address_v6::any (), 0); }));
@@ -200,29 +200,29 @@ TEST (channels, fill_random_part)
 TEST (peer_container, DISABLED_list_fanout)
 {
 	nano::test::system system{ 1 };
-	auto node = system.nodes[0];
-	ASSERT_EQ (0, node->network.size ());
-	ASSERT_EQ (0.0f, node->network.size_log ());
-	ASSERT_EQ (1, node->network.fanout ());
-	ASSERT_TRUE (node->network.list (node->network.fanout ()).empty ());
+	auto & node = system.node (0);
+	ASSERT_EQ (0, node.network.size ());
+	ASSERT_EQ (0.0f, node.network.size_log ());
+	ASSERT_EQ (1, node.network.fanout ());
+	ASSERT_TRUE (node.network.list (node.network.fanout ()).empty ());
 
 	auto add_peer = [&node, &system] () {
-		auto outer_node = nano::test::add_outer_node (system);
-		auto channel = nano::test::establish_tcp (system, *node, outer_node->network.endpoint ());
+		auto & outer_node = system.add_node ({ .connect = false });
+		auto channel = nano::test::establish_tcp (system, node, outer_node.network.endpoint ());
 	};
 
 	add_peer ();
-	ASSERT_TIMELY_EQ (5s, 1, node->network.size ());
-	ASSERT_EQ (0.0f, node->network.size_log ());
-	ASSERT_EQ (1, node->network.fanout ());
-	ASSERT_EQ (1, node->network.list (node->network.fanout ()).size ());
+	ASSERT_TIMELY_EQ (5s, 1, node.network.size ());
+	ASSERT_EQ (0.0f, node.network.size_log ());
+	ASSERT_EQ (1, node.network.fanout ());
+	ASSERT_EQ (1, node.network.list (node.network.fanout ()).size ());
 
 	add_peer ();
 	add_peer ();
-	ASSERT_TIMELY_EQ (5s, 3, node->network.size ());
-	ASSERT_EQ (std::log (3.0f), node->network.size_log ());
-	ASSERT_EQ (2, node->network.fanout ());
-	ASSERT_EQ (2, node->network.list (node->network.fanout ()).size ());
+	ASSERT_TIMELY_EQ (5s, 3, node.network.size ());
+	ASSERT_EQ (std::log (3.0f), node.network.size_log ());
+	ASSERT_EQ (2, node.network.fanout ());
+	ASSERT_EQ (2, node.network.list (node.network.fanout ()).size ());
 
 	unsigned number_of_peers = 10;
 	for (unsigned i = 3; i < number_of_peers; ++i)
@@ -230,10 +230,10 @@ TEST (peer_container, DISABLED_list_fanout)
 		add_peer ();
 	}
 
-	ASSERT_TIMELY_EQ (5s, number_of_peers, node->network.size ());
-	ASSERT_EQ (std::log (float (number_of_peers)), node->network.size_log ());
-	ASSERT_EQ (3, node->network.fanout ());
-	ASSERT_EQ (3, node->network.list (node->network.fanout ()).size ());
+	ASSERT_TIMELY_EQ (5s, number_of_peers, node.network.size ());
+	ASSERT_EQ (std::log (float (number_of_peers)), node.network.size_log ());
+	ASSERT_EQ (3, node.network.fanout ());
+	ASSERT_EQ (3, node.network.list (node.network.fanout ()).size ());
 }
 
 // Test to make sure we don't repeatedly send keepalive messages to nodes that aren't responding
@@ -245,23 +245,23 @@ TEST (peer_container, reachout)
 	node_config.network->cached_peer_reachout = 0s;
 	node_config.network->peer_reachout = 0s;
 	nano::node_flags node_flags;
-	auto & node1 = *system.add_node (node_flags);
-	auto outer_node1 = nano::test::add_outer_node (system);
-	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node1, outer_node1->network.endpoint ()));
+	auto & node1 = system.add_node (node_flags);
+	auto & outer_node1 = system.add_node ({ .connect = false });
+	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node1, outer_node1.network.endpoint ()));
 	// Make sure having been contacted by them already indicates we shouldn't reach out
-	ASSERT_FALSE (node1.network.track_reachout (outer_node1->network.endpoint ()));
-	auto outer_node2 = nano::test::add_outer_node (system);
-	auto outer_node2_endpoint = outer_node2->network.endpoint ();
-	ASSERT_TRUE (node1.network.track_reachout (outer_node2->network.endpoint ()));
-	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node1, outer_node2->network.endpoint ()));
+	ASSERT_FALSE (node1.network.track_reachout (outer_node1.network.endpoint ()));
+	auto & outer_node2 = system.add_node ({ .connect = false });
+	auto outer_node2_endpoint = outer_node2.network.endpoint ();
+	ASSERT_TRUE (node1.network.track_reachout (outer_node2.network.endpoint ()));
+	ASSERT_NE (nullptr, nano::test::establish_tcp (system, node1, outer_node2.network.endpoint ()));
 	// Reaching out to them once should signal we shouldn't reach out again.
-	ASSERT_FALSE (node1.network.track_reachout (outer_node2->network.endpoint ()));
+	ASSERT_FALSE (node1.network.track_reachout (outer_node2.network.endpoint ()));
 	// Make sure we don't purge new items
 	node1.network.cleanup (std::chrono::steady_clock::now () - std::chrono::seconds (10));
-	ASSERT_FALSE (node1.network.track_reachout (outer_node2->network.endpoint ()));
+	ASSERT_FALSE (node1.network.track_reachout (outer_node2.network.endpoint ()));
 	// Make sure we purge old items
-	outer_node1->stop ();
-	outer_node2->stop ();
+	outer_node1.stop ();
+	outer_node2.stop ();
 	node1.network.cleanup (std::chrono::steady_clock::now () + std::chrono::seconds (10));
 	ASSERT_TIMELY (5s, node1.network.empty ());
 	ASSERT_TRUE (node1.network.track_reachout (outer_node2_endpoint));
@@ -273,8 +273,8 @@ TEST (peer_container, reachout)
 TEST (peer_container, depeer_on_outdated_version)
 {
 	nano::test::system system{ 2 };
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 
 	// find the comms channel that goes from node2 to node1
 	auto channel = node2.network.find_node_id (node1.get_node_id ());

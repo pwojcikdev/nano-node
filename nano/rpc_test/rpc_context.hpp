@@ -61,5 +61,5 @@ struct rpc_options
 	std::optional<unsigned> num_ipc_connections{};
 };
 
-rpc_context add_rpc (nano::test::system &, std::shared_ptr<nano::node> const &, rpc_options const & options = {});
+rpc_context add_rpc (nano::test::system &, nano::node &, rpc_options const & options = {});
 }

@@ -77,68 +77,64 @@ TEST (network, construction_with_specified_port)
 	nano::test::system system{};
 	auto const port = nano::test::speculatively_choose_a_free_tcp_bind_port ();
 	ASSERT_NE (port, 0);
-	auto const node = system.add_node ([&] { nano::node_config c; c.peering_port = port; return c; }());
-	EXPECT_EQ (port, node->network.port);
-	EXPECT_EQ (port, node->network.endpoint ().port ());
-	EXPECT_EQ (port, node->tcp_listener.endpoint ().port ());
+	auto const & node = system.add_node ([&] { nano::node_config c; c.peering_port = port; return c; }());
+	EXPECT_EQ (port, node.network.port);
+	EXPECT_EQ (port, node.network.endpoint ().port ());
+	EXPECT_EQ (port, node.tcp_listener.endpoint ().port ());
 }
 
 TEST (network, construction_without_specified_port)
 {
 	nano::test::system system{};
-	auto const node = system.add_node ();
-	auto const port = node->network.port.load ();
+	auto const & node = system.add_node ();
+	auto const port = node.network.port.load ();
 	EXPECT_NE (0, port);
-	EXPECT_EQ (port, node->network.endpoint ().port ());
-	EXPECT_EQ (port, node->tcp_listener.endpoint ().port ());
+	EXPECT_EQ (port, node.network.endpoint ().port ());
+	EXPECT_EQ (port, node.tcp_listener.endpoint ().port ());
 }
 
 TEST (network, send_node_id_handshake_tcp)
 {
 	nano::test::system system (1);
-	auto node0 (system.nodes[0]);
-	ASSERT_EQ (0, node0->network.size ());
-	auto node1 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	node1->start ();
-	system.nodes.push_back (node1);
-	ASSERT_EQ (0, node1->network.size ());
-	auto initial (node0->stats.count (nano::stat::type::message, nano::stat::detail::node_id_handshake, nano::stat::dir::in));
-	auto initial_node1 (node1->stats.count (nano::stat::type::message, nano::stat::detail::node_id_handshake, nano::stat::dir::in));
-	auto initial_keepalive (node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in));
-	node0->network.tcp_channels.start_tcp (node1->network.endpoint ());
-	ASSERT_TIMELY (10s, node0->stats.count (nano::stat::type::tcp_server_message, nano::stat::detail::node_id_handshake, nano::stat::dir::in) >= initial + 2);
-	ASSERT_TIMELY (5s, node1->stats.count (nano::stat::type::tcp_server_message, nano::stat::detail::node_id_handshake, nano::stat::dir::in) >= initial_node1 + 1);
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= initial_keepalive + 2);
-	ASSERT_TIMELY (5s, node1->stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= initial_keepalive + 2);
-	ASSERT_EQ (1, node0->network.size ());
-	ASSERT_EQ (1, node1->network.size ());
-	auto list1 (node0->network.list (1));
+	auto & node0 = system.node (0);
+	ASSERT_EQ (0, node0.network.size ());
+	auto & node1 = system.add_node ({ .connect = false });
+	ASSERT_EQ (0, node1.network.size ());
+	auto initial (node0.stats.count (nano::stat::type::message, nano::stat::detail::node_id_handshake, nano::stat::dir::in));
+	auto initial_node1 (node1.stats.count (nano::stat::type::message, nano::stat::detail::node_id_handshake, nano::stat::dir::in));
+	auto initial_keepalive (node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in));
+	node0.network.tcp_channels.start_tcp (node1.network.endpoint ());
+	ASSERT_TIMELY (10s, node0.stats.count (nano::stat::type::tcp_server_message, nano::stat::detail::node_id_handshake, nano::stat::dir::in) >= initial + 2);
+	ASSERT_TIMELY (5s, node1.stats.count (nano::stat::type::tcp_server_message, nano::stat::detail::node_id_handshake, nano::stat::dir::in) >= initial_node1 + 1);
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= initial_keepalive + 2);
+	ASSERT_TIMELY (5s, node1.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= initial_keepalive + 2);
+	ASSERT_EQ (1, node0.network.size ());
+	ASSERT_EQ (1, node1.network.size ());
+	auto list1 (node0.network.list (1));
 	ASSERT_EQ (nano::transport::transport_type::tcp, list1[0]->get_type ());
-	ASSERT_EQ (node1->get_node_id (), list1[0]->get_node_id ());
-	auto list2 (node1->network.list (1));
+	ASSERT_EQ (node1.get_node_id (), list1[0]->get_node_id ());
+	auto list2 (node1.network.list (1));
 	ASSERT_EQ (nano::transport::transport_type::tcp, list2[0]->get_type ());
-	ASSERT_EQ (node0->get_node_id (), list2[0]->get_node_id ());
+	ASSERT_EQ (node0.get_node_id (), list2[0]->get_node_id ());
 }
 
 TEST (network, last_contacted)
 {
 	nano::test::system system (1);
 
-	auto node0 = system.nodes[0];
-	ASSERT_EQ (0, node0->network.size ());
+	auto & node0 = system.node (0);
+	ASSERT_EQ (0, node0.network.size ());
 
 	nano::node_config node1_config = system.default_config ();
 	node1_config.tcp->max_inbound_connections = 0; // Prevent ephemeral node1->node0 channel replacement with incoming connection
-	auto node1 (std::make_shared<nano::node> (nano::unique_path (), node1_config, system.work, nano::node_flags{}));
-	node1->start ();
-	system.nodes.push_back (node1);
+	auto & node1 = system.add_node ({ .config = node1_config, .connect = false });
 
-	auto channel1 = nano::test::establish_tcp (system, *node1, node0->network.endpoint ());
+	auto channel1 = nano::test::establish_tcp (system, node1, node0.network.endpoint ());
 	ASSERT_NE (nullptr, channel1);
-	ASSERT_TIMELY_EQ (5s, node0->network.size (), 1);
+	ASSERT_TIMELY_EQ (5s, node0.network.size (), 1);
 
 	// channel0 is the other side of channel1, same connection different endpoint
-	auto channel0 = node0->network.tcp_channels.find_node_id (node1->get_node_id ());
+	auto channel0 = node0.network.tcp_channels.find_node_id (node1.get_node_id ());
 	ASSERT_NE (nullptr, channel0);
 
 	{
@@ -151,19 +147,19 @@ TEST (network, last_contacted)
 
 	// capture the state before and ensure the clock ticks at least once
 	auto timestamp_before_keepalive = channel0->get_last_packet_received ();
-	auto keepalive_count = node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in);
+	auto keepalive_count = node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in);
 	ASSERT_TIMELY (3s, std::chrono::steady_clock::now () > timestamp_before_keepalive);
 
 	// send 3 keepalives
 	// we need an extra keepalive to handle the race condition between the timestamp set and the counter increment
 	// and we need one more keepalive to handle the possibility that there is a keepalive already in flight when we start the crucial part of the test
 	// it is possible that there could be multiple keepalives in flight but we assume here that there will be no more than one in flight for the purposes of this test
-	node1->network.send_keepalive (channel1);
-	node1->network.send_keepalive (channel1);
-	node1->network.send_keepalive (channel1);
+	node1.network.send_keepalive (channel1);
+	node1.network.send_keepalive (channel1);
+	node1.network.send_keepalive (channel1);
 
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= keepalive_count + 3);
-	ASSERT_EQ (node0->network.size (), 1);
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in) >= keepalive_count + 3);
+	ASSERT_EQ (node0.network.size (), 1);
 	auto timestamp_after_keepalive = channel0->get_last_packet_received ();
 	ASSERT_GT (timestamp_after_keepalive, timestamp_before_keepalive);
 }
@@ -171,27 +167,23 @@ TEST (network, last_contacted)
 TEST (network, multi_keepalive)
 {
 	nano::test::system system (1);
-	auto node0 = system.nodes[0];
-	ASSERT_EQ (0, node0->network.size ());
-	auto node1 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	node1->start ();
-	system.nodes.push_back (node1);
-	ASSERT_EQ (0, node1->network.size ());
-	ASSERT_EQ (0, node0->network.size ());
-	node1->network.tcp_channels.start_tcp (node0->network.endpoint ());
-	ASSERT_TIMELY (10s, node0->network.size () == 1 && node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive) >= 1);
-	auto node2 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	node2->start ();
-	system.nodes.push_back (node2);
-	node2->network.tcp_channels.start_tcp (node0->network.endpoint ());
-	ASSERT_TIMELY (10s, node1->network.size () == 2 && node0->network.size () == 2 && node2->network.size () == 2 && node0->stats.count (nano::stat::type::message, nano::stat::detail::keepalive) >= 2);
+	auto & node0 = system.node (0);
+	ASSERT_EQ (0, node0.network.size ());
+	auto & node1 = system.add_node ({ .connect = false });
+	ASSERT_EQ (0, node1.network.size ());
+	ASSERT_EQ (0, node0.network.size ());
+	node1.network.tcp_channels.start_tcp (node0.network.endpoint ());
+	ASSERT_TIMELY (10s, node0.network.size () == 1 && node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive) >= 1);
+	auto & node2 = system.add_node ({ .connect = false });
+	node2.network.tcp_channels.start_tcp (node0.network.endpoint ());
+	ASSERT_TIMELY (10s, node1.network.size () == 2 && node0.network.size () == 2 && node2.network.size () == 2 && node0.stats.count (nano::stat::type::message, nano::stat::detail::keepalive) >= 2);
 }
 
 TEST (network, send_discarded_publish)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::block_builder builder;
 	auto block = builder
 				 .send ()
@@ -217,8 +209,8 @@ TEST (network, send_discarded_publish)
 TEST (network, send_invalid_publish)
 {
 	nano::test::system system (2);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::block_builder builder;
 	auto block = builder
 				 .send ()
@@ -243,14 +235,13 @@ TEST (network, send_invalid_publish)
 
 TEST (network, send_valid_confirm_ack)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::node_flags node_flags;
-	nano::test::system system (2, type, node_flags);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	nano::test::system system (2, node_flags);
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto block2 = builder
@@ -271,14 +262,13 @@ TEST (network, send_valid_confirm_ack)
 
 TEST (network, send_valid_publish)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::node_flags node_flags;
-	nano::test::system system (2, type, node_flags);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	nano::test::system system (2, node_flags);
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto block2 = builder
@@ -301,8 +291,8 @@ TEST (network, send_valid_publish)
 TEST (network, send_insufficient_work)
 {
 	nano::test::system system (2);
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 
 	nano::block_builder builder;
 	auto block = builder
@@ -326,7 +316,7 @@ TEST (network, send_insufficient_work)
 TEST (receivable_processor, confirm_insufficient_pos)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::block_builder builder;
 	auto block1 = builder
 				  .send ()
@@ -352,7 +342,7 @@ TEST (receivable_processor, confirm_insufficient_pos)
 TEST (receivable_processor, confirm_sufficient_pos)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 	nano::block_builder builder;
 	auto block1 = builder
 				  .send ()
@@ -376,14 +366,13 @@ TEST (receivable_processor, confirm_sufficient_pos)
 
 TEST (receivable_processor, send_with_receive)
 {
-	auto type = nano::transport::transport_type::tcp;
 	nano::node_flags node_flags;
-	nano::test::system system (2, type, node_flags);
-	auto & node1 (*system.nodes[0]);
-	auto & node2 (*system.nodes[1]);
+	nano::test::system system (2, node_flags);
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	auto amount (std::numeric_limits<nano::uint128_t>::max ());
 	nano::keypair key2;
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::block_hash latest1 (node1.latest (nano::dev::genesis_key.pub));
 	nano::block_builder builder;
 	auto block1 = builder
@@ -406,7 +395,7 @@ TEST (receivable_processor, send_with_receive)
 	ASSERT_EQ (0, node1.balance (key2.pub));
 	ASSERT_EQ (amount - node1.config.receive_minimum.number (), node2.balance (nano::dev::genesis_key.pub));
 	ASSERT_EQ (0, node2.balance (key2.pub));
-	system.wallet (1)->insert_adhoc (key2.prv);
+	system.wallet (1).insert_adhoc (key2.prv);
 	ASSERT_TIMELY (10s, node1.balance (key2.pub) == node1.config.receive_minimum.number () && node2.balance (key2.pub) == node1.config.receive_minimum.number ());
 	ASSERT_EQ (amount - node1.config.receive_minimum.number (), node1.balance (nano::dev::genesis_key.pub));
 	ASSERT_EQ (node1.config.receive_minimum.number (), node1.balance (key2.pub));
@@ -417,12 +406,12 @@ TEST (receivable_processor, send_with_receive)
 TEST (network, receive_weight_change)
 {
 	nano::test::system system (2);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key2;
-	system.wallet (1)->insert_adhoc (key2.prv);
-	system.wallet (1)->set_representative (key2.pub);
-	ASSERT_NE (nullptr, system.wallet (0)->send_action (nano::dev::genesis_key.pub, key2.pub, system.nodes[0]->config.receive_minimum.number ()));
-	ASSERT_TIMELY (10s, std::all_of (system.nodes.begin (), system.nodes.end (), [&] (std::shared_ptr<nano::node> const & node_a) { return node_a->weight (key2.pub) == system.nodes[0]->config.receive_minimum.number (); }));
+	system.wallet (1).insert_adhoc (key2.prv);
+	system.wallet (1).set_representative (key2.pub);
+	ASSERT_NE (nullptr, system.wallet (0).send_action (nano::dev::genesis_key.pub, key2.pub, system.node (0).config.receive_minimum.number ()));
+	ASSERT_TIMELY (10s, std::ranges::all_of (system.nodes (), [&] (nano::node & node_a) { return node_a.weight (key2.pub) == system.node (0).config.receive_minimum.number (); }));
 }
 
 TEST (parse_endpoint, valid)
@@ -505,11 +494,11 @@ TEST (network, ipv6_from_ipv4)
 TEST (network, endpoint_bad_fd)
 {
 	nano::test::system system (1);
-	system.stop_node (*system.nodes[0]);
-	auto endpoint (system.nodes[0]->network.endpoint ());
+	system.stop_node (system.node (0));
+	auto endpoint (system.node (0).network.endpoint ());
 	ASSERT_TRUE (endpoint.address ().is_loopback ());
 	// The endpoint is invalidated asynchronously
-	ASSERT_TIMELY_EQ (10s, system.nodes[0]->network.endpoint ().port (), 0);
+	ASSERT_TIMELY_EQ (10s, system.node (0).network.endpoint ().port (), 0);
 }
 
 TEST (network, peer_max_tcp_attempts)
@@ -521,7 +510,7 @@ TEST (network, peer_max_tcp_attempts)
 	node_flags.disable_connection_cleanup = true;
 	nano::node_config node_config = system.default_config ();
 	node_config.network->max_peers_per_ip = 3;
-	auto node = system.add_node (node_config, node_flags);
+	auto & node = system.add_node (node_config, node_flags);
 
 	for (auto i = 0; i < node_config.network->max_peers_per_ip; ++i)
 	{
@@ -529,13 +518,13 @@ TEST (network, peer_max_tcp_attempts)
 		nano::node_config temp_config = system.default_config ();
 		temp_config.network->peer_reachout = {};
 		temp_config.network->cached_peer_reachout = {};
-		auto temp_node = system.make_disconnected_node (temp_config, node_flags);
-		ASSERT_TRUE (node->network.merge_peer (temp_node->network.endpoint ()));
+		auto & temp_node = system.add_node ({ .config = temp_config, .flags = node_flags, .connect = false });
+		ASSERT_TRUE (node.network.merge_peer (temp_node.network.endpoint ()));
 	}
 
-	ASSERT_TIMELY_EQ (15s, node->network.size (), node_config.network->max_peers_per_ip);
-	ASSERT_FALSE (node->network.tcp_channels.track_reachout (nano::endpoint (node->network.endpoint ().address (), system.get_available_port ())));
-	ASSERT_LE (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_ip, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (15s, node.network.size (), node_config.network->max_peers_per_ip);
+	ASSERT_FALSE (node.network.tcp_channels.track_reachout (nano::endpoint (node.network.endpoint ().address (), system.get_available_port ())));
+	ASSERT_LE (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_ip, nano::stat::dir::out));
 }
 
 TEST (network, peer_max_tcp_attempts_subnetwork)
@@ -546,19 +535,19 @@ TEST (network, peer_max_tcp_attempts_subnetwork)
 	node_flags.disable_max_peers_per_ip = true;
 	nano::node_config node_config = system.default_config ();
 	node_config.network->max_peers_per_subnetwork = 3;
-	auto node = system.add_node (node_config, node_flags);
+	auto & node = system.add_node (node_config, node_flags);
 
-	for (auto i (0); i < node->config.network->max_peers_per_subnetwork; ++i)
+	for (auto i (0); i < node.config.network->max_peers_per_subnetwork; ++i)
 	{
 		auto address (boost::asio::ip::make_address_v6 (boost::asio::ip::v4_mapped, boost::asio::ip::address_v4 (0x7f000001 + i))); // 127.0.0.1 hex
 		nano::endpoint endpoint (address, system.get_available_port ());
-		ASSERT_TRUE (node->network.tcp_channels.track_reachout (endpoint));
+		ASSERT_TRUE (node.network.tcp_channels.track_reachout (endpoint));
 	}
 
-	ASSERT_EQ (0, node->network.size ());
-	ASSERT_EQ (0, node->stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_subnetwork, nano::stat::dir::out));
-	ASSERT_FALSE (node->network.tcp_channels.track_reachout (nano::endpoint (boost::asio::ip::make_address_v6 ("::ffff:127.0.0.1"), system.get_available_port ())));
-	ASSERT_EQ (1, node->stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_subnetwork, nano::stat::dir::out));
+	ASSERT_EQ (0, node.network.size ());
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_subnetwork, nano::stat::dir::out));
+	ASSERT_FALSE (node.network.tcp_channels.track_reachout (nano::endpoint (boost::asio::ip::make_address_v6 ("::ffff:127.0.0.1"), system.get_available_port ())));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::tcp, nano::stat::detail::max_per_subnetwork, nano::stat::dir::out));
 }
 
 namespace
@@ -581,8 +570,8 @@ TEST (network, duplicate_detection)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	auto & node0 = *system.add_node (node_flags);
-	auto & node1 = *system.add_node (node_flags);
+	auto & node0 = system.add_node (node_flags);
+	auto & node1 = system.add_node (node_flags);
 	nano::messages::publish publish{ nano::dev::network_params.network, nano::dev::genesis };
 
 	ASSERT_EQ (0, node1.stats.count (nano::stat::type::filter, nano::stat::detail::duplicate_publish_message));
@@ -603,7 +592,7 @@ TEST (network, duplicate_revert_publish)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.block_processor->max_peer_queue = 0;
-	auto & node (*system.add_node (node_config));
+	auto & node (system.add_node (node_config));
 	nano::messages::publish publish{ nano::dev::network_params.network, nano::dev::genesis };
 	std::vector<uint8_t> bytes = message_payload_to_bytes (publish);
 	// Add to the blocks filter
@@ -612,10 +601,8 @@ TEST (network, duplicate_revert_publish)
 	nano::uint128_t digest;
 	ASSERT_FALSE (node.network.filter.apply (bytes.data (), bytes.size (), &digest));
 	ASSERT_TRUE (node.network.filter.apply (bytes.data (), bytes.size ()));
-	auto other_node (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	other_node->start ();
-	system.nodes.push_back (other_node);
-	auto channel = nano::test::establish_tcp (system, *other_node, node.network.endpoint ());
+	auto & other_node = system.add_node ({ .connect = false });
+	auto channel = nano::test::establish_tcp (system, other_node, node.network.endpoint ());
 	ASSERT_NE (nullptr, channel);
 	ASSERT_EQ (0, publish.digest);
 	node.inbound (publish, nano::test::fake_channel (node));
@@ -628,8 +615,8 @@ TEST (network, duplicate_revert_publish)
 TEST (network, duplicate_vote_detection)
 {
 	nano::test::system system;
-	auto & node0 = *system.add_node ();
-	auto & node1 = *system.add_node ();
+	auto & node0 = system.add_node ();
+	auto & node1 = system.add_node ();
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis->hash () });
 	nano::messages::confirm_ack message{ nano::dev::network_params.network, vote };
@@ -655,8 +642,8 @@ TEST (network, duplicate_revert_vote)
 	node_config.vote_processor->enable = false; // Do not drain queued votes
 	node_config.vote_processor->max_non_pr_queue = 1;
 	node_config.vote_processor->max_pr_queue = 1;
-	auto & node0 = *system.add_node (node_config);
-	auto & node1 = *system.add_node (node_config);
+	auto & node0 = system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 
 	auto vote1 = nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis->hash () }, 1);
 	nano::messages::confirm_ack message1{ nano::dev::network_params.network, vote1 };
@@ -688,8 +675,8 @@ TEST (network, expire_duplicate_filter)
 	nano::test::system system;
 	nano::node_config node_config = system.default_config ();
 	node_config.network->duplicate_filter_cutoff = 3; // Expire after 3 seconds
-	auto & node0 = *system.add_node (node_config);
-	auto & node1 = *system.add_node (node_config);
+	auto & node0 = system.add_node (node_config);
+	auto & node1 = system.add_node (node_config);
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis->hash () });
 	nano::messages::confirm_ack message{ nano::dev::network_params.network, vote };
@@ -721,7 +708,7 @@ TEST (network, DISABLED_bandwidth_limiter_4_messages)
 	nano::node_config node_config = system.default_config ();
 	node_config.bandwidth_limit = message_limit * message_size;
 	node_config.bandwidth_limit_burst_ratio = 1.0;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::transport::inproc::channel channel1{ node, node };
 	nano::transport::inproc::channel channel2{ node, node };
 	// Send droppable messages
@@ -751,7 +738,7 @@ TEST (network, DISABLED_bandwidth_limiter_2_messages)
 	nano::node_config node_config = system.default_config ();
 	node_config.bandwidth_limit = message_limit * message_size;
 	node_config.bandwidth_limit_burst_ratio = 1.0;
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::transport::inproc::channel channel1{ node, node };
 	nano::transport::inproc::channel channel2{ node, node };
 	// change the bandwidth settings, 2 packets will be dropped
@@ -771,7 +758,7 @@ TEST (network, bandwidth_limiter_with_burst)
 	nano::node_config node_config = system.default_config ();
 	node_config.bandwidth_limit = message_limit * message_size;
 	node_config.bandwidth_limit_burst_ratio = 4.0; // High burst
-	auto & node = *system.add_node (node_config);
+	auto & node = system.add_node (node_config);
 	nano::transport::inproc::channel channel1{ node, node };
 	nano::transport::inproc::channel channel2{ node, node };
 	// change the bandwidth settings, no packet will be dropped
@@ -827,39 +814,37 @@ TEST (peer_exclusion, validate)
 TEST (network, tcp_no_accept_excluded_peers)
 {
 	nano::test::system system (1);
-	auto node0 (system.nodes[0]);
-	ASSERT_EQ (0, node0->network.size ());
-	auto node1 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	node1->start ();
-	system.nodes.push_back (node1);
-	auto endpoint1_tcp (nano::transport::map_endpoint_to_tcp (node1->network.endpoint ()));
-	while (!node0->network.excluded_peers.check (endpoint1_tcp))
+	auto & node0 = system.node (0);
+	ASSERT_EQ (0, node0.network.size ());
+	auto & node1 = system.add_node ({ .connect = false });
+	auto endpoint1_tcp (nano::transport::map_endpoint_to_tcp (node1.network.endpoint ()));
+	while (!node0.network.excluded_peers.check (endpoint1_tcp))
 	{
-		node0->network.excluded_peers.add (endpoint1_tcp);
+		node0.network.excluded_peers.add (endpoint1_tcp);
 	}
-	ASSERT_EQ (0, node0->stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::excluded));
-	node1->network.merge_peer (node0->network.endpoint ());
-	ASSERT_TIMELY (5s, node0->stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::excluded) >= 1);
-	ASSERT_EQ (nullptr, node0->network.find_node_id (node1->get_node_id ()));
+	ASSERT_EQ (0, node0.stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::excluded));
+	node1.network.merge_peer (node0.network.endpoint ());
+	ASSERT_TIMELY (5s, node0.stats.count (nano::stat::type::tcp_listener_rejected, nano::stat::detail::excluded) >= 1);
+	ASSERT_EQ (nullptr, node0.network.find_node_id (node1.get_node_id ()));
 
 	// Should not actively reachout to excluded peers
-	ASSERT_FALSE (node0->network.track_reachout (node1->network.endpoint ()));
+	ASSERT_FALSE (node0.network.track_reachout (node1.network.endpoint ()));
 
 	// Erasing from excluded peers should allow a connection
-	node0->network.excluded_peers.remove (endpoint1_tcp);
-	ASSERT_FALSE (node0->network.excluded_peers.check (endpoint1_tcp));
+	node0.network.excluded_peers.remove (endpoint1_tcp);
+	ASSERT_FALSE (node0.network.excluded_peers.check (endpoint1_tcp));
 
 	// Wait until there is a syn_cookie
-	ASSERT_TIMELY (5s, node1->network.syn_cookies.cookies_size () != 0);
+	ASSERT_TIMELY (5s, node1.network.syn_cookies.cookies_size () != 0);
 
 	// Manually cleanup previous attempt
-	node1->network.cleanup (std::chrono::steady_clock::now ());
-	node1->network.syn_cookies.purge (std::chrono::steady_clock::now ());
+	node1.network.cleanup (std::chrono::steady_clock::now ());
+	node1.network.syn_cookies.purge (std::chrono::steady_clock::now ());
 
 	// Ensure a successful connection
-	ASSERT_EQ (0, node0->network.size ());
-	node1->network.merge_peer (node0->network.endpoint ());
-	ASSERT_TIMELY_EQ (5s, node0->network.size (), 1);
+	ASSERT_EQ (0, node0.network.size ());
+	node1.network.merge_peer (node0.network.endpoint ());
+	ASSERT_TIMELY_EQ (5s, node0.network.size (), 1);
 }
 
 TEST (network, cleanup_purge)
@@ -867,11 +852,9 @@ TEST (network, cleanup_purge)
 	auto test_start = std::chrono::steady_clock::now ();
 
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
+	auto & node1 = system.node (0);
 
-	auto node2 (std::make_shared<nano::node> (system.get_available_port (), nano::unique_path (), system.work, nano::node_flags{}));
-	node2->start ();
-	system.nodes.push_back (node2);
+	auto & node2 = system.add_node ({ .connect = false });
 
 	ASSERT_EQ (0, node1.network.size ());
 	node1.network.cleanup (test_start);
@@ -880,7 +863,7 @@ TEST (network, cleanup_purge)
 	node1.network.cleanup (std::chrono::steady_clock::now ());
 	ASSERT_EQ (0, node1.network.size ());
 
-	node1.network.merge_peer (node2->network.endpoint ());
+	node1.network.merge_peer (node2.network.endpoint ());
 
 	ASSERT_TIMELY_EQ (5s, node1.network.size (), 1);
 
@@ -895,8 +878,8 @@ TEST (network, cleanup_purge)
 TEST (network, loopback_channel)
 {
 	nano::test::system system (2);
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 	nano::transport::inproc::channel channel1 (node1, node1);
 	ASSERT_EQ (channel1.get_type (), nano::transport::transport_type::loopback);
 	ASSERT_EQ (channel1.get_remote_endpoint (), node1.network.endpoint ());
@@ -912,8 +895,8 @@ TEST (network, loopback_channel)
 TEST (network, filter_invalid_network_bytes)
 {
 	nano::test::system system{ 2 };
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 
 	// find the comms channel that goes from node2 to node1
 	auto channel = node2.network.find_node_id (node1.get_node_id ());
@@ -931,8 +914,8 @@ TEST (network, filter_invalid_network_bytes)
 TEST (network, filter_invalid_version_using)
 {
 	nano::test::system system{ 2 };
-	auto & node1 = *system.nodes[0];
-	auto & node2 = *system.nodes[1];
+	auto & node1 = system.node (0);
+	auto & node2 = system.node (1);
 
 	// find the comms channel that goes from node2 to node1
 	auto channel = node2.network.find_node_id (node1.get_node_id ());
@@ -956,7 +939,7 @@ TEST (network, fill_keepalive_self)
 		return target;
 	};
 
-	ASSERT_TIMELY_EQ (5s, get_keepalive (system.node (0))[2].port (), system.nodes[1]->network.port);
+	ASSERT_TIMELY_EQ (5s, get_keepalive (system.node (0))[2].port (), system.node (1).network.port);
 }
 
 TEST (network, reconnect_cached)
@@ -972,8 +955,8 @@ TEST (network, reconnect_cached)
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_wallet_bootstrap = true;
 
-	auto & node1 = *system.add_node (flags);
-	auto & node2 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
+	auto & node2 = system.add_node (flags);
 
 	ASSERT_EQ (node1.network.size (), 1);
 	ASSERT_EQ (node2.network.size (), 1);
@@ -1026,13 +1009,13 @@ TEST (network, purge_dead_channel)
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_wallet_bootstrap = true;
 
-	auto & node1 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
 
 	node1.observers.socket_connected.add ([&] (auto const & socket) {
 		system.logger.debug (nano::log::type::test, "Connected socket: {}", nano::streamed (socket));
 	});
 
-	auto & node2 = *system.add_node (flags);
+	auto & node2 = system.add_node (flags);
 
 	ASSERT_EQ (node1.network.size (), 1);
 	ASSERT_ALWAYS_EQ (500ms, node1.network.size (), 1);
@@ -1076,8 +1059,8 @@ TEST (network, purge_dead_channel_remote)
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_wallet_bootstrap = true;
 
-	auto & node1 = *system.add_node (flags);
-	auto & node2 = *system.add_node (flags);
+	auto & node1 = system.add_node (flags);
+	auto & node2 = system.add_node (flags);
 
 	node2.observers.socket_connected.add ([&] (auto const & socket) {
 		system.logger.debug (nano::log::type::test, "Connected socket: {}", nano::streamed (socket));
@@ -1114,10 +1097,10 @@ TEST (network, flood_vote)
 {
 	nano::test::system system{ 4 };
 
-	auto & node = *system.nodes[0];
+	auto & node = system.node (0);
 
 	// Make one of the nodes a representative
-	system.wallet (1)->insert_adhoc (nano::dev::genesis_key.prv);
+	system.wallet (1).insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY_EQ (5s, node.rep_crawler.representative_count (), 1);
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, { nano::dev::genesis->hash () });
@@ -1134,7 +1117,7 @@ TEST (network, disable_reachout)
 	nano::node_flags flags;
 	flags.disable_reachout = true;
 	flags.disable_reachout_preconfigured = true;
-	auto & node = *system.add_node (flags);
+	auto & node = system.add_node (flags);
 
 	// Wait a bit for any background activity
 	WAIT (1s);
@@ -1156,23 +1139,23 @@ TEST (network, peer_discovery_via_peering_only_node)
 
 	nano::node_flags peering_flags;
 	peering_flags.peering_only = true;
-	auto node_c = system.make_disconnected_node (system.default_config (), peering_flags);
+	auto & node_c = system.add_node ({ .config = system.default_config (), .flags = peering_flags, .connect = false });
 
-	auto node_a = system.make_disconnected_node ();
-	auto node_b = system.make_disconnected_node ();
+	auto & node_a = system.add_node ({ .connect = false });
+	auto & node_b = system.add_node ({ .connect = false });
 
-	ASSERT_EQ (nullptr, node_a->network.find_node_id (node_b->get_node_id ()));
-	ASSERT_EQ (nullptr, node_b->network.find_node_id (node_a->get_node_id ()));
+	ASSERT_EQ (nullptr, node_a.network.find_node_id (node_b.get_node_id ()));
+	ASSERT_EQ (nullptr, node_b.network.find_node_id (node_a.get_node_id ()));
 
-	node_a->network.merge_peer (node_c->network.endpoint ());
-	node_b->network.merge_peer (node_c->network.endpoint ());
+	node_a.network.merge_peer (node_c.network.endpoint ());
+	node_b.network.merge_peer (node_c.network.endpoint ());
 
-	ASSERT_TIMELY (10s, node_a->network.find_node_id (node_c->get_node_id ()));
-	ASSERT_TIMELY (10s, node_b->network.find_node_id (node_c->get_node_id ()));
+	ASSERT_TIMELY (10s, node_a.network.find_node_id (node_c.get_node_id ()));
+	ASSERT_TIMELY (10s, node_b.network.find_node_id (node_c.get_node_id ()));
 
-	ASSERT_TIMELY (30s, node_a->network.find_node_id (node_b->get_node_id ()));
-	ASSERT_TIMELY (30s, node_b->network.find_node_id (node_a->get_node_id ()));
+	ASSERT_TIMELY (30s, node_a.network.find_node_id (node_b.get_node_id ()));
+	ASSERT_TIMELY (30s, node_b.network.find_node_id (node_a.get_node_id ()));
 
 	// C brokered the introduction without ever holding a ledger
-	ASSERT_EQ (1, node_c->ledger.block_count ());
+	ASSERT_EQ (1, node_c.ledger.block_count ());
 }

@@ -35,20 +35,20 @@ TEST (system, work_generate_limited)
 TEST (system, system_genesis)
 {
 	nano::test::system system (2);
-	for (auto & i : system.nodes)
+	for (auto & i : system.nodes ())
 	{
-		auto transaction = i->ledger.tx_begin_read ();
-		ASSERT_EQ (nano::dev::constants.genesis_amount, i->ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
+		auto transaction = i.ledger.tx_begin_read ();
+		ASSERT_EQ (nano::dev::constants.genesis_amount, i.ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	}
 }
 
 TEST (system, DISABLED_generate_send_existing)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 (system.node (0));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair stake_preserver;
-	auto send_block (system.wallet (0)->send_action (nano::dev::genesis_key.pub, stake_preserver.pub, nano::dev::constants.genesis_amount / 3 * 2, true));
+	auto send_block (system.wallet (0).send_action (nano::dev::genesis_key.pub, stake_preserver.pub, nano::dev::constants.genesis_amount / 3 * 2, true));
 	auto info1 = node1.ledger.any.account_get (node1.ledger.tx_begin_read (), nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info1);
 	std::vector<nano::account> accounts;
@@ -92,8 +92,8 @@ TEST (system, DISABLED_generate_send_existing)
 TEST (system, DISABLED_generate_send_new)
 {
 	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
-	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
+	auto & node1 (system.node (0));
+	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
 	{
 		auto transaction (node1.store.tx_begin_read ());
 		auto iterator1 (node1.store.account.begin (transaction));
@@ -102,7 +102,7 @@ TEST (system, DISABLED_generate_send_new)
 		ASSERT_EQ (node1.store.account.end (transaction), iterator1);
 	}
 	nano::keypair stake_preserver;
-	auto send_block (system.wallet (0)->send_action (nano::dev::genesis_key.pub, stake_preserver.pub, nano::dev::constants.genesis_amount / 3 * 2, true));
+	auto send_block (system.wallet (0).send_action (nano::dev::genesis_key.pub, stake_preserver.pub, nano::dev::constants.genesis_amount / 3 * 2, true));
 	{
 		auto transaction = node1.ledger.tx_begin_write ();
 		nano::block_builder builder;
@@ -125,7 +125,7 @@ TEST (system, DISABLED_generate_send_new)
 	system.generate_send_new (node1, accounts);
 	nano::account new_account{};
 	{
-		auto wallet_accounts = system.wallet (0)->accounts ();
+		auto wallet_accounts = system.wallet (0).accounts ();
 		ASSERT_EQ (2, wallet_accounts.size ());
 		for (auto const & acc : wallet_accounts)
 		{
@@ -145,8 +145,8 @@ TEST (system, rep_initialize_one)
 	nano::test::system system;
 	nano::keypair key;
 	system.ledger_initialization_set ({ key });
-	auto node = system.add_node ();
-	ASSERT_EQ (nano::dev::constants.genesis_amount, node->balance (key.pub));
+	auto & node = system.add_node ();
+	ASSERT_EQ (nano::dev::constants.genesis_amount, node.balance (key.pub));
 }
 
 TEST (system, rep_initialize_two)
@@ -155,9 +155,9 @@ TEST (system, rep_initialize_two)
 	nano::keypair key0;
 	nano::keypair key1;
 	system.ledger_initialization_set ({ key0, key1 });
-	auto node = system.add_node ();
-	ASSERT_EQ (nano::dev::constants.genesis_amount / 2, node->balance (key0.pub));
-	ASSERT_EQ (nano::dev::constants.genesis_amount / 2, node->balance (key1.pub));
+	auto & node = system.add_node ();
+	ASSERT_EQ (nano::dev::constants.genesis_amount / 2, node.balance (key0.pub));
+	ASSERT_EQ (nano::dev::constants.genesis_amount / 2, node.balance (key1.pub));
 }
 
 TEST (system, rep_initialize_one_reserve)
@@ -165,9 +165,9 @@ TEST (system, rep_initialize_one_reserve)
 	nano::test::system system;
 	nano::keypair key;
 	system.ledger_initialization_set ({ key }, nano::Knano_ratio);
-	auto node = system.add_node ();
-	ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio, node->balance (key.pub));
-	ASSERT_EQ (nano::Knano_ratio, node->balance (nano::dev::genesis_key.pub));
+	auto & node = system.add_node ();
+	ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio, node.balance (key.pub));
+	ASSERT_EQ (nano::Knano_ratio, node.balance (nano::dev::genesis_key.pub));
 }
 
 TEST (system, rep_initialize_two_reserve)
@@ -176,9 +176,9 @@ TEST (system, rep_initialize_two_reserve)
 	nano::keypair key0;
 	nano::keypair key1;
 	system.ledger_initialization_set ({ key0, key1 }, nano::Knano_ratio);
-	auto node = system.add_node ();
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node->balance (key0.pub));
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node->balance (key1.pub));
+	auto & node = system.add_node ();
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node.balance (key0.pub));
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node.balance (key1.pub));
 }
 
 TEST (system, rep_initialize_many)
@@ -187,21 +187,21 @@ TEST (system, rep_initialize_many)
 	nano::keypair key0;
 	nano::keypair key1;
 	system.ledger_initialization_set ({ key0, key1 }, nano::Knano_ratio);
-	auto node0 = system.add_node ();
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node0->balance (key0.pub));
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node0->balance (key1.pub));
-	auto node1 = system.add_node ();
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node1->balance (key0.pub));
-	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node1->balance (key1.pub));
+	auto & node0 = system.add_node ();
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node0.balance (key0.pub));
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node0.balance (key1.pub));
+	auto & node1 = system.add_node ();
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node1.balance (key0.pub));
+	ASSERT_EQ ((nano::dev::constants.genesis_amount - nano::Knano_ratio) / 2, node1.balance (key1.pub));
 }
 
 TEST (system, transport_basic)
 {
 	nano::test::system system{ 1 };
-	auto & node0 = *system.nodes[0];
+	auto & node0 = system.node (0);
 	// Start nodes in separate systems so they don't automatically connect with each other.
 	nano::test::system system1{ 1 };
-	auto & node1 = *system1.nodes[0];
+	auto & node1 = system1.node (0);
 	ASSERT_EQ (0, node1.stats.count (nano::stat::type::message, nano::stat::detail::keepalive, nano::stat::dir::in));
 	nano::transport::inproc::channel channel{ node0, node1 };
 	// Send a keepalive message since they are easy to construct
