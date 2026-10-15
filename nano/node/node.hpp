@@ -21,8 +21,7 @@ namespace nano
 class node final : public std::enable_shared_from_this<node>
 {
 public:
-	node (uint16_t peering_port, std::filesystem::path const & application_path, nano::work_pool &, nano::node_flags, unsigned seq = 0);
-	node (std::filesystem::path const & application_path, nano::node_config const &, nano::work_pool &, nano::node_flags, unsigned seq = 0);
+	node (std::filesystem::path const & application_path, nano::node_config const &, nano::work_pool &, nano::node_flags);
 	~node ();
 
 public:
@@ -237,7 +236,6 @@ public:
 	static constexpr auto warmup_time = std::chrono::minutes{ 5 };
 
 public: // For tests only
-	const unsigned node_seq;
 	std::optional<uint64_t> work_generate_blocking (nano::block &);
 	std::optional<uint64_t> work_generate_blocking (nano::root const &, uint64_t);
 	std::optional<uint64_t> work_generate_blocking (nano::root const &);

@@ -130,7 +130,7 @@ nano::node & nano::test::system::add_node (node_options options)
 {
 	nano::node_config const config = options.config ? std::move (*options.config) : default_config ();
 	auto const path = options.path ? *options.path : nano::unique_path ();
-	auto node = std::make_shared<nano::node> (path, config, work, options.flags, static_cast<unsigned> (nodes_m.size ()));
+	auto node = std::make_shared<nano::node> (path, config, work, options.flags);
 	setup_node (*node);
 
 	// A read-only node cannot write a wallet, so it gets none

@@ -1196,7 +1196,7 @@ int main (int argc, char * const * argv)
 			flags.disable_legacy_bootstrap = true;
 			flags.disable_wallet_bootstrap = true;
 			flags.disable_bootstrap_listener = true;
-			auto node1 (std::make_shared<nano::node> (path1, config1, work, flags, 0));
+			auto node1 (std::make_shared<nano::node> (path1, config1, work, flags));
 			nano::block_hash genesis_latest (node1->latest (nano::dev::genesis_key.pub));
 			nano::uint128_t genesis_balance (std::numeric_limits<nano::uint128_t>::max ());
 			// Generating blocks
@@ -1276,7 +1276,7 @@ int main (int argc, char * const * argv)
 				config2.active_elections->size = daemon_config.node.active_elections->size;
 			}
 
-			auto node2 (std::make_shared<nano::node> (path2, config2, work, flags, 1));
+			auto node2 (std::make_shared<nano::node> (path2, config2, work, flags));
 			node2->start ();
 			std::cout << boost::str (boost::format ("Processing %1% blocks (test node)\n") % (count * 2));
 			node2->block_processor.add_many (blocks, nano::block_source::test);

@@ -110,7 +110,7 @@ TEST (node, block_store_path_failure)
 	nano::test::system system;
 	auto path (nano::unique_path ());
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
-	auto node (std::make_shared<nano::node> (system.get_available_port (), path, pool, nano::node_flags{}));
+	auto node (std::make_shared<nano::node> (path, system.default_config (), pool, nano::node_flags{}));
 	ASSERT_EQ (0, node->wallets.wallet_count ());
 }
 
@@ -2824,15 +2824,6 @@ TEST (node, bidirectional_tcp)
 		confirmed = node1.ledger.cemented.block_exists_or_pruned (transaction1, send2->hash ());
 		ASSERT_NO_ERROR (system.poll ());
 	}
-}
-
-TEST (node, node_sequence)
-{
-	nano::test::system system (3);
-	ASSERT_EQ (0, system.node (0).node_seq);
-	ASSERT_EQ (0, system.node (0).node_seq);
-	ASSERT_EQ (1, system.node (1).node_seq);
-	ASSERT_EQ (2, system.node (2).node_seq);
 }
 
 /**

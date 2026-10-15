@@ -97,13 +97,7 @@
 #include <future>
 #include <sstream>
 
-nano::node::node (uint16_t peering_port_a, std::filesystem::path const & application_path_a, nano::work_pool & work_a, nano::node_flags flags_a, unsigned seq) :
-	node (
-	application_path_a, [&] { nano::node_config c; c.peering_port = peering_port_a; return c; }(), work_a, flags_a, seq)
-{
-}
-
-nano::node::node (std::filesystem::path const & application_path_a, nano::node_config const & config_a, nano::work_pool & work_a, nano::node_flags flags_a, unsigned seq) :
+nano::node::node (std::filesystem::path const & application_path_a, nano::node_config const & config_a, nano::work_pool & work_a, nano::node_flags flags_a) :
 	application_path{ application_path_a },
 	node_id{ load_or_create_node_id (application_path_a) },
 	config_impl{ std::make_unique<nano::node_config> (apply_flag_overrides (config_a, flags_a)) },
@@ -241,8 +235,7 @@ nano::node::node (std::filesystem::path const & application_path_a, nano::node_c
 	block_rebroadcaster{ *block_rebroadcaster_impl },
 	runner_impl{ std::make_unique<nano::thread_runner> (io_ctx_shared, logger, config.io_threads) },
 	runner{ *runner_impl },
-	startup_time{ std::chrono::steady_clock::now () },
-	node_seq{ seq }
+	startup_time{ std::chrono::steady_clock::now () }
 {
 	logger.debug (nano::log::type::node, "Constructing node...");
 
