@@ -129,7 +129,7 @@ TEST (election_scheduler, activate_one)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node = system.add_node (config);
 

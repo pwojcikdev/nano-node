@@ -212,7 +212,7 @@ TEST (tcp_listener, node_id_handshake)
 TEST (tcp_listener, timeout_empty)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.tcp->handshake_timeout = 2s;
 	auto & node0 = system.add_node (config);
 	auto socket (std::make_shared<nano::transport::tcp_socket> (node0));
@@ -226,7 +226,7 @@ TEST (tcp_listener, timeout_empty)
 TEST (tcp_listener, timeout_node_id_handshake)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.tcp->handshake_timeout = 2s;
 	auto & node0 = system.add_node (config);
 	auto socket (std::make_shared<nano::transport::tcp_socket> (node0));
@@ -251,7 +251,7 @@ TEST (tcp_listener, timeout_node_id_handshake)
 TEST (tcp_listener, asc_pull_oversized_payload_no_crash)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.tcp->handshake_timeout = 2s;
 	auto & node = system.add_node (config);
 

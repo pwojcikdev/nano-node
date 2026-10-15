@@ -53,7 +53,7 @@ using namespace std::chrono_literals;
 TEST (active_elections, confirm_election_by_request)
 {
 	nano::test::system system;
-	nano::node_config node_config1;
+	auto node_config1 = system.default_config ();
 	// Disable vote rebroadcasting to prevent node1 from actively sending votes to node2
 	node_config1.vote_rebroadcaster->enable = false;
 	auto & node1 = system.add_node (node_config1);
@@ -144,7 +144,7 @@ TEST (active_elections, confirm_frontier)
 		nano::node_flags node_flags;
 		node_flags.disable_request_loop = true;
 		node_flags.disable_ongoing_bootstrap = true;
-		nano::node_config node_config;
+		auto node_config = system.default_config ();
 		node_config.bootstrap->enable = false;
 		auto & node1 = system.add_node (node_config, node_flags);
 		system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
@@ -157,7 +157,7 @@ TEST (active_elections, confirm_frontier)
 	nano::node_flags node_flags2;
 	node_flags2.disable_ongoing_bootstrap = true;
 	node_flags2.disable_rep_crawler = true;
-	nano::node_config node_config2;
+	auto node_config2 = system.default_config ();
 	node_config2.bootstrap->enable = false;
 	// start node2 later so that we do not get the gossip traffic
 	auto & node2 = system.add_node (node_config2, node_flags2);
@@ -2025,7 +2025,7 @@ TEST (active_elections, cancel_already_cemented)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Configure checkup interval for faster test execution
 	config.active_elections->checkup_interval = 100ms;
 

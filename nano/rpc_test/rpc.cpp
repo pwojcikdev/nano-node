@@ -3299,7 +3299,7 @@ TEST (rpc, accounts_balances_with_errors)
 TEST (rpc, accounts_balances_unopened_account_with_receivables)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
 
@@ -3600,7 +3600,7 @@ TEST (rpc, wallet_balances)
 TEST (rpc, pending_exists)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
 	nano::keypair key1;
@@ -3659,7 +3659,7 @@ TEST (rpc, wallet_pending)
 TEST (rpc, wallet_receivable)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
 	nano::keypair key1;
@@ -3745,7 +3745,7 @@ TEST (rpc, wallet_receivable)
 TEST (rpc, wallet_receivable_include_active)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
@@ -6078,8 +6078,7 @@ TEST (rpc, block_confirm_confirmed)
 {
 	nano::test::system system (1);
 	auto path (nano::unique_path ());
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.callback_address = "localhost";
 	config.callback_port = system.get_available_port ();
 	config.callback_target = "/";
@@ -7637,7 +7636,7 @@ TEST (rpc, telemetry_json_serialization)
 TEST (rpc, confirmation_active)
 {
 	nano::test::system system;
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	node_config.ipc_config->transport_tcp.enabled = true;
 	node_config.ipc_config->transport_tcp.port = system.get_available_port ();
 	nano::node_flags node_flags;
@@ -7685,7 +7684,7 @@ TEST (rpc, confirmation_active)
 TEST (rpc, confirmation_info)
 {
 	nano::test::system system;
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false; // Disable backlog scan to avoid unwanted elections
 	auto & node = add_ipc_enabled_node (system, node_config);
 	auto const rpc_ctx = add_rpc (system, node);
@@ -7850,7 +7849,7 @@ TEST (rpc, bootstrap_priorities)
 	int const chain_count = 10;
 	int const blocks_per_chain = 4;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.bootstrap->rate_limit = 10; // Add request limits to slow down bootstrap
 
 	// Start server node
@@ -7887,7 +7886,7 @@ TEST (rpc, bootstrap_reset)
 	int const chain_count = 10;
 	int const blocks_per_chain = 4;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.bootstrap->rate_limit = 5; // Add request limits to slow down bootstrap
 
 	// Start server node
@@ -7922,7 +7921,7 @@ TEST (rpc, bootstrap_status)
 	int const chain_count = 10;
 	int const blocks_per_chain = 4;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.bootstrap->rate_limit = 5; // Add request limits to slow down bootstrap
 
 	// Start server node

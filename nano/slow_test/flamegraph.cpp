@@ -96,7 +96,7 @@ TEST (flamegraph, large_confirmation)
 	};
 	auto const & [blocks, keys] = prepare ();
 	system.initialization_blocks.insert (system.initialization_blocks.end (), blocks.begin (), blocks.end ());
-	nano::node_config config;
+	auto config = system.default_config ();
 	nano::node_flags flags;
 	auto & node1 = system.add_node ({ .config = config, .flags = flags, .rep = reps[0] });
 	auto & node2 = system.add_node ({ .config = config, .flags = flags, .rep = reps[1] });

@@ -142,7 +142,7 @@ TEST (rpc, receivable_source_min_version)
 TEST (rpc, receivable_unconfirmed)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
@@ -177,7 +177,7 @@ TEST (rpc, receivable_unconfirmed)
 TEST (rpc, receivable_exists_include_active)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);
@@ -870,7 +870,7 @@ TEST (rpc, accounts_receivable_source)
 TEST (rpc, accounts_receivable_confirmed)
 {
 	nano::test::system system;
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable the backlog scan so the test controls election activity
 	config.backlog_scan->enable = false;
 	auto & node = add_ipc_enabled_node (system, config);

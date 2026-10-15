@@ -373,7 +373,7 @@ TEST (priority_scheduler, cancel_worst_election)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	// Enough AEC size so vacancy does not block, we rely on bucket logic to temporarily overfill and then cleanup
 	config.active_elections->size = 10;

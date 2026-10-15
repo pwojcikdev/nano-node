@@ -22,7 +22,7 @@ TEST (optimistic_scheduler, activate_one)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.priority_scheduler->enable = false; // Disable priority scheduler to avoid interference
 	auto & node = system.add_node (config);
 
@@ -49,7 +49,7 @@ TEST (optimistic_scheduler, activate_one_zero_conf)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.priority_scheduler->enable = false; // Disable priority scheduler to avoid interference
 	auto & node = system.add_node (config);
 
@@ -74,7 +74,7 @@ TEST (optimistic_scheduler, activate_many)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	config.priority_scheduler->enable = false; // Disable priority scheduler to avoid interference
 	auto & node = system.add_node (config);
 

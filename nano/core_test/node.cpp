@@ -123,8 +123,7 @@ TEST (node_DeathTest, readonly_block_store_not_exist)
 TEST (node, password_fanout)
 {
 	nano::test::system system;
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
 	config.password_fanout = 10;
 	auto & node = system.add_node (config);
@@ -283,8 +282,7 @@ TEST (node, node_receive_quorum)
 TEST (node, auto_bootstrap)
 {
 	nano::test::system system;
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
@@ -309,8 +307,7 @@ TEST (node, auto_bootstrap)
 TEST (node, auto_bootstrap_reverse)
 {
 	nano::test::system system;
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
@@ -380,8 +377,7 @@ TEST (node, search_receivable_multiple)
 TEST (node, search_receivable_confirmed)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node = system.add_node (node_config);
 	nano::keypair key2;
@@ -407,15 +403,13 @@ TEST (node, search_receivable_confirmed)
 TEST (node, search_receivable_pruned)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node1 = system.add_node (node_config);
 	nano::node_flags node_flags;
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.enable_voting = false; // Remove after allowing pruned voting
 	auto & node2 = system.add_node (config, node_flags);
 	nano::keypair key2;
@@ -779,8 +773,7 @@ TEST (node, fork_multi_flip)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node1 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
@@ -844,16 +837,14 @@ TEST (node, fork_multi_flip)
 TEST (node, fork_bootstrap_flip)
 {
 	nano::test::system system;
-	nano::node_config config1;
-	config1.peering_port = system.get_available_port ();
+	auto config1 = system.default_config ();
 	config1.backlog_scan->enable = false;
 	nano::node_flags node_flags;
 	node_flags.disable_bootstrap_bulk_push_client = true;
 	node_flags.disable_lazy_bootstrap = true;
 	auto & node1 = system.add_node (config1, node_flags);
 	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
-	nano::node_config config2;
-	config2.peering_port = system.get_available_port ();
+	auto config2 = system.default_config ();
 	config2.bootstrap->account_sets.cooldown = 100ms; // Reduce cooldown to speed up fork resolution
 	auto & node2 = system.add_node ({ .config = config2, .flags = node_flags, .connect = false });
 	nano::block_hash latest = node1.latest (nano::dev::genesis_key.pub);
@@ -1295,8 +1286,7 @@ TEST (node, DISABLED_broadcast_elected)
 {
 	nano::node_flags node_flags;
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node0 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
@@ -1525,8 +1515,7 @@ TEST (node, DISABLED_bootstrap_no_publish)
 TEST (node, bootstrap_fork_open)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.bootstrap->account_sets.cooldown = 100ms; // Reduce cooldown to speed up fork resolution
 	node_config.bootstrap->frontier_scan.head_parallelism = 3; // Make sure we can process the full account number range
 	node_config.bootstrap->frontier_rate_limit = 0; // Disable rate limiting to speed up the scan
@@ -1661,8 +1650,7 @@ TEST (node, no_voting)
 {
 	nano::test::system system (1);
 	auto & node0 (system.node (0));
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.enable_voting = false;
 	system.add_node (node_config);
 
@@ -1800,8 +1788,7 @@ TEST (node, confirm_quorum)
 TEST (node, DISABLED_local_votes_cache)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	node_config.receive_minimum = nano::dev::constants.genesis_amount;
 	auto & node = system.add_node (node_config);
@@ -1885,8 +1872,7 @@ TEST (node, DISABLED_local_votes_cache)
 TEST (node, DISABLED_local_votes_cache_batch)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node = system.add_node (node_config);
 	ASSERT_GE (node.network_params.voting.max_cache, 2);
@@ -1960,8 +1946,7 @@ TEST (node, DISABLED_local_votes_cache_batch)
 TEST (node, DISABLED_local_votes_cache_generate_new_vote)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node = system.add_node (node_config);
 	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
@@ -2015,8 +2000,7 @@ TEST (node, DISABLED_local_votes_cache_fork)
 	node_flags.disable_lazy_bootstrap = true;
 	node_flags.disable_legacy_bootstrap = true;
 	node_flags.disable_wallet_bootstrap = true;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node1 = system.add_node (node_config, node_flags);
 	system.wallet (0).insert_adhoc (nano::dev::genesis_key.prv);
@@ -2265,8 +2249,7 @@ TEST (node, DISABLED_vote_by_hash_epoch_block_republish)
 TEST (node, epoch_conflict_confirm)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node0 = system.add_node (node_config);
 	node_config.peering_port = system.get_available_port ();
@@ -2765,8 +2748,7 @@ TEST (node, bidirectional_tcp)
 	node_flags.disable_legacy_bootstrap = true;
 	node_flags.disable_lazy_bootstrap = true;
 	node_flags.disable_wallet_bootstrap = true;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node1 = system.add_node (node_config, node_flags);
 	node_config.peering_port = system.get_available_port ();
@@ -2955,8 +2937,7 @@ TEST (node, rollback_vote_self)
 TEST (node, rollback_gap_source)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	node_config.backlog_scan->enable = false;
 	auto & node = system.add_node (node_config);
 	nano::state_block_builder builder;
@@ -3024,8 +3005,7 @@ TEST (node, rollback_gap_source)
 TEST (node, dependency_graph)
 {
 	nano::test::system system;
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node = system.add_node (config);
 
@@ -3223,8 +3203,7 @@ TEST (node, dependency_graph)
 TEST (node, dependency_graph_frontier)
 {
 	nano::test::system system;
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	config.backlog_scan->enable = false;
 	auto & node1 = system.add_node (config);
 	config.peering_port = system.get_available_port ();
@@ -3389,11 +3368,9 @@ TEST (node, dependency_graph_frontier)
 TEST (node, deferred_dependent_elections)
 {
 	nano::test::system system;
-	nano::node_config node_config_1;
-	node_config_1.peering_port = system.get_available_port ();
+	auto node_config_1 = system.default_config ();
 	node_config_1.backlog_scan->enable = false;
-	nano::node_config node_config_2;
-	node_config_2.peering_port = system.get_available_port ();
+	auto node_config_2 = system.default_config ();
 	node_config_2.backlog_scan->enable = false;
 	nano::node_flags flags;
 	flags.disable_request_loop = true;
@@ -3516,8 +3493,7 @@ TEST (node, pruning_automatic)
 {
 	nano::test::system system{};
 
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	// TODO: remove after allowing pruned voting
 	node_config.enable_voting = false;
 	node_config.max_pruning_age = std::chrono::seconds (1);
@@ -3571,8 +3547,7 @@ TEST (node, pruning_age)
 {
 	nano::test::system system{};
 
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	// TODO: remove after allowing pruned voting
 	node_config.enable_voting = false;
 
@@ -3634,8 +3609,7 @@ TEST (node, pruning_depth)
 {
 	nano::test::system system{};
 
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	// TODO: remove after allowing pruned voting
 	node_config.enable_voting = false;
 
@@ -3812,7 +3786,7 @@ TEST (node, bounded_backlog)
 {
 	nano::test::system system;
 
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	node_config.max_backlog = 10;
 	node_config.backlog_scan->enable = false;
 	auto & node = system.add_node (node_config);
@@ -4046,7 +4020,7 @@ TEST (node, port_already_in_use)
 	ASSERT_NE (0, node1.network.port);
 
 	// Try to start second node on the same port
-	nano::node_config config2;
+	auto config2 = system.default_config ();
 	config2.peering_port = node1.network.port;
 
 	// Create node in a scope so it gets destroyed if start() throws

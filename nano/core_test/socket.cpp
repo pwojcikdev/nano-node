@@ -83,7 +83,7 @@ TEST (socket, disconnection_of_silent_connections)
 {
 	nano::test::system system;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Increasing the timer timeout, so we don't let the connection to timeout due to the timer checker.
 	config.tcp->io_timeout = std::chrono::seconds::max ();
 	// Silent connections are connections open by external peers that don't contribute with any data.

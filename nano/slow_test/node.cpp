@@ -1905,7 +1905,7 @@ TEST (node, aggressive_flooding)
 	node_flags.disable_lazy_bootstrap = true;
 	node_flags.disable_legacy_bootstrap = true;
 	node_flags.disable_wallet_bootstrap = true;
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	node_config.bootstrap->enable = false;
 	auto & node1 (system.add_node (node_config, node_flags));
 	auto & wallet1 (system.wallet (0));
@@ -2028,8 +2028,7 @@ TEST (node, wallet_create_block_confirm_conflicts)
 	{
 		nano::test::system system;
 		nano::block_builder builder;
-		nano::node_config node_config;
-		node_config.peering_port = system.get_available_port ();
+		auto node_config = system.default_config ();
 		node_config.backlog_scan->enable = false;
 		auto & node = system.add_node (node_config);
 		auto const num_blocks = 10000;
@@ -2097,8 +2096,7 @@ TEST (system, block_sequence)
 	}
 	system.ledger_initialization_set (reps, nano::Knano_ratio);
 	system.deadline_set (3600s);
-	nano::node_config config;
-	config.peering_port = system.get_available_port ();
+	auto config = system.default_config ();
 	// config.bandwidth_limit = 16 * 1024;
 	config.enable_voting = true;
 	config.backlog_scan->enable = false;

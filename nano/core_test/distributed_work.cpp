@@ -122,8 +122,7 @@ TEST (distributed_work, no_peers_multi)
 TEST (distributed_work, peer)
 {
 	nano::test::system system;
-	nano::node_config node_config;
-	node_config.peering_port = system.get_available_port ();
+	auto node_config = system.default_config ();
 	// Disable local work generation
 	node_config.work_threads = 0;
 	auto & node = system.add_node (node_config);

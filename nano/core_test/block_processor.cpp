@@ -208,7 +208,7 @@ TEST (block_processor, add_blocking_overfill)
 {
 	nano::test::system system;
 
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	// Queue size 0 guarantees immediate rejection
 	node_config.block_processor->max_system_queue = 0;
 	auto & node = system.add_node (node_config);
@@ -287,7 +287,7 @@ TEST (block_processor, add_many_overfill)
 {
 	nano::test::system system;
 
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	// Only 4 blocks fit in the system queue, remaining will be dropped
 	node_config.block_processor->max_system_queue = 4;
 	auto & node = system.add_node (node_config);
@@ -458,7 +458,7 @@ TEST (block_processor, backlog_throttling)
 {
 	nano::test::system system;
 
-	nano::node_config node_config;
+	auto node_config = system.default_config ();
 	// Backlog won't be rolled back, as we want to test the throttling works when backlog is exceeded
 	node_config.max_backlog = 5;
 	node_config.backlog_scan->enable = false;

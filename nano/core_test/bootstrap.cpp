@@ -133,7 +133,7 @@ TEST (bootstrap, priority_filters_known_blocks)
 	nano::node_flags flags;
 	flags.disable_legacy_bootstrap = true;
 
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Isolate the priority strategy from the other block-producing strategies
 	config.bootstrap->enable_database_scan = false;
 	config.bootstrap->enable_dependency_walker = false;
@@ -185,7 +185,7 @@ TEST (bootstrap, frontier_scan)
 	nano::node_flags flags;
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_elections = true; // Disable election schedulers
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable other bootstrap strategies
 	config.bootstrap->enable_priorities = false;
 	config.bootstrap->enable_dependency_walker = false;
@@ -280,7 +280,7 @@ TEST (bootstrap, frontier_scan_pending)
 	nano::node_flags flags;
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_elections = true; // Disable election schedulers
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable other bootstrap strategies
 	config.bootstrap->enable_priorities = false;
 	config.bootstrap->enable_dependency_walker = false;
@@ -361,7 +361,7 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 	nano::node_flags flags;
 	flags.disable_legacy_bootstrap = true;
 	flags.disable_elections = true; // Disable election schedulers
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable other bootstrap strategies
 	config.bootstrap->enable_priorities = false;
 	config.bootstrap->enable_dependency_walker = false;
@@ -474,7 +474,7 @@ TEST (bootstrap, reset)
 
 	nano::node_flags flags;
 	flags.disable_elections = true; // Disable election schedulers
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Disable election activation
 	config.backlog_scan->enable = false;
 	// Add request limits to slow down bootstrap
@@ -514,13 +514,12 @@ TEST (bootstrap, reset)
  */
 TEST (bootstrap, database_scan_safe_queries)
 {
+	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_elections = true; // Disable election schedulers
-	nano::node_config config;
+	auto config = system.default_config ();
 	// Keep confirmation under manual control so the head can differ from the confirmed frontier
 	config.backlog_scan->enable = false;
-
-	nano::test::system system;
 	auto & node = system.add_node (config, flags);
 
 	nano::keypair key;
