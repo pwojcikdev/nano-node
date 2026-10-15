@@ -58,7 +58,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 					 .link (account_a.pub)
 					 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (nano::dev::genesis->hash ()))
+					 .work (system.work_generate (nano::dev::genesis->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_a));
 
@@ -69,7 +69,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 				  .link (send_to_a->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_a.prv, account_a.pub)
-				  .work (*system.work.generate (account_a.pub))
+				  .work (system.work_generate (account_a.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_a));
 
@@ -81,7 +81,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 					 .link (account_b.pub)
 					 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (send_to_a->hash ()))
+					 .work (system.work_generate (send_to_a->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_b));
 
@@ -92,7 +92,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 				  .link (send_to_b->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_b.prv, account_b.pub)
-				  .work (*system.work.generate (account_b.pub))
+				  .work (system.work_generate (account_b.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_b));
 
@@ -107,7 +107,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 				  .link (account_a.pub)
 				  .balance (0)
 				  .sign (account_a.prv, account_a.pub)
-				  .work (*system.work.generate (open_a->hash ()))
+				  .work (system.work_generate (open_a->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_a));
 
@@ -118,7 +118,7 @@ TEST (priority_scheduler, activate_multiple_buckets)
 				  .link (account_b.pub)
 				  .balance (0)
 				  .sign (account_b.prv, account_b.pub)
-				  .work (*system.work.generate (open_b->hash ()))
+				  .work (system.work_generate (open_b->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_b));
 
@@ -169,7 +169,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 					 .link (account_a.pub)
 					 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (nano::dev::genesis->hash ()))
+					 .work (system.work_generate (nano::dev::genesis->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_a));
 
@@ -180,7 +180,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 				  .link (send_to_a->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_a.prv, account_a.pub)
-				  .work (*system.work.generate (account_a.pub))
+				  .work (system.work_generate (account_a.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_a));
 
@@ -191,7 +191,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 					 .link (account_b.pub)
 					 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (send_to_a->hash ()))
+					 .work (system.work_generate (send_to_a->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_b));
 
@@ -202,7 +202,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 				  .link (send_to_b->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_b.prv, account_b.pub)
-				  .work (*system.work.generate (account_b.pub))
+				  .work (system.work_generate (account_b.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_b));
 
@@ -217,7 +217,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 				  .link (account_a.pub)
 				  .balance (0)
 				  .sign (account_a.prv, account_a.pub)
-				  .work (*system.work.generate (open_a->hash ()))
+				  .work (system.work_generate (open_a->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_a));
 
@@ -228,7 +228,7 @@ TEST (priority_scheduler, reserved_respected_no_vacancy)
 				  .link (account_b.pub)
 				  .balance (0)
 				  .sign (account_b.prv, account_b.pub)
-				  .work (*system.work.generate (open_b->hash ()))
+				  .work (system.work_generate (open_b->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_b));
 
@@ -283,7 +283,7 @@ TEST (priority_scheduler, queue_activations)
 				 .link (keypair1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));
 	auto open1 = builder.make_block ()
@@ -293,7 +293,7 @@ TEST (priority_scheduler, queue_activations)
 				 .link (send1->hash ())
 				 .balance (nano::Knano_ratio)
 				 .sign (keypair1.prv, keypair1.pub)
-				 .work (*system.work.generate (keypair1.pub))
+				 .work (system.work_generate (keypair1.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open1));
 
@@ -304,7 +304,7 @@ TEST (priority_scheduler, queue_activations)
 				 .link (keypair2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
 	auto open2 = builder.make_block ()
@@ -314,7 +314,7 @@ TEST (priority_scheduler, queue_activations)
 				 .link (send2->hash ())
 				 .balance (nano::Knano_ratio)
 				 .sign (keypair2.prv, keypair2.pub)
-				 .work (*system.work.generate (keypair2.pub))
+				 .work (system.work_generate (keypair2.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open2));
 
@@ -329,7 +329,7 @@ TEST (priority_scheduler, queue_activations)
 					   .link (keypair1.pub)
 					   .balance (0)
 					   .sign (keypair1.prv, keypair1.pub)
-					   .work (*system.work.generate (open1->hash ()))
+					   .work (system.work_generate (open1->hash ()))
 					   .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_block1));
 
@@ -340,7 +340,7 @@ TEST (priority_scheduler, queue_activations)
 					   .link (keypair2.pub)
 					   .balance (0)
 					   .sign (keypair2.prv, keypair2.pub)
-					   .work (*system.work.generate (open2->hash ()))
+					   .work (system.work_generate (open2->hash ()))
 					   .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_block2));
 
@@ -392,7 +392,7 @@ TEST (priority_scheduler, cancel_worst_election)
 					 .link (account_c.pub)
 					 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (nano::dev::genesis->hash ()))
+					 .work (system.work_generate (nano::dev::genesis->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_c));
 	auto open_c = builder.make_block ()
@@ -402,7 +402,7 @@ TEST (priority_scheduler, cancel_worst_election)
 				  .link (send_to_c->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_c.prv, account_c.pub)
-				  .work (*system.work.generate (account_c.pub))
+				  .work (system.work_generate (account_c.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_c));
 
@@ -413,7 +413,7 @@ TEST (priority_scheduler, cancel_worst_election)
 					 .link (account_d.pub)
 					 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (send_to_c->hash ()))
+					 .work (system.work_generate (send_to_c->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_d));
 	auto open_d = builder.make_block ()
@@ -423,7 +423,7 @@ TEST (priority_scheduler, cancel_worst_election)
 				  .link (send_to_d->hash ())
 				  .balance (nano::Knano_ratio)
 				  .sign (account_d.prv, account_d.pub)
-				  .work (*system.work.generate (account_d.pub))
+				  .work (system.work_generate (account_d.pub))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_d));
 
@@ -438,7 +438,7 @@ TEST (priority_scheduler, cancel_worst_election)
 								.link (account_c.pub)
 								.balance (0)
 								.sign (account_c.prv, account_c.pub)
-								.work (*system.work.generate (open_c->hash ()))
+								.work (system.work_generate (open_c->hash ()))
 								.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (worse_priority_block));
 
@@ -449,7 +449,7 @@ TEST (priority_scheduler, cancel_worst_election)
 								 .link (account_d.pub)
 								 .balance (0)
 								 .sign (account_d.prv, account_d.pub)
-								 .work (*system.work.generate (open_d->hash ()))
+								 .work (system.work_generate (open_d->hash ()))
 								 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (better_priority_block));
 
@@ -504,7 +504,7 @@ TEST (priority_scheduler, activate_successors)
 							   .link (destination_account.pub)
 							   .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 							   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-							   .work (*system.work.generate (nano::dev::genesis->hash ()))
+							   .work (system.work_generate (nano::dev::genesis->hash ()))
 							   .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_to_destination));
 	nano::test::confirm (node, { send_to_destination });
@@ -517,7 +517,7 @@ TEST (priority_scheduler, activate_successors)
 							.link (send_to_destination->hash ())
 							.balance (nano::Knano_ratio)
 							.sign (destination_account.prv, destination_account.pub)
-							.work (*system.work.generate (destination_account.pub))
+							.work (system.work_generate (destination_account.pub))
 							.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open_destination));
 
@@ -529,7 +529,7 @@ TEST (priority_scheduler, activate_successors)
 							  .link (nano::dev::genesis_key.pub)
 							  .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 							  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-							  .work (*system.work.generate (send_to_destination->hash ()))
+							  .work (system.work_generate (send_to_destination->hash ()))
 							  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (next_genesis_block));
 

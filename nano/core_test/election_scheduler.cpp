@@ -141,7 +141,7 @@ TEST (election_scheduler, activate_one)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	node.ledger.process (node.ledger.tx_begin_write (), send1);
 	node.scheduler.priority.activate (node.ledger.tx_begin_read (), nano::dev::genesis_key.pub);
@@ -236,7 +236,7 @@ TEST (election_scheduler, no_vacancy)
 				.link (key.pub)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 	node.cementing_set.add (send->hash ());
@@ -248,7 +248,7 @@ TEST (election_scheduler, no_vacancy)
 				   .link (send->hash ())
 				   .balance (nano::Knano_ratio)
 				   .sign (key.prv, key.pub)
-				   .work (*system.work.generate (key.pub))
+				   .work (system.work_generate (key.pub))
 				   .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (receive));
 	node.cementing_set.add (receive->hash ());
@@ -263,7 +263,7 @@ TEST (election_scheduler, no_vacancy)
 				  .link (nano::dev::genesis_key.pub)
 				  .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (send->hash ()))
+				  .work (system.work_generate (send->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (block1));
 
@@ -280,7 +280,7 @@ TEST (election_scheduler, no_vacancy)
 				  .link (key.pub)
 				  .balance (0)
 				  .sign (key.prv, key.pub)
-				  .work (*system.work.generate (receive->hash ()))
+				  .work (system.work_generate (receive->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (block2));
 

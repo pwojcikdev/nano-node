@@ -281,7 +281,7 @@ std::shared_ptr<nano::block> make_genesis_send (nano::test::system & system)
 	.balance (nano::dev::constants.genesis_amount - 1)
 	.link (key.pub)
 	.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-	.work (*system.work.generate (nano::dev::genesis->hash ()))
+	.work (system.work_generate (nano::dev::genesis->hash ()))
 	.build ();
 }
 }

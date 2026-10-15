@@ -221,7 +221,7 @@ TEST (election, final_tally_follows_winner_switch)
 				 .balance (balance - 1)
 				 .link (nano::keypair{}.pub)
 				 .sign (minor.prv, minor.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .account (minor.pub)
@@ -230,7 +230,7 @@ TEST (election, final_tally_follows_winner_switch)
 				 .balance (balance - 1)
 				 .link (nano::keypair{}.pub)
 				 .sign (minor.prv, minor.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 	ASSERT_NE (send1->hash (), send2->hash ());
 	ASSERT_TRUE (nano::test::process (node, { send1 }));
@@ -307,7 +307,7 @@ TEST (election, quorum_minimum_flip_success)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (node1.online_reps.delta ())
 				 .link (key1.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 
@@ -318,7 +318,7 @@ TEST (election, quorum_minimum_flip_success)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (node1.online_reps.delta ())
 				 .link (key2.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 
@@ -354,7 +354,7 @@ TEST (election, quorum_minimum_flip_fail)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (node.online_reps.delta () - 1)
 				 .link (nano::keypair{}.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 
@@ -364,7 +364,7 @@ TEST (election, quorum_minimum_flip_fail)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (node.online_reps.delta () - 1)
 				 .link (nano::keypair{}.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 
@@ -437,7 +437,7 @@ TEST (election, quorum_minimum_confirm_fail)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (node1.online_reps.delta () - 1)
 				 .link (nano::keypair{}.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 
@@ -478,12 +478,12 @@ TEST (election, quorum_minimum_update_weight_before_quorum_checks)
 					   .destination (key1.pub)
 					   .balance (amount)
 					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					   .work (*system.work.generate (latest))
+					   .work (system.work_generate (latest))
 					   .build ();
 	node1.process_active (send1);
 	ASSERT_TIMELY (5s, node1.block (send1->hash ()) != nullptr);
 
-	auto const open1 = nano::open_block_builder{}.make_block ().account (key1.pub).source (send1->hash ()).representative (key1.pub).sign (key1.prv, key1.pub).work (*system.work.generate (key1.pub)).build ();
+	auto const open1 = nano::open_block_builder{}.make_block ().account (key1.pub).source (send1->hash ()).representative (key1.pub).sign (key1.prv, key1.pub).work (system.work_generate (key1.pub)).build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (open1));
 
 	nano::keypair key2;
@@ -492,7 +492,7 @@ TEST (election, quorum_minimum_update_weight_before_quorum_checks)
 					   .destination (key2.pub)
 					   .balance (3)
 					   .sign (key1.prv, key1.pub)
-					   .work (*system.work.generate (open1->hash ()))
+					   .work (system.work_generate (open1->hash ()))
 					   .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (send2));
 	ASSERT_TIMELY_EQ (5s, node1.ledger.block_count (), 4);
@@ -539,7 +539,7 @@ TEST (election, continuous_voting)
 				 .destination (key1.pub)
 				 .balance (node1.balance (nano::dev::genesis_key.pub) / 10 * 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_TRUE (nano::test::process (node1, { send1 }));
@@ -553,7 +553,7 @@ TEST (election, continuous_voting)
 				 .destination (key1.pub)
 				 .balance (node1.balance (nano::dev::genesis_key.pub) - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 
 	ASSERT_TRUE (nano::test::process (node1, { send2 }));
@@ -589,7 +589,7 @@ eviction_fixture setup_evicted_fork (nano::test::system & system, nano::node & n
 					.balance (nano::dev::constants.genesis_amount - rep_weight)
 					.link (rep_key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (nano::dev::genesis->hash ()))
+					.work (system.work_generate (nano::dev::genesis->hash ()))
 					.build ();
 	auto open_rep = builder.make_block ()
 					.account (rep_key.pub)
@@ -598,7 +598,7 @@ eviction_fixture setup_evicted_fork (nano::test::system & system, nano::node & n
 					.balance (rep_weight)
 					.link (send_rep->hash ())
 					.sign (rep_key.prv, rep_key.pub)
-					.work (*system.work.generate (rep_key.pub))
+					.work (system.work_generate (rep_key.pub))
 					.build ();
 	EXPECT_EQ (nano::block_status::progress, node.process (send_rep));
 	EXPECT_EQ (nano::block_status::progress, node.process (open_rep));
@@ -619,7 +619,7 @@ eviction_fixture setup_evicted_fork (nano::test::system & system, nano::node & n
 		.balance (balance - amount)
 		.link (destination.pub)
 		.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-		.work (*system.work.generate (send_rep->hash ()))
+		.work (system.work_generate (send_rep->hash ()))
 		.build ();
 	};
 	for (auto i = 0; i < 10; ++i)

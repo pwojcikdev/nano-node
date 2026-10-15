@@ -25,7 +25,7 @@ std::shared_ptr<nano::block> test_block (nano::test::system & system)
 				.destination (nano::keypair ().pub)
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	send->sideband_set ({});
 	return send;

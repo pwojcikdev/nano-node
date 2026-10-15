@@ -113,7 +113,7 @@ TEST (rpc, account_balance)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));
@@ -1581,7 +1581,7 @@ TEST (rpc, process_block_async)
 					  .balance (nano::dev::constants.genesis_amount - 100)
 					  .link (nano::dev::genesis_key.pub)
 					  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					  .work (*system.work.generate (latest))
+					  .work (system.work_generate (latest))
 					  .build ();
 	std::string json1;
 	state_send->serialize_json (json1);
@@ -6150,7 +6150,7 @@ TEST (rpc, unchecked)
 				.balance (1)
 				.link (key.pub)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	auto open2 = builder
 				 .state ()
@@ -6160,7 +6160,7 @@ TEST (rpc, unchecked)
 				 .balance (2)
 				 .link (key.pub)
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (key.pub))
+				 .work (system.work_generate (key.pub))
 				 .build ();
 	node.process_active (open);
 	node.process_active (open2);
@@ -6202,7 +6202,7 @@ TEST (rpc, unchecked_get)
 				.balance (1)
 				.link (key.pub)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	node.process_active (open);
 	// Waits for the open block to get saved in the database
@@ -6241,7 +6241,7 @@ TEST (rpc, unchecked_clear)
 				.balance (1)
 				.link (key.pub)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	node.process_active (open);
 	boost::property_tree::ptree request{};
@@ -6642,7 +6642,7 @@ TEST (rpc, block_confirmed)
 					 .destination (key.pub)
 					 .balance (300)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (latest))
+					 .work (system.work_generate (latest))
 					 .build ();
 		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send1));
 
@@ -6652,7 +6652,7 @@ TEST (rpc, block_confirmed)
 					 .representative (nano::dev::genesis_key.pub)
 					 .account (key.pub)
 					 .sign (key.prv, key.pub)
-					 .work (*system.work.generate (key.pub))
+					 .work (system.work_generate (key.pub))
 					 .build ();
 		ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open1));
 	}
@@ -6670,7 +6670,7 @@ TEST (rpc, block_confirmed)
 				.destination (key.pub)
 				.balance (10)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.ledger.process (node.ledger.tx_begin_write (), send));
 	nano::test::confirm (node.ledger, send);
@@ -6955,7 +6955,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build (); // to opened account
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));
 	auto send2 = builder
@@ -6966,7 +6966,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .link (key2.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build (); // to unopened account (pending)
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
 	auto send3 = builder
@@ -6977,7 +6977,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 3)
 				 .link (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build (); // to burn (0)
 	ASSERT_EQ (nano::block_status::progress, node.process (send3));
 	nano::account max_account (std::numeric_limits<nano::uint256_t>::max ());
@@ -6989,7 +6989,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 4)
 				 .link (max_account)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send3->hash ()))
+				 .work (system.work_generate (send3->hash ()))
 				 .build (); // to max account
 	ASSERT_EQ (nano::block_status::progress, node.process (send4));
 	auto open = builder
@@ -7000,7 +7000,7 @@ TEST (rpc, epoch_upgrade)
 				.balance (1)
 				.link (send1->hash ())
 				.sign (key1.prv, key1.pub)
-				.work (*system.work.generate (key1.pub))
+				.work (system.work_generate (key1.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 	// Check accounts epochs
@@ -7046,7 +7046,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 5)
 				 .link (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (genesis_latest))
+				 .work (system.work_generate (genesis_latest))
 				 .build (); // to burn (0)
 	ASSERT_EQ (nano::block_status::progress, node.process (send5));
 	auto send6 = builder
@@ -7057,7 +7057,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (nano::dev::constants.genesis_amount - 6)
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send5->hash ()))
+				 .work (system.work_generate (send5->hash ()))
 				 .build (); // to key1 (again)
 	ASSERT_EQ (nano::block_status::progress, node.process (send6));
 	auto key1_latest (node.latest (key1.pub));
@@ -7069,7 +7069,7 @@ TEST (rpc, epoch_upgrade)
 				 .balance (0)
 				 .link (key3.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1_latest))
+				 .work (system.work_generate (key1_latest))
 				 .build (); // to key3
 	ASSERT_EQ (nano::block_status::progress, node.process (send7));
 	{
@@ -7118,7 +7118,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build (); // to opened account
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));
 	auto send2 = builder
@@ -7129,7 +7129,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .link (key2.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build (); // to unopened account (pending)
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
 	auto send3 = builder
@@ -7140,7 +7140,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 3)
 				 .link (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build (); // to burn (0)
 	ASSERT_EQ (nano::block_status::progress, node.process (send3));
 	nano::account max_account (std::numeric_limits<nano::uint256_t>::max ());
@@ -7152,7 +7152,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 4)
 				 .link (max_account)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send3->hash ()))
+				 .work (system.work_generate (send3->hash ()))
 				 .build (); // to max account
 	ASSERT_EQ (nano::block_status::progress, node.process (send4));
 	auto open = builder
@@ -7163,7 +7163,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				.balance (1)
 				.link (send1->hash ())
 				.sign (key1.prv, key1.pub)
-				.work (*system.work.generate (key1.pub))
+				.work (system.work_generate (key1.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 	// Check accounts epochs
@@ -7210,7 +7210,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 5)
 				 .link (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (genesis_latest))
+				 .work (system.work_generate (genesis_latest))
 				 .build (); // to burn (0)
 	ASSERT_EQ (nano::block_status::progress, node.process (send5));
 	auto send6 = builder
@@ -7221,7 +7221,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (nano::dev::constants.genesis_amount - 6)
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send5->hash ()))
+				 .work (system.work_generate (send5->hash ()))
 				 .build (); // to key1 (again)
 	ASSERT_EQ (nano::block_status::progress, node.process (send6));
 	auto key1_latest (node.latest (key1.pub));
@@ -7233,7 +7233,7 @@ TEST (rpc, epoch_upgrade_multithreaded)
 				 .balance (0)
 				 .link (key3.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1_latest))
+				 .work (system.work_generate (key1_latest))
 				 .build (); // to key3
 	ASSERT_EQ (nano::block_status::progress, node.process (send7));
 	{
@@ -7652,7 +7652,7 @@ TEST (rpc, confirmation_active)
 				 .destination (nano::public_key ())
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder
 				 .send ()
@@ -7660,7 +7660,7 @@ TEST (rpc, confirmation_active)
 				 .destination (nano::public_key ())
 				 .balance (nano::dev::constants.genesis_amount - 200)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	nano::test::process (node1, { send1, send2 });
 	ASSERT_TRUE (nano::test::start_elections (system, node1, { send1, send2 }));
@@ -7705,7 +7705,7 @@ TEST (rpc, confirmation_info)
 				.representative (nano::dev::genesis_key.pub)
 				.balance (nano::dev::constants.genesis_amount - 10000 * nano::Knano_ratio)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (node.latest (nano::dev::genesis_key.pub)))
+				.work (system.work_generate (node.latest (nano::dev::genesis_key.pub)))
 				.build ();
 	node.process_active (send);
 
@@ -7779,7 +7779,7 @@ TEST (rpc, confirmation_info_empty)
 				.destination (nano::public_key ())
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	node1.process_active (send);
 	ASSERT_TIMELY (5s, !node1.active.empty ());
@@ -7819,7 +7819,7 @@ TEST (rpc, election_statistics)
 				 .destination (nano::public_key ())
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	node1.process_active (send1);
 	ASSERT_TIMELY_EQ (5s, node1.active.size (), 1);

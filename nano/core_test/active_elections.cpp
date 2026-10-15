@@ -66,7 +66,7 @@ TEST (active_elections, confirm_election_by_request)
 				 .link (nano::public_key ())
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// Process send1 locally on node1
@@ -136,7 +136,7 @@ TEST (active_elections, confirm_frontier)
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.link (nano::public_key ())
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	{
@@ -198,7 +198,7 @@ TEST (active_elections, confirm_fork)
 				 .balance (nano::dev::constants.genesis_amount - 100) // –100 RAW
 				 .link (dest.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	auto fork2 = builder.make_block ()
@@ -208,7 +208,7 @@ TEST (active_elections, confirm_fork)
 				 .balance (nano::dev::constants.genesis_amount - 200) // –200 RAW
 				 .link (dest.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// Inject both forks live; they’ll merge into a single election
@@ -251,7 +251,7 @@ TEST (active_elections, confirm_fork_cache)
 				 .balance (nano::dev::constants.genesis_amount - 100) // –100 RAW
 				 .link (dest.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// Inject fork1 into the fork cache, this block is without sideband
@@ -299,7 +299,7 @@ TEST (active_elections, fork_cached_before_publish)
 		.balance (nano::dev::constants.genesis_amount - 1)
 		.link (destination.pub)
 		.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-		.work (*system.work.generate (nano::dev::genesis->hash ()))
+		.work (system.work_generate (nano::dev::genesis->hash ()))
 		.build ();
 	};
 	auto send = make_send (key1);
@@ -366,7 +366,7 @@ TEST (active_elections, fork_during_election_start)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		latest = send->hash ();
 		sends.push_back (send);
@@ -389,7 +389,7 @@ TEST (active_elections, fork_during_election_start)
 							  .balance (1)
 							  .link (sends[n]->hash ())
 							  .sign (key.prv, key.pub)
-							  .work (*system.work.generate (key.pub))
+							  .work (system.work_generate (key.pub))
 							  .build ());
 		}
 		roots.push_back (blocks.back ()->qualified_root ());
@@ -453,7 +453,7 @@ TEST (active_elections, DISABLED_keep_local)
 						  .balance (node.config.receive_minimum.number ())
 						  .link (send1->hash ())
 						  .sign (key1.prv, key1.pub)
-						  .work (*system.work.generate (key1.pub))
+						  .work (system.work_generate (key1.pub))
 						  .build ();
 	const auto receive2 = builder.make_block ()
 						  .account (key2.pub)
@@ -462,7 +462,7 @@ TEST (active_elections, DISABLED_keep_local)
 						  .balance (node.config.receive_minimum.number ())
 						  .link (send2->hash ())
 						  .sign (key2.prv, key2.pub)
-						  .work (*system.work.generate (key2.pub))
+						  .work (system.work_generate (key2.pub))
 						  .build ();
 	const auto receive3 = builder.make_block ()
 						  .account (key3.pub)
@@ -471,7 +471,7 @@ TEST (active_elections, DISABLED_keep_local)
 						  .balance (node.config.receive_minimum.number ())
 						  .link (send3->hash ())
 						  .sign (key3.prv, key3.pub)
-						  .work (*system.work.generate (key3.pub))
+						  .work (system.work_generate (key3.pub))
 						  .build ();
 	node.process_active (receive1);
 	node.process_active (receive2);
@@ -493,7 +493,7 @@ TEST (active_elections, cached_vote_basic)
 				.destination (key.pub)
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 	auto vote = nano::test::make_final_vote (nano::dev::genesis_key, { send });
 	node.vote_processor.vote (vote, std::make_shared<nano::transport::inproc::channel> (node, node));
@@ -516,7 +516,7 @@ TEST (active_elections, cached_vote_non_final)
 				.destination (nano::keypair{}.pub)
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	// Non-final vote
@@ -546,7 +546,7 @@ TEST (active_elections, cached_vote_fork)
 				 .destination (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 
 	auto send2 = builder.make_block ()
@@ -554,7 +554,7 @@ TEST (active_elections, cached_vote_fork)
 				 .destination (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 200)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 
 	auto const vote = nano::test::make_final_vote (nano::dev::genesis_key, { send1 });
@@ -586,7 +586,7 @@ TEST (active_elections, cached_vote_existing)
 				.destination (key.pub)
 				.balance (nano::dev::constants.genesis_amount - 100 * nano::Knano_ratio)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 	auto open = builder.state ()
 				.account (key.pub)
@@ -595,7 +595,7 @@ TEST (active_elections, cached_vote_existing)
 				.balance (100 * nano::Knano_ratio)
 				.link (send->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.ledger.process (node.ledger.tx_begin_write (), send));
 	ASSERT_EQ (nano::block_status::progress, node.ledger.process (node.ledger.tx_begin_write (), open));
@@ -640,7 +640,7 @@ TEST (active_elections, cached_vote_multiple)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100 * nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	auto send2 = builder.send ()
@@ -648,7 +648,7 @@ TEST (active_elections, cached_vote_multiple)
 				 .destination (key1.pub)
 				 .balance (100 * nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 
 	auto open = builder.state ()
@@ -658,7 +658,7 @@ TEST (active_elections, cached_vote_multiple)
 				.balance (100 * nano::Knano_ratio)
 				.link (send1->hash ())
 				.sign (key1.prv, key1.pub)
-				.work (*system.work.generate (key1.pub))
+				.work (system.work_generate (key1.pub))
 				.build ();
 
 	// put the blocks in the ledger without triggering an election
@@ -698,14 +698,14 @@ TEST (active_elections, cached_vote_election_start)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - amount)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 	auto send2 = send_block_builder.make_block ()
 				 .previous (send1->hash ())
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2 * amount)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	auto open1 = state_block_builder.make_block ()
 				 .account (key1.pub)
@@ -714,7 +714,7 @@ TEST (active_elections, cached_vote_election_start)
 				 .balance (amount)
 				 .link (send1->hash ())
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 	auto open2 = state_block_builder.make_block ()
 				 .account (key2.pub)
@@ -723,7 +723,7 @@ TEST (active_elections, cached_vote_election_start)
 				 .balance (amount)
 				 .link (send2->hash ())
 				 .sign (key2.prv, key2.pub)
-				 .work (*system.work.generate (key2.pub))
+				 .work (system.work_generate (key2.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
@@ -738,14 +738,14 @@ TEST (active_elections, cached_vote_election_start)
 				 .destination (nano::keypair ().pub)
 				 .balance (send2->balance_field ().value ().number () - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 	auto send4 = send_block_builder.make_block ()
 				 .previous (send3->hash ())
 				 .destination (nano::keypair ().pub)
 				 .balance (send3->balance_field ().value ().number () - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send3->hash ()))
+				 .work (system.work_generate (send3->hash ()))
 				 .build ();
 
 	// Inactive votes
@@ -801,7 +801,7 @@ TEST (active_elections, vote_replays)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// create open block for key receing Knano_ratio raw
@@ -812,7 +812,7 @@ TEST (active_elections, vote_replays)
 				 .balance (nano::Knano_ratio)
 				 .link (send1->hash ())
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (key.pub))
+				 .work (system.work_generate (key.pub))
 				 .build ();
 
 	// wait for elections objects to appear in the AEC
@@ -848,7 +848,7 @@ TEST (active_elections, vote_replays)
 				 .balance (nano::Knano_ratio - 1)
 				 .link (key.pub)
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (open1->hash ()))
+				 .work (system.work_generate (open1->hash ()))
 				 .build ();
 	nano::test::process (node, { send2 });
 	ASSERT_TRUE (nano::test::start_elections (system, node, { send2 }));
@@ -949,14 +949,14 @@ TEST (active_elections, erase_seals_live_election)
 				.destination (key.pub)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto fork = builder.make_block ()
 				.previous (nano::dev::genesis->hash ())
 				.destination (key.pub)
 				.balance (nano::dev::constants.genesis_amount - 2)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	node.process_active (send);
 	std::shared_ptr<nano::election> election;
@@ -995,7 +995,7 @@ TEST (active_elections, republish_winner)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	node1.process_active (send1);
@@ -1012,7 +1012,7 @@ TEST (active_elections, republish_winner)
 					.balance (nano::dev::constants.genesis_amount - 1 - i)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (nano::dev::genesis->hash ()))
+					.work (system.work_generate (nano::dev::genesis->hash ()))
 					.build ();
 		node1.process_active (fork);
 		ASSERT_TIMELY (5s, node1.active.active (*fork));
@@ -1028,7 +1028,7 @@ TEST (active_elections, republish_winner)
 				.balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	node1.process_active (fork);
@@ -1061,7 +1061,7 @@ TEST (active_elections, fork_filter_cleanup)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 
 	std::vector<uint8_t> send_block_bytes{};
@@ -1080,7 +1080,7 @@ TEST (active_elections, fork_filter_cleanup)
 					.balance (nano::dev::constants.genesis_amount - 1 - i)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest_hash))
+					.work (system.work_generate (latest_hash))
 					.build ();
 
 		node1.process_active (fork);
@@ -1151,7 +1151,7 @@ TEST (active_elections, fork_replacement_tally)
 					.balance (balance)
 					.link (keys[i].pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		node1.process_active (send);
 		latest = send->hash ();
@@ -1162,7 +1162,7 @@ TEST (active_elections, fork_replacement_tally)
 					.balance (amount + i)
 					.link (send->hash ())
 					.sign (keys[i].prv, keys[i].pub)
-					.work (*system.work.generate (keys[i].pub))
+					.work (system.work_generate (keys[i].pub))
 					.build ();
 		node1.process_active (open);
 		// Confirmation
@@ -1179,7 +1179,7 @@ TEST (active_elections, fork_replacement_tally)
 					 .balance (balance - 2 * nano::Knano_ratio)
 					 .link (key.pub)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (latest))
+					 .work (system.work_generate (latest))
 					 .build ();
 
 	// Forks without votes
@@ -1193,7 +1193,7 @@ TEST (active_elections, fork_replacement_tally)
 					.balance (balance - nano::Knano_ratio - i)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		node1.process_active (fork);
 
@@ -1215,7 +1215,7 @@ TEST (active_elections, fork_replacement_tally)
 					.balance (balance - 1 - i)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		auto vote = nano::test::make_vote (keys[i], { fork }, 0, 0);
 		node1.vote_processor.vote (vote, std::make_shared<nano::transport::inproc::channel> (node1, node1));
@@ -1311,7 +1311,7 @@ TEST (active_elections, confirm_new)
 				.destination (nano::public_key ())
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	node1.process_active (send);
 	ASSERT_TIMELY_EQ (5s, 1, node1.active.size ());
@@ -1342,7 +1342,7 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 				.balance (nano::dev::constants.genesis_amount - 100)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto fork = builder.make_block ()
 				.account (nano::dev::genesis_key.pub)
@@ -1351,7 +1351,7 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 				.balance (nano::dev::constants.genesis_amount - 200)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto vote_fork = nano::test::make_final_vote (nano::dev::genesis_key, { fork });
 
@@ -1388,7 +1388,7 @@ TEST (active_elections, activate_account_chain)
 				.link (nano::dev::genesis_key.pub)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto send2 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -1397,7 +1397,7 @@ TEST (active_elections, activate_account_chain)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send->hash ()))
+				 .work (system.work_generate (send->hash ()))
 				 .build ();
 	auto send3 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -1406,7 +1406,7 @@ TEST (active_elections, activate_account_chain)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 3)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 	auto open = builder.make_block ()
 				.account (key.pub)
@@ -1415,7 +1415,7 @@ TEST (active_elections, activate_account_chain)
 				.link (send2->hash ())
 				.balance (1)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	auto receive = builder.make_block ()
 				   .account (key.pub)
@@ -1424,7 +1424,7 @@ TEST (active_elections, activate_account_chain)
 				   .link (send3->hash ())
 				   .balance (2)
 				   .sign (key.prv, key.pub)
-				   .work (*system.work.generate (open->hash ()))
+				   .work (system.work_generate (open->hash ()))
 				   .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
@@ -1480,7 +1480,7 @@ TEST (active_elections, activate_inactive)
 				.link (key.pub)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto send2 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -1489,7 +1489,7 @@ TEST (active_elections, activate_inactive)
 				 .link (nano::keypair ().pub)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send->hash ()))
+				 .work (system.work_generate (send->hash ()))
 				 .build ();
 	auto open = builder.make_block ()
 				.account (key.pub)
@@ -1498,7 +1498,7 @@ TEST (active_elections, activate_inactive)
 				.link (send->hash ())
 				.balance (1)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
@@ -1535,7 +1535,7 @@ TEST (active_elections, list_active)
 				.link (nano::dev::genesis_key.pub)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
@@ -1547,7 +1547,7 @@ TEST (active_elections, list_active)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send->hash ()))
+				 .work (system.work_generate (send->hash ()))
 				 .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (send2));
@@ -1559,7 +1559,7 @@ TEST (active_elections, list_active)
 				.link (send2->hash ())
 				.balance (1)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
@@ -1591,7 +1591,7 @@ TEST (active_elections, vacancy)
 				.link (nano::dev::genesis_key.pub)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	node.active.vacancy_updated.add ([&updated] () {
 		updated = true;
@@ -1750,7 +1750,7 @@ TEST (active_elections, broadcast_block_on_activation)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	// Adds a block to the first node
 	node1.process_active (send1);
@@ -1784,7 +1784,7 @@ TEST (active_elections, stale_election)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	std::atomic<bool> stale_detected{ false };
@@ -1870,7 +1870,7 @@ TEST (active_elections, transition_optimistic_to_priority)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .link (nano::keypair{}.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_TRUE (nano::test::process (node, { block }));
@@ -1911,7 +1911,7 @@ TEST (active_elections, transition_hinted_to_priority)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .link (nano::keypair{}.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_TRUE (nano::test::process (node, { block }));

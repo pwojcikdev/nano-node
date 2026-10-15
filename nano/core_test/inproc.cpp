@@ -37,7 +37,7 @@ TEST (inproc, delivers_repeats)
 				 .destination (nano::dev::genesis_key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish const publish{ nano::dev::network_params.network, block };
 	channel.send (publish, nano::transport::traffic_type::test);

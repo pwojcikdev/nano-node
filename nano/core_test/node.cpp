@@ -195,21 +195,21 @@ TEST (node, send_out_of_order)
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .previous (send1->hash ())
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - 2 * node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	auto send3 = builder.make_block ()
 				 .previous (send2->hash ())
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - 3 * node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 	node1.process_active (send3);
 	node1.process_active (send2);
@@ -236,7 +236,7 @@ TEST (node, quick_confirm)
 				.destination (key.pub)
 				.balance (delta + 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (previous))
+				.work (system.work_generate (previous))
 				.build ();
 	node1.process_active (send);
 	ASSERT_TIMELY (10s, !node1.balance (key.pub).is_zero ());
@@ -257,7 +257,7 @@ TEST (node, node_receive_quorum)
 				.destination (key.pub)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (previous))
+				.work (system.work_generate (previous))
 				.build ();
 	node1.process_active (send);
 	ASSERT_TIMELY (10s, node1.block_or_pruned_exists (send->hash ()));
@@ -609,7 +609,7 @@ TEST (node, fork_publish_inactive)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	auto send2 = builder.make_block ()
@@ -667,14 +667,14 @@ TEST (node, fork_keep)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .previous (nano::dev::genesis->hash ())
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	node1.process_active (send1);
 	node2.process_active (builder.make_block ().from (*send1).build ());
@@ -728,7 +728,7 @@ TEST (node, fork_flip)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish publish1{ nano::dev::network_params.network, send1 };
 	nano::keypair key2;
@@ -737,7 +737,7 @@ TEST (node, fork_flip)
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish publish2{ nano::dev::network_params.network, send2 };
 	node1.inbound (publish1, nano::test::fake_channel (node1));
@@ -794,7 +794,7 @@ TEST (node, fork_multi_flip)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::keypair key2;
 	auto send2 = builder.make_block ()
@@ -802,14 +802,14 @@ TEST (node, fork_multi_flip)
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send3 = builder.make_block ()
 				 .previous (send2->hash ())
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (node1.ledger.tx_begin_write (), send1));
 	// Node2 has two blocks that will be rolled back by node1's vote
@@ -864,7 +864,7 @@ TEST (node, fork_bootstrap_flip)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 	nano::keypair key2;
 	auto send2 = builder.make_block ()
@@ -872,7 +872,7 @@ TEST (node, fork_bootstrap_flip)
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 	// Insert but don't rebroadcast, simulating settled blocks
 	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (node1.ledger.tx_begin_write (), send1));
@@ -914,7 +914,7 @@ TEST (node, fork_open)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish publish1{ nano::dev::network_params.network, send1 };
 	auto channel1 = std::make_shared<nano::transport::fake::channel> (node);
@@ -934,7 +934,7 @@ TEST (node, fork_open)
 				 .representative (1)
 				 .account (key1.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 	nano::messages::publish publish2{ nano::dev::network_params.network, open1 };
 	node.inbound (publish2, channel1);
@@ -946,7 +946,7 @@ TEST (node, fork_open)
 				 .representative (2)
 				 .account (key1.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 	nano::messages::publish publish3{ nano::dev::network_params.network, open2 };
 	node.inbound (publish3, channel1);
@@ -993,7 +993,7 @@ TEST (node, fork_open_flip)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	node1.process_active (send1);
 
@@ -1004,7 +1004,7 @@ TEST (node, fork_open_flip)
 				 .representative (rep1.pub)
 				 .account (key1.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 
 	// create a fork of block open1, this block will lose the election
@@ -1013,7 +1013,7 @@ TEST (node, fork_open_flip)
 				 .representative (rep2.pub)
 				 .account (key1.pub)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 	ASSERT_FALSE (*open1 == *open2);
 
@@ -1104,7 +1104,7 @@ TEST (node, fork_no_vote_quorum)
 				 .balance ((nano::dev::constants.genesis_amount / 4) - (node1.config.receive_minimum.number () * 2))
 				 .link (key1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (block->hash ()))
+				 .work (system.work_generate (block->hash ()))
 				 .build ();
 	nano::test::process (node1, { send1 });
 	nano::test::process (node2, { send1 });
@@ -1115,7 +1115,7 @@ TEST (node, fork_no_vote_quorum)
 				 .destination (key2)
 				 .balance ((nano::dev::constants.genesis_amount / 4) - (node1.config.receive_minimum.number () * 2))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (block->hash ()))
+				 .work (system.work_generate (block->hash ()))
 				 .build ();
 	auto key3_result = system.wallet (1).fetch_prv (key1);
 	ASSERT_TRUE (key3_result);
@@ -1316,42 +1316,42 @@ TEST (node, DISABLED_broadcast_elected)
 						.destination (rep_big.pub)
 						.balance (nano::Knano_ratio * 5)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (nano::dev::genesis->hash ()))
+						.work (system.work_generate (nano::dev::genesis->hash ()))
 						.build ();
 		auto open_big = builder.open ()
 						.source (fund_big->hash ())
 						.representative (rep_big.pub)
 						.account (rep_big.pub)
 						.sign (rep_big.prv, rep_big.pub)
-						.work (*system.work.generate (rep_big.pub))
+						.work (system.work_generate (rep_big.pub))
 						.build ();
 		auto fund_small = builder.send ()
 						  .previous (fund_big->hash ())
 						  .destination (rep_small.pub)
 						  .balance (nano::Knano_ratio * 2)
 						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						  .work (*system.work.generate (fund_big->hash ()))
+						  .work (system.work_generate (fund_big->hash ()))
 						  .build ();
 		auto open_small = builder.open ()
 						  .source (fund_small->hash ())
 						  .representative (rep_small.pub)
 						  .account (rep_small.pub)
 						  .sign (rep_small.prv, rep_small.pub)
-						  .work (*system.work.generate (rep_small.pub))
+						  .work (system.work_generate (rep_small.pub))
 						  .build ();
 		auto fund_other = builder.send ()
 						  .previous (fund_small->hash ())
 						  .destination (rep_other.pub)
 						  .balance (nano::Knano_ratio)
 						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						  .work (*system.work.generate (fund_small->hash ()))
+						  .work (system.work_generate (fund_small->hash ()))
 						  .build ();
 		auto open_other = builder.open ()
 						  .source (fund_other->hash ())
 						  .representative (rep_other.pub)
 						  .account (rep_other.pub)
 						  .sign (rep_other.prv, rep_other.pub)
-						  .work (*system.work.generate (rep_other.pub))
+						  .work (system.work_generate (rep_other.pub))
 						  .build ();
 		ASSERT_EQ (nano::block_status::progress, node0.ledger.process (transaction0, fund_big));
 		ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction1, fund_big));
@@ -1441,14 +1441,14 @@ TEST (node, rep_self_vote)
 					.destination (rep_big.pub)
 					.balance (nano::uint128_t{ "0xb0000000000000000000000000000000" })
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (nano::dev::genesis->hash ()))
+					.work (system.work_generate (nano::dev::genesis->hash ()))
 					.build ();
 	auto open_big = builder.open ()
 					.source (fund_big->hash ())
 					.representative (rep_big.pub)
 					.account (rep_big.pub)
 					.sign (rep_big.prv, rep_big.pub)
-					.work (*system.work.generate (rep_big.pub))
+					.work (system.work_generate (rep_big.pub))
 					.build ();
 	ASSERT_EQ (nano::block_status::progress, node0.process (fund_big));
 	ASSERT_EQ (nano::block_status::progress, node0.process (open_big));
@@ -1470,7 +1470,7 @@ TEST (node, rep_self_vote)
 				  .destination (rep_big.pub)
 				  .balance (nano::uint128_t ("0x60000000000000000000000000000000"))
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (fund_big->hash ()))
+				  .work (system.work_generate (fund_big->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node0.process (block0));
 
@@ -1545,21 +1545,21 @@ TEST (node, bootstrap_fork_open)
 				 .destination (key0.pub)
 				 .balance (nano::dev::constants.genesis_amount - 500)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto open0 = builder.open ()
 				 .source (send0->hash ())
 				 .representative (1)
 				 .account (key0.pub)
 				 .sign (key0.prv, key0.pub)
-				 .work (*system.work.generate (key0.pub))
+				 .work (system.work_generate (key0.pub))
 				 .build ();
 	auto open1 = builder.open ()
 				 .source (send0->hash ())
 				 .representative (2)
 				 .account (key0.pub)
 				 .sign (key0.prv, key0.pub)
-				 .work (*system.work.generate (key0.pub))
+				 .work (system.work_generate (key0.pub))
 				 .build ();
 
 	// Both know about send0
@@ -1643,7 +1643,7 @@ TEST (node, unconfirmed_send)
 				 .balance (nano::nano_ratio)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (key2.prv, key2.pub)
-				 .work (*system.work.generate (recv1->hash ()))
+				 .work (system.work_generate (recv1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node2.process (send2));
 
@@ -2069,14 +2069,14 @@ TEST (node, vote_republish)
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .previous (nano::dev::genesis->hash ())
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number () * 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// process send1 first, this will make sure send1 goes into the ledger and an election is started
@@ -2127,7 +2127,7 @@ TEST (node, vote_by_hash_bundle)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	blocks.push_back (block);
 	ASSERT_EQ (nano::block_status::progress, node.ledger.process (node.ledger.tx_begin_write (), blocks.back ()));
@@ -2138,7 +2138,7 @@ TEST (node, vote_by_hash_bundle)
 					 .previous (blocks.back ()->hash ())
 					 .balance (nano::dev::constants.genesis_amount - i)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (blocks.back ()->hash ()))
+					 .work (system.work_generate (blocks.back ()->hash ()))
 					 .build ();
 		blocks.push_back (block);
 		ASSERT_EQ (nano::block_status::progress, node.ledger.process (node.ledger.tx_begin_write (), blocks.back ()));
@@ -2186,14 +2186,14 @@ TEST (node, vote_by_hash_republish)
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .previous (nano::dev::genesis->hash ())
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number () * 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// give block send1 to node1 and check that an election for send1 starts on both nodes
@@ -2236,7 +2236,7 @@ TEST (node, DISABLED_vote_by_hash_epoch_block_republish)
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto epoch1 = nano::state_block_builder ()
 				  .account (nano::dev::genesis_key.pub)
@@ -2245,7 +2245,7 @@ TEST (node, DISABLED_vote_by_hash_epoch_block_republish)
 				  .balance (nano::dev::constants.genesis_amount)
 				  .link (node1.ledger.epoch_link (nano::epoch::epoch_1))
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (nano::dev::genesis->hash ()))
+				  .work (system.work_generate (nano::dev::genesis->hash ()))
 				  .build ();
 	node1.process_active (send1);
 	ASSERT_TIMELY (5s, node2.active.active (*send1));
@@ -2288,7 +2288,7 @@ TEST (node, epoch_conflict_confirm)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	auto open = builder.make_block ()
 				.account (key.pub)
@@ -2297,7 +2297,7 @@ TEST (node, epoch_conflict_confirm)
 				.balance (1)
 				.link (send->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	auto change = builder.make_block ()
 				  .account (key.pub)
@@ -2306,7 +2306,7 @@ TEST (node, epoch_conflict_confirm)
 				  .balance (1)
 				  .link (0)
 				  .sign (key.prv, key.pub)
-				  .work (*system.work.generate (open->hash ()))
+				  .work (system.work_generate (open->hash ()))
 				  .build ();
 	auto send2 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -2315,7 +2315,7 @@ TEST (node, epoch_conflict_confirm)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .link (open->hash ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send->hash ()))
+				 .work (system.work_generate (send->hash ()))
 				 .build ();
 	auto epoch_open = builder.make_block ()
 					  .account (change->root ().as_account ())
@@ -2324,7 +2324,7 @@ TEST (node, epoch_conflict_confirm)
 					  .balance (0)
 					  .link (node0.ledger.epoch_link (nano::epoch::epoch_1))
 					  .sign (epoch_signer.prv, epoch_signer.pub)
-					  .work (*system.work.generate (open->hash ()))
+					  .work (system.work_generate (open->hash ()))
 					  .build ();
 
 	// Process initial blocks
@@ -2379,14 +2379,14 @@ TEST (node, DISABLED_fork_invalid_block_signature)
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number ())
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .previous (nano::dev::genesis->hash ())
 				 .destination (key2.pub)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.receive_minimum.number () * 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2_corrupt (std::make_shared<nano::send_block> (*send2));
 	send2_corrupt->signature = nano::signature (123);
@@ -2417,7 +2417,7 @@ TEST (node, fork_election_invalid_block_signature)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 	auto send2 = builder.state ()
@@ -2426,7 +2426,7 @@ TEST (node, fork_election_invalid_block_signature)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				 .link (nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .build ();
 	auto send3 = builder.state ()
@@ -2435,7 +2435,7 @@ TEST (node, fork_election_invalid_block_signature)
 				 .representative (nano::dev::genesis_key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				 .link (nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, 0) // Invalid signature
 				 .build ();
 
@@ -2601,7 +2601,7 @@ TEST (node, confirm_back)
 				 .destination (key.pub)
 				 .balance (genesis_start_balance - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::state_block_builder builder;
 	auto open = builder.make_block ()
@@ -2611,7 +2611,7 @@ TEST (node, confirm_back)
 				.balance (1)
 				.link (send1->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	auto send2 = builder.make_block ()
 				 .account (key.pub)
@@ -2620,7 +2620,7 @@ TEST (node, confirm_back)
 				 .balance (0)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (open->hash ()))
+				 .work (system.work_generate (open->hash ()))
 				 .build ();
 	node.process_active (send1);
 	node.process_active (open);
@@ -2874,7 +2874,7 @@ TEST (node, rollback_vote_self)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - (nano::dev::constants.genesis_amount / 2))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	auto open = builder.make_block ()
@@ -2884,7 +2884,7 @@ TEST (node, rollback_vote_self)
 				.link (send1->hash ())
 				.balance (nano::dev::constants.genesis_amount / 2)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	// send 1 raw
@@ -2894,7 +2894,7 @@ TEST (node, rollback_vote_self)
 				 .balance (send1->balance_field ().value ().number () - 1)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 
 	// fork of send2 block
@@ -2968,7 +2968,7 @@ TEST (node, rollback_gap_source)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	// Side a of a forked open block receiving from send1
 	// This is a losing block
@@ -2979,7 +2979,7 @@ TEST (node, rollback_gap_source)
 				  .link (send1->hash ())
 				  .balance (1)
 				  .sign (key.prv, key.pub)
-				  .work (*system.work.generate (key.pub))
+				  .work (system.work_generate (key.pub))
 				  .build ();
 	auto send2 = builder.make_block ()
 				 .from (*send1)
@@ -2987,7 +2987,7 @@ TEST (node, rollback_gap_source)
 				 .balance (send1->balance_field ().value ().number () - 1)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	// Side b of a forked open block receiving from send2.
 	// This is the winning block
@@ -3040,7 +3040,7 @@ TEST (node, dependency_graph)
 					 .link (key1.pub)
 					 .balance (nano::dev::constants.genesis_amount - 1)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (nano::dev::genesis->hash ()))
+					 .work (system.work_generate (nano::dev::genesis->hash ()))
 					 .build ();
 	// Receive from genesis
 	auto key1_open = builder.make_block ()
@@ -3050,7 +3050,7 @@ TEST (node, dependency_graph)
 					 .link (gen_send1->hash ())
 					 .balance (1)
 					 .sign (key1.prv, key1.pub)
-					 .work (*system.work.generate (key1.pub))
+					 .work (system.work_generate (key1.pub))
 					 .build ();
 	// Send to genesis
 	auto key1_send1 = builder.make_block ()
@@ -3060,7 +3060,7 @@ TEST (node, dependency_graph)
 					  .link (nano::dev::genesis_key.pub)
 					  .balance (0)
 					  .sign (key1.prv, key1.pub)
-					  .work (*system.work.generate (key1_open->hash ()))
+					  .work (system.work_generate (key1_open->hash ()))
 					  .build ();
 	// Receive from key1
 	auto gen_receive = builder.make_block ()
@@ -3069,7 +3069,7 @@ TEST (node, dependency_graph)
 					   .link (key1_send1->hash ())
 					   .balance (nano::dev::constants.genesis_amount)
 					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					   .work (*system.work.generate (gen_send1->hash ()))
+					   .work (system.work_generate (gen_send1->hash ()))
 					   .build ();
 	// Send to key2
 	auto gen_send2 = builder.make_block ()
@@ -3078,7 +3078,7 @@ TEST (node, dependency_graph)
 					 .link (key2.pub)
 					 .balance (gen_receive->balance_field ().value ().number () - 2)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (gen_receive->hash ()))
+					 .work (system.work_generate (gen_receive->hash ()))
 					 .build ();
 	// Receive from genesis
 	auto key2_open = builder.make_block ()
@@ -3088,7 +3088,7 @@ TEST (node, dependency_graph)
 					 .link (gen_send2->hash ())
 					 .balance (2)
 					 .sign (key2.prv, key2.pub)
-					 .work (*system.work.generate (key2.pub))
+					 .work (system.work_generate (key2.pub))
 					 .build ();
 	// Send to key3
 	auto key2_send1 = builder.make_block ()
@@ -3098,7 +3098,7 @@ TEST (node, dependency_graph)
 					  .link (key3.pub)
 					  .balance (1)
 					  .sign (key2.prv, key2.pub)
-					  .work (*system.work.generate (key2_open->hash ()))
+					  .work (system.work_generate (key2_open->hash ()))
 					  .build ();
 	// Receive from key2
 	auto key3_open = builder.make_block ()
@@ -3108,7 +3108,7 @@ TEST (node, dependency_graph)
 					 .link (key2_send1->hash ())
 					 .balance (1)
 					 .sign (key3.prv, key3.pub)
-					 .work (*system.work.generate (key3.pub))
+					 .work (system.work_generate (key3.pub))
 					 .build ();
 	// Send to key1
 	auto key2_send2 = builder.make_block ()
@@ -3117,7 +3117,7 @@ TEST (node, dependency_graph)
 					  .link (key1.pub)
 					  .balance (key2_send1->balance_field ().value ().number () - 1)
 					  .sign (key2.prv, key2.pub)
-					  .work (*system.work.generate (key2_send1->hash ()))
+					  .work (system.work_generate (key2_send1->hash ()))
 					  .build ();
 	// Receive from key2
 	auto key1_receive = builder.make_block ()
@@ -3126,7 +3126,7 @@ TEST (node, dependency_graph)
 						.link (key2_send2->hash ())
 						.balance (key1_send1->balance_field ().value ().number () + 1)
 						.sign (key1.prv, key1.pub)
-						.work (*system.work.generate (key1_send1->hash ()))
+						.work (system.work_generate (key1_send1->hash ()))
 						.build ();
 	// Send to key3
 	auto key1_send2 = builder.make_block ()
@@ -3135,7 +3135,7 @@ TEST (node, dependency_graph)
 					  .link (key3.pub)
 					  .balance (key1_receive->balance_field ().value ().number () - 1)
 					  .sign (key1.prv, key1.pub)
-					  .work (*system.work.generate (key1_receive->hash ()))
+					  .work (system.work_generate (key1_receive->hash ()))
 					  .build ();
 	// Receive from key1
 	auto key3_receive = builder.make_block ()
@@ -3144,7 +3144,7 @@ TEST (node, dependency_graph)
 						.link (key1_send2->hash ())
 						.balance (key3_open->balance_field ().value ().number () + 1)
 						.sign (key3.prv, key3.pub)
-						.work (*system.work.generate (key3_open->hash ()))
+						.work (system.work_generate (key3_open->hash ()))
 						.build ();
 	// Upgrade key3
 	auto key3_epoch = builder.make_block ()
@@ -3153,7 +3153,7 @@ TEST (node, dependency_graph)
 					  .link (node.ledger.epoch_link (nano::epoch::epoch_1))
 					  .balance (key3_receive->balance_field ().value ())
 					  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					  .work (*system.work.generate (key3_receive->hash ()))
+					  .work (system.work_generate (key3_receive->hash ()))
 					  .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (gen_send1));
@@ -3242,7 +3242,7 @@ TEST (node, dependency_graph_frontier)
 					 .link (key1.pub)
 					 .balance (nano::dev::constants.genesis_amount - 1)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (nano::dev::genesis->hash ()))
+					 .work (system.work_generate (nano::dev::genesis->hash ()))
 					 .build ();
 	// Receive from genesis
 	auto key1_open = builder.make_block ()
@@ -3252,7 +3252,7 @@ TEST (node, dependency_graph_frontier)
 					 .link (gen_send1->hash ())
 					 .balance (1)
 					 .sign (key1.prv, key1.pub)
-					 .work (*system.work.generate (key1.pub))
+					 .work (system.work_generate (key1.pub))
 					 .build ();
 	// Send to genesis
 	auto key1_send1 = builder.make_block ()
@@ -3262,7 +3262,7 @@ TEST (node, dependency_graph_frontier)
 					  .link (nano::dev::genesis_key.pub)
 					  .balance (0)
 					  .sign (key1.prv, key1.pub)
-					  .work (*system.work.generate (key1_open->hash ()))
+					  .work (system.work_generate (key1_open->hash ()))
 					  .build ();
 	// Receive from key1
 	auto gen_receive = builder.make_block ()
@@ -3271,7 +3271,7 @@ TEST (node, dependency_graph_frontier)
 					   .link (key1_send1->hash ())
 					   .balance (nano::dev::constants.genesis_amount)
 					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					   .work (*system.work.generate (gen_send1->hash ()))
+					   .work (system.work_generate (gen_send1->hash ()))
 					   .build ();
 	// Send to key2
 	auto gen_send2 = builder.make_block ()
@@ -3280,7 +3280,7 @@ TEST (node, dependency_graph_frontier)
 					 .link (key2.pub)
 					 .balance (gen_receive->balance_field ().value ().number () - 2)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (gen_receive->hash ()))
+					 .work (system.work_generate (gen_receive->hash ()))
 					 .build ();
 	// Receive from genesis
 	auto key2_open = builder.make_block ()
@@ -3290,7 +3290,7 @@ TEST (node, dependency_graph_frontier)
 					 .link (gen_send2->hash ())
 					 .balance (2)
 					 .sign (key2.prv, key2.pub)
-					 .work (*system.work.generate (key2.pub))
+					 .work (system.work_generate (key2.pub))
 					 .build ();
 	// Send to key3
 	auto key2_send1 = builder.make_block ()
@@ -3300,7 +3300,7 @@ TEST (node, dependency_graph_frontier)
 					  .link (key3.pub)
 					  .balance (1)
 					  .sign (key2.prv, key2.pub)
-					  .work (*system.work.generate (key2_open->hash ()))
+					  .work (system.work_generate (key2_open->hash ()))
 					  .build ();
 	// Receive from key2
 	auto key3_open = builder.make_block ()
@@ -3310,7 +3310,7 @@ TEST (node, dependency_graph_frontier)
 					 .link (key2_send1->hash ())
 					 .balance (1)
 					 .sign (key3.prv, key3.pub)
-					 .work (*system.work.generate (key3.pub))
+					 .work (system.work_generate (key3.pub))
 					 .build ();
 	// Send to key1
 	auto key2_send2 = builder.make_block ()
@@ -3319,7 +3319,7 @@ TEST (node, dependency_graph_frontier)
 					  .link (key1.pub)
 					  .balance (key2_send1->balance_field ().value ().number () - 1)
 					  .sign (key2.prv, key2.pub)
-					  .work (*system.work.generate (key2_send1->hash ()))
+					  .work (system.work_generate (key2_send1->hash ()))
 					  .build ();
 	// Receive from key2
 	auto key1_receive = builder.make_block ()
@@ -3328,7 +3328,7 @@ TEST (node, dependency_graph_frontier)
 						.link (key2_send2->hash ())
 						.balance (key1_send1->balance_field ().value ().number () + 1)
 						.sign (key1.prv, key1.pub)
-						.work (*system.work.generate (key1_send1->hash ()))
+						.work (system.work_generate (key1_send1->hash ()))
 						.build ();
 	// Send to key3
 	auto key1_send2 = builder.make_block ()
@@ -3337,7 +3337,7 @@ TEST (node, dependency_graph_frontier)
 					  .link (key3.pub)
 					  .balance (key1_receive->balance_field ().value ().number () - 1)
 					  .sign (key1.prv, key1.pub)
-					  .work (*system.work.generate (key1_receive->hash ()))
+					  .work (system.work_generate (key1_receive->hash ()))
 					  .build ();
 	// Receive from key1
 	auto key3_receive = builder.make_block ()
@@ -3346,7 +3346,7 @@ TEST (node, dependency_graph_frontier)
 						.link (key1_send2->hash ())
 						.balance (key3_open->balance_field ().value ().number () + 1)
 						.sign (key3.prv, key3.pub)
-						.work (*system.work.generate (key3_open->hash ()))
+						.work (system.work_generate (key3_open->hash ()))
 						.build ();
 	// Upgrade key3
 	auto key3_epoch = builder.make_block ()
@@ -3355,7 +3355,7 @@ TEST (node, dependency_graph_frontier)
 					  .link (node1.ledger.epoch_link (nano::epoch::epoch_1))
 					  .balance (key3_receive->balance_field ().value ())
 					  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					  .work (*system.work.generate (key3_receive->hash ()))
+					  .work (system.work_generate (key3_receive->hash ()))
 					  .build ();
 
 	for (auto & node : system.nodes ())
@@ -3409,7 +3409,7 @@ TEST (node, deferred_dependent_elections)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto open = builder.make_block ()
 				.account (key.pub)
@@ -3418,7 +3418,7 @@ TEST (node, deferred_dependent_elections)
 				.link (send1->hash ())
 				.balance (1)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	auto send2 = builder.make_block ()
 				 .from (*send1)
@@ -3426,7 +3426,7 @@ TEST (node, deferred_dependent_elections)
 				 .balance (send1->balance_field ().value ().number () - 1)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	auto receive = builder.make_block ()
 				   .from (*open)
@@ -3434,7 +3434,7 @@ TEST (node, deferred_dependent_elections)
 				   .link (send2->hash ())
 				   .balance (2)
 				   .sign (key.prv, key.pub)
-				   .work (*system.work.generate (open->hash ()))
+				   .work (system.work_generate (open->hash ()))
 				   .build ();
 	auto fork = builder.make_block ()
 				.from (*receive)
@@ -3536,7 +3536,7 @@ TEST (node, pruning_automatic)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send1);
 
@@ -3546,7 +3546,7 @@ TEST (node, pruning_automatic)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send2);
 	ASSERT_TIMELY (5s, node1.block (send2->hash ()) != nullptr);
@@ -3590,7 +3590,7 @@ TEST (node, pruning_age)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send1);
 
@@ -3600,7 +3600,7 @@ TEST (node, pruning_age)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send2);
 
@@ -3653,7 +3653,7 @@ TEST (node, pruning_depth)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send1);
 
@@ -3663,7 +3663,7 @@ TEST (node, pruning_depth)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 	node1.process_active (send2);
 
@@ -3740,7 +3740,7 @@ TEST (node, process_local_overflow)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 
 	auto result = node.process_local (send1);
@@ -3767,7 +3767,7 @@ TEST (node, local_block_broadcast)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest_hash))
+				 .work (system.work_generate (latest_hash))
 				 .build ();
 
 	auto result = node1.process_local (send1);
@@ -3875,7 +3875,7 @@ TEST (node, bootstrap_poison)
 				 .destination (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node_rep.process (send1));
@@ -3887,7 +3887,7 @@ TEST (node, bootstrap_poison)
 						.representative (key1.pub)
 						.account (key1.pub)
 						.sign (key1.prv, key1.pub)
-						.work (*system.work.generate (key1.pub))
+						.work (system.work_generate (key1.pub))
 						.build ();
 
 	// Fork of the open block (incorrect version) - using a different representative
@@ -3897,7 +3897,7 @@ TEST (node, bootstrap_poison)
 					 .representative (bad_rep.pub) // Different representative
 					 .account (key1.pub)
 					 .sign (key1.prv, key1.pub)
-					 .work (*system.work.generate (key1.pub))
+					 .work (system.work_generate (key1.pub))
 					 .build ();
 
 	// Process the correct open block on the representative node
@@ -3999,7 +3999,7 @@ TEST (node, super_rebroadcaster)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.link (nano::dev::genesis_key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	// Process block as if received from the live network (triggers rebroadcasting)
@@ -4079,7 +4079,7 @@ TEST (node, disable_elections)
 				 .link (nano::public_key ())
 				 .balance (nano::dev::constants.genesis_amount - 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// Block flows through the block processor and lands in the ledger

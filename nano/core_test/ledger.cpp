@@ -5743,7 +5743,7 @@ TEST (ledger, zero_rep_weight)
 				  .balance (nano::dev::constants.genesis_amount)
 				  .link (0)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (nano::dev::genesis->hash ()))
+				  .work (system.work_generate (nano::dev::genesis->hash ()))
 				  .build ();
 	auto transaction = node1.ledger.tx_begin_write ();
 	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction, block1));
@@ -5756,7 +5756,7 @@ TEST (ledger, zero_rep_weight)
 				  .balance (nano::dev::constants.genesis_amount)
 				  .link (0)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (block1->hash ()))
+				  .work (system.work_generate (block1->hash ()))
 				  .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction, block2));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, node1.ledger.rep_weights.get (nano::dev::genesis_key.pub));

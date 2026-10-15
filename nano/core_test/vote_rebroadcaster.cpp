@@ -407,7 +407,7 @@ TEST (vote_rebroadcaster, disabled_when_principal_representative)
 				.link (other_rep.pub)
 				.balance (nano::dev::constants.genesis_amount - send_amount)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -419,7 +419,7 @@ TEST (vote_rebroadcaster, disabled_when_principal_representative)
 				.link (send->hash ())
 				.balance (send_amount)
 				.sign (other_rep.prv, other_rep.pub)
-				.work (*system.work.generate (other_rep.pub))
+				.work (system.work_generate (other_rep.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 

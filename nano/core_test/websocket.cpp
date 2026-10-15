@@ -114,7 +114,7 @@ TEST (websocket, confirmation)
 					.destination (key.pub)
 					.balance (balance)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 		node1.process_active (send);
 	}
@@ -133,7 +133,7 @@ TEST (websocket, confirmation)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -173,7 +173,7 @@ TEST (websocket, started_election)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish publish1{ nano::dev::network_params.network, send1 };
 	auto channel1 = std::make_shared<nano::transport::fake::channel> (node1);
@@ -221,7 +221,7 @@ TEST (websocket, stopped_election)
 				 .destination (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::messages::publish publish1{ nano::dev::network_params.network, send1 };
 	auto channel1 = std::make_shared<nano::transport::fake::channel> (node1);
@@ -279,7 +279,7 @@ TEST (websocket, confirmation_options)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -312,7 +312,7 @@ TEST (websocket, confirmation_options)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -375,7 +375,7 @@ TEST (websocket, confirmation_options)
 					.destination (key.pub)
 					.balance (balance)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 		node1.process_active (send);
 		previous = send->hash ();
@@ -421,7 +421,7 @@ TEST (websocket, confirmation_options_votes)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -508,7 +508,7 @@ TEST (websocket, confirmation_options_linked_account)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -561,7 +561,7 @@ TEST (websocket, confirmation_options_linked_account)
 					.balance (balance)
 					.link (previous)
 					.sign (key.prv, key.pub)
-					.work (*system.work.generate (key.pub))
+					.work (system.work_generate (key.pub))
 					.build ();
 
 		node1.process_active (open);
@@ -613,7 +613,7 @@ TEST (websocket, confirmation_options_linked_account)
 					  .balance (balance)
 					  .link (0)
 					  .sign (key.prv, key.pub)
-					  .work (*system.work.generate (previous))
+					  .work (system.work_generate (previous))
 					  .build ();
 
 		node1.process_active (change);
@@ -679,7 +679,7 @@ TEST (websocket, confirmation_options_sideband)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 
 		node1.process_active (send);
@@ -760,7 +760,7 @@ TEST (websocket, confirmation_options_update)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (previous))
+				.work (system.work_generate (previous))
 				.build ();
 
 	node1.process_active (send);
@@ -778,7 +778,7 @@ TEST (websocket, confirmation_options_update)
 				 .balance (nano::dev::constants.genesis_amount - 2 * nano::Knano_ratio)
 				 .link (key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (previous))
+				 .work (system.work_generate (previous))
 				 .build ();
 
 	node1.process_active (send2);
@@ -820,7 +820,7 @@ TEST (websocket, vote)
 				.balance (nano::dev::constants.genesis_amount - (node1.online_reps.delta () + 1))
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (previous))
+				.work (system.work_generate (previous))
 				.build ();
 
 	node1.process_active (send);
@@ -935,7 +935,7 @@ TEST (websocket, vote_options_representatives)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous))
+					.work (system.work_generate (previous))
 					.build ();
 		node1.process_active (send);
 	};
@@ -1144,7 +1144,7 @@ TEST (websocket, new_unconfirmed_block)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .link (nano::dev::genesis_key.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node1.process_local (send1).value ());
@@ -1192,7 +1192,7 @@ TEST (websocket, confirmation_options_independent)
 				.balance (new_balance)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (previous))
+				.work (system.work_generate (previous))
 				.build ();
 
 	// Set up two concurrent tasks to subscribe with different options and wait for responses

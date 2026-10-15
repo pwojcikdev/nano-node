@@ -25,7 +25,7 @@ TEST (receivable, pending_table_query_epochs)
 				 .destination (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	nano::test::process (node, { send0 });
 	ASSERT_TIMELY (5s, nano::test::exists (node, { send0 }));
@@ -43,7 +43,7 @@ TEST (receivable, pending_table_query_epochs)
 				 .link (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 11)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (epoch1->hash ()))
+				 .work (system.work_generate (epoch1->hash ()))
 				 .build ();
 	ASSERT_TRUE (nano::test::process (node, { send1 }));
 	ASSERT_TIMELY (5s, nano::test::exists (node, { send1 }));
@@ -61,7 +61,7 @@ TEST (receivable, pending_table_query_epochs)
 				 .link (key2.pub)
 				 .balance (nano::dev::constants.genesis_amount - 111)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (epoch2->hash ()))
+				 .work (system.work_generate (epoch2->hash ()))
 				 .build ();
 	nano::test::process (node, { send2 });
 	ASSERT_TIMELY (5s, nano::test::exists (node, { send2 }));

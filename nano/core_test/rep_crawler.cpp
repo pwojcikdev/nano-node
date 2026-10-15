@@ -60,7 +60,7 @@ TEST (rep_crawler, rep_weight)
 										  .balance (nano::dev::constants.genesis_amount - amount_not_pr)
 										  .link (keypair1.pub)
 										  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-										  .work (*system.work.generate (nano::dev::genesis->hash ()))
+										  .work (system.work_generate (nano::dev::genesis->hash ()))
 										  .build ();
 	std::shared_ptr<nano::block> block2 = builder
 										  .state ()
@@ -70,7 +70,7 @@ TEST (rep_crawler, rep_weight)
 										  .balance (amount_not_pr)
 										  .link (block1->hash ())
 										  .sign (keypair1.prv, keypair1.pub)
-										  .work (*system.work.generate (keypair1.pub))
+										  .work (system.work_generate (keypair1.pub))
 										  .build ();
 	std::shared_ptr<nano::block> block3 = builder
 										  .state ()
@@ -80,7 +80,7 @@ TEST (rep_crawler, rep_weight)
 										  .balance (nano::dev::constants.genesis_amount - amount_not_pr - amount_pr)
 										  .link (keypair2.pub)
 										  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-										  .work (*system.work.generate (block1->hash ()))
+										  .work (system.work_generate (block1->hash ()))
 										  .build ();
 	std::shared_ptr<nano::block> block4 = builder
 										  .state ()
@@ -90,7 +90,7 @@ TEST (rep_crawler, rep_weight)
 										  .balance (amount_pr)
 										  .link (block3->hash ())
 										  .sign (keypair2.prv, keypair2.pub)
-										  .work (*system.work.generate (keypair2.pub))
+										  .work (system.work_generate (keypair2.pub))
 										  .build ();
 	ASSERT_TRUE (nano::test::process (node, { block1, block2, block3, block4 }));
 	ASSERT_TRUE (nano::test::process (node1, { block1, block2, block3, block4 }));
@@ -146,7 +146,7 @@ TEST (rep_crawler, rep_remove)
 						.balance (nano::dev::constants.genesis_amount - rep_weight)
 						.link (keys_rep1.pub)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (nano::dev::genesis->hash ()))
+						.work (system.work_generate (nano::dev::genesis->hash ()))
 						.build ();
 
 	// Receive by Rep1
@@ -158,7 +158,7 @@ TEST (rep_crawler, rep_remove)
 						.balance (rep_weight)
 						.link (send_to_rep1->hash ())
 						.sign (keys_rep1.prv, keys_rep1.pub)
-						.work (*system.work.generate (keys_rep1.pub))
+						.work (system.work_generate (keys_rep1.pub))
 						.build ();
 
 	// Send enough nanos to Rep2 to make it a principal representative
@@ -170,7 +170,7 @@ TEST (rep_crawler, rep_remove)
 						.balance (nano::dev::constants.genesis_amount - rep_weight * 2)
 						.link (keys_rep2.pub)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (send_to_rep1->hash ()))
+						.work (system.work_generate (send_to_rep1->hash ()))
 						.build ();
 
 	// Receive by Rep2
@@ -182,7 +182,7 @@ TEST (rep_crawler, rep_remove)
 						.balance (rep_weight)
 						.link (send_to_rep2->hash ())
 						.sign (keys_rep2.prv, keys_rep2.pub)
-						.work (*system.work.generate (keys_rep2.pub))
+						.work (system.work_generate (keys_rep2.pub))
 						.build ();
 
 	{

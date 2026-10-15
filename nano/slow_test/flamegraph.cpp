@@ -47,7 +47,7 @@ TEST (flamegraph, large_direct_processing)
 						 .link (key.pub)
 						 .balance (previous->balance_field ().value ().number () - 1000 * nano::raw_ratio)
 						 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						 .work (*system.work.generate (previous->hash ()))
+						 .work (system.work_generate (previous->hash ()))
 						 .build ();
 			blocks.push_back (block);
 			previous = block;
@@ -87,7 +87,7 @@ TEST (flamegraph, large_confirmation)
 						 .link (key.pub)
 						 .balance (previous->balance_field ().value ().number () - 1000 * nano::raw_ratio)
 						 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						 .work (*system.work.generate (previous->hash ()))
+						 .work (system.work_generate (previous->hash ()))
 						 .build ();
 			blocks.push_back (block);
 			previous = block;

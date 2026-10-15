@@ -299,7 +299,7 @@ TEST (vote_replier, integration_confirm_req)
 				.balance (nano::dev::constants.genesis_amount - nano::nano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 	nano::test::confirm (node.ledger, send);
@@ -342,21 +342,21 @@ TEST (vote_replier, forked_open)
 				 .destination (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 500)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto open0 = builder.open ()
 				 .source (send0->hash ())
 				 .representative (1)
 				 .account (key.pub)
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (key.pub))
+				 .work (system.work_generate (key.pub))
 				 .build ();
 	auto open1 = builder.open ()
 				 .source (send0->hash ())
 				 .representative (2)
 				 .account (key.pub)
 				 .sign (key.prv, key.pub)
-				 .work (*system.work.generate (key.pub))
+				 .work (system.work_generate (key.pub))
 				 .build ();
 
 	nano::test::process (node, { send0, open0 });
@@ -399,7 +399,7 @@ TEST (vote_replier, epoch_conflict)
 				.balance (nano::dev::constants.genesis_amount - 1)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	auto open = builder.make_block ()
@@ -409,7 +409,7 @@ TEST (vote_replier, epoch_conflict)
 				.balance (1)
 				.link (send->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	// Change block root is the open block hash, qualified root: {open, open}
@@ -420,7 +420,7 @@ TEST (vote_replier, epoch_conflict)
 				  .balance (1)
 				  .link (0)
 				  .sign (key.prv, key.pub)
-				  .work (*system.work.generate (open->hash ()))
+				  .work (system.work_generate (open->hash ()))
 				  .build ();
 
 	// Pending entry is needed first to process the epoch open block
@@ -431,7 +431,7 @@ TEST (vote_replier, epoch_conflict)
 				   .balance (nano::dev::constants.genesis_amount - 2)
 				   .link (change->root ().as_account ())
 				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				   .work (*system.work.generate (send->hash ()))
+				   .work (system.work_generate (send->hash ()))
 				   .build ();
 
 	// Create conflicting epoch block with the same root as the change block, qualified root: {open, 0}
@@ -442,7 +442,7 @@ TEST (vote_replier, epoch_conflict)
 					  .balance (0)
 					  .link (node.ledger.epoch_link (nano::epoch::epoch_1))
 					  .sign (epoch_signer.prv, epoch_signer.pub)
-					  .work (*system.work.generate (open->hash ()))
+					  .work (system.work_generate (open->hash ()))
 					  .build ();
 
 	// Process and confirm the initial chain with the change block

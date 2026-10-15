@@ -164,7 +164,7 @@ TEST (wallets, vote_minimum)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - node1.config.vote_minimum.number ())
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (send1));
 	auto open1 = builder
@@ -175,7 +175,7 @@ TEST (wallets, vote_minimum)
 				 .balance (node1.config.vote_minimum.number ())
 				 .link (send1->hash ())
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (key1.pub))
+				 .work (system.work_generate (key1.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (open1));
 	// send2 with amount vote_minimum - 1 (not voting representative)
@@ -187,7 +187,7 @@ TEST (wallets, vote_minimum)
 				 .balance (std::numeric_limits<nano::uint128_t>::max () - 2 * node1.config.vote_minimum.number () + 1)
 				 .link (key2.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (send2));
 	auto open2 = builder
@@ -198,7 +198,7 @@ TEST (wallets, vote_minimum)
 				 .balance (node1.config.vote_minimum.number () - 1)
 				 .link (send2->hash ())
 				 .sign (key2.prv, key2.pub)
-				 .work (*system.work.generate (key2.pub))
+				 .work (system.work_generate (key2.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node1.process (open2));
 	auto & wallet = system.wallet (0);
@@ -252,7 +252,7 @@ TEST (wallets, search_receivable)
 					.balance (nano::dev::constants.genesis_amount - node.config.receive_minimum.number ())
 					.link (nano::dev::genesis_key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (nano::dev::genesis->hash ()))
+					.work (system.work_generate (nano::dev::genesis->hash ()))
 					.build ();
 		ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -326,7 +326,7 @@ TEST (wallets, rep_scan)
 				.balance (nano::dev::constants.genesis_amount - node.config.vote_minimum.number ())
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -338,7 +338,7 @@ TEST (wallets, rep_scan)
 				.balance (node.config.vote_minimum.number ())
 				.link (send->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 
@@ -375,7 +375,7 @@ TEST (wallets, receivable_scan)
 				.balance (nano::dev::constants.genesis_amount - node.config.receive_minimum.number ())
 				.link (nano::dev::genesis_key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -630,7 +630,7 @@ TEST (wallets, rep_keys_cache_insert_adhoc_qualifying)
 				.balance (nano::dev::constants.genesis_amount - node.config.vote_minimum.number ())
 				.link (rep2.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -642,7 +642,7 @@ TEST (wallets, rep_keys_cache_insert_adhoc_qualifying)
 				.balance (node.config.vote_minimum.number ())
 				.link (send->hash ())
 				.sign (rep2.prv, rep2.pub)
-				.work (*system.work.generate (rep2.pub))
+				.work (system.work_generate (rep2.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 
@@ -698,7 +698,7 @@ TEST (wallets, rep_keys_cache_deterministic_insert_index)
 				.balance (nano::dev::constants.genesis_amount - node.config.vote_minimum.number ())
 				.link (det_pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -710,7 +710,7 @@ TEST (wallets, rep_keys_cache_deterministic_insert_index)
 				.balance (node.config.vote_minimum.number ())
 				.link (send->hash ())
 				.sign (det_prv, det_pub)
-				.work (*system.work.generate (det_pub))
+				.work (system.work_generate (det_pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 
@@ -791,7 +791,7 @@ TEST (wallets, rep_keys_cache_multiple_wallets_partial_lock)
 				.balance (nano::dev::constants.genesis_amount - node.config.vote_minimum.number ())
 				.link (rep2.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -803,7 +803,7 @@ TEST (wallets, rep_keys_cache_multiple_wallets_partial_lock)
 				.balance (node.config.vote_minimum.number ())
 				.link (send->hash ())
 				.sign (rep2.prv, rep2.pub)
-				.work (*system.work.generate (rep2.pub))
+				.work (system.work_generate (rep2.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 
@@ -943,7 +943,7 @@ TEST (wallets, rep_keys_cache_weight_lost)
 				.balance (nano::dev::constants.genesis_amount - node.config.vote_minimum.number ())
 				.link (rep2.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 
@@ -955,7 +955,7 @@ TEST (wallets, rep_keys_cache_weight_lost)
 				.balance (node.config.vote_minimum.number ())
 				.link (send->hash ())
 				.sign (rep2.prv, rep2.pub)
-				.work (*system.work.generate (rep2.pub))
+				.work (system.work_generate (rep2.pub))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (open));
 
@@ -981,7 +981,7 @@ TEST (wallets, rep_keys_cache_weight_lost)
 					 .balance (0)
 					 .link (nano::dev::genesis_key.pub)
 					 .sign (rep2.prv, rep2.pub)
-					 .work (*system.work.generate (open->hash ()))
+					 .work (system.work_generate (open->hash ()))
 					 .build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send_back));
 	ASSERT_EQ (0, node.weight (rep2.pub));

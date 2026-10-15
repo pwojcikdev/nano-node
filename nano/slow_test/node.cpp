@@ -636,7 +636,7 @@ TEST (node, mass_vote_by_hash)
 					 .balance (nano::dev::constants.genesis_amount - (i + 1) * nano::Knano_ratio)
 					 .link (key.pub)
 					 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					 .work (*system.work.generate (previous))
+					 .work (system.work_generate (previous))
 					 .build ();
 		previous = block->hash ();
 		blocks.push_back (block);
@@ -676,7 +676,7 @@ TEST (confirmation_height, many_accounts_single_confirmation)
 						.destination (key.pub)
 						.balance (node.online_reps.delta ())
 						.sign (last_keypair.prv, last_keypair.pub)
-						.work (*system.work.generate (last_open_hash))
+						.work (system.work_generate (last_open_hash))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
 			auto open = builder
@@ -685,7 +685,7 @@ TEST (confirmation_height, many_accounts_single_confirmation)
 						.representative (last_keypair.pub)
 						.account (key.pub)
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open));
 			last_open_hash = open->hash ();
@@ -758,7 +758,7 @@ TEST (confirmation_height, many_accounts_many_confirmations)
 						.destination (key.pub)
 						.balance (node.online_reps.delta ())
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (latest_genesis))
+						.work (system.work_generate (latest_genesis))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
 			auto open = builder
@@ -767,7 +767,7 @@ TEST (confirmation_height, many_accounts_many_confirmations)
 						.representative (nano::dev::genesis_key.pub)
 						.account (key.pub)
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open));
 			open_blocks.push_back (std::move (open));
@@ -827,7 +827,7 @@ TEST (confirmation_height, long_chains)
 				.destination (key1.pub)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio + num_blocks + 1)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 	auto open = builder
 				.open ()
@@ -835,7 +835,7 @@ TEST (confirmation_height, long_chains)
 				.representative (nano::dev::genesis_key.pub)
 				.account (key1.pub)
 				.sign (key1.prv, key1.pub)
-				.work (*system.work.generate (key1.pub))
+				.work (system.work_generate (key1.pub))
 				.build ();
 	{
 		auto transaction = node.ledger.tx_begin_write ();
@@ -856,7 +856,7 @@ TEST (confirmation_height, long_chains)
 						.destination (key1.pub)
 						.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio + i + 1)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (previous_genesis_chain_hash))
+						.work (system.work_generate (previous_genesis_chain_hash))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
 			auto receive = builder
@@ -864,7 +864,7 @@ TEST (confirmation_height, long_chains)
 						   .previous (previous_destination_chain_hash)
 						   .source (send->hash ())
 						   .sign (key1.prv, key1.pub)
-						   .work (*system.work.generate (previous_destination_chain_hash))
+						   .work (system.work_generate (previous_destination_chain_hash))
 						   .build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, receive));
 
@@ -880,7 +880,7 @@ TEST (confirmation_height, long_chains)
 				 .destination (nano::dev::genesis_key.pub)
 				 .balance (nano::Knano_ratio - 2)
 				 .sign (key1.prv, key1.pub)
-				 .work (*system.work.generate (previous_destination_chain_hash))
+				 .work (system.work_generate (previous_destination_chain_hash))
 				 .build ();
 	auto receive1 = builder
 					.state ()
@@ -890,7 +890,7 @@ TEST (confirmation_height, long_chains)
 					.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio + 1)
 					.link (send1->hash ())
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (previous_genesis_chain_hash))
+					.work (system.work_generate (previous_genesis_chain_hash))
 					.build ();
 
 	// Unpocketed. Send to a non-existing account to prevent auto receives from the wallet adjusting expected confirmation height
@@ -903,7 +903,7 @@ TEST (confirmation_height, long_chains)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .link (key2.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (receive1->hash ()))
+				 .work (system.work_generate (receive1->hash ()))
 				 .build ();
 
 	{
@@ -973,7 +973,7 @@ TEST (confirmation_height, dynamic_algorithm)
 					.balance (nano::dev::constants.genesis_amount - i - 1)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest_genesis->hash ()))
+					.work (system.work_generate (latest_genesis->hash ()))
 					.build ();
 		latest_genesis = send;
 		state_blocks.push_back (send);
@@ -1032,7 +1032,7 @@ TEST (confirmation_height, many_accounts_send_receive_self)
 						.destination (key.pub)
 						.balance (nano::dev::constants.genesis_amount - 1 - i)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-						.work (*system.work.generate (latest_genesis))
+						.work (system.work_generate (latest_genesis))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
 			auto open = builder
@@ -1041,7 +1041,7 @@ TEST (confirmation_height, many_accounts_send_receive_self)
 						.representative (nano::dev::genesis_key.pub)
 						.account (key.pub)
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 			ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, open));
 			open_blocks.push_back (std::move (open));
@@ -1078,14 +1078,14 @@ TEST (confirmation_height, many_accounts_send_receive_self)
 								  .destination (keypair.pub)
 								  .balance (1)
 								  .sign (keypair.prv, keypair.pub)
-								  .work (*system.work.generate (open_block->hash ()))
+								  .work (system.work_generate (open_block->hash ()))
 								  .build ());
 		receive_blocks.emplace_back (builder
 									 .receive ()
 									 .previous (send_blocks.back ()->hash ())
 									 .source (send_blocks.back ()->hash ())
 									 .sign (keypair.prv, keypair.pub)
-									 .work (*system.work.generate (send_blocks.back ()->hash ()))
+									 .work (system.work_generate (send_blocks.back ()->hash ()))
 									 .build ());
 	}
 
@@ -1220,14 +1220,14 @@ TEST (confirmation_height, many_accounts_send_receive_self_no_elections)
 									  .destination (keypair.pub)
 									  .balance (1)
 									  .sign (keypair.prv, keypair.pub)
-									  .work (*system.work.generate (open_block->hash ()))
+									  .work (system.work_generate (open_block->hash ()))
 									  .build ());
 			receive_blocks.emplace_back (builder
 										 .receive ()
 										 .previous (send_blocks.back ()->hash ())
 										 .source (send_blocks.back ()->hash ())
 										 .sign (keypair.prv, keypair.pub)
-										 .work (*system.work.generate (send_blocks.back ()->hash ()))
+										 .work (system.work_generate (send_blocks.back ()->hash ()))
 										 .build ());
 
 			ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_blocks.back ()));
@@ -1432,7 +1432,7 @@ TEST (telemetry, under_load)
 				.balance (nano::dev::constants.genesis_amount - num_blocks)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest_genesis))
+				.work (system.work_generate (latest_genesis))
 				.build ();
 	node.process_active (send);
 	latest_genesis = send->hash ();
@@ -1444,7 +1444,7 @@ TEST (telemetry, under_load)
 				.balance (num_blocks)
 				.link (send->hash ())
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 	node.process_active (open);
 	auto latest_key = open->hash ();
@@ -1462,7 +1462,7 @@ TEST (telemetry, under_load)
 						.balance (initial_amount - i - 1)
 						.link (key1.pub)
 						.sign (keypair.prv, keypair.pub)
-						.work (*system.work.generate (latest_l))
+						.work (system.work_generate (latest_l))
 						.build ();
 			latest_l = send->hash ();
 			node.process_active (send);
@@ -1588,7 +1588,7 @@ TEST (telemetry, many_nodes)
 				.balance (nano::dev::constants.genesis_amount - nano::nano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	for (auto & node : system.nodes ())
 	{
@@ -2047,7 +2047,7 @@ TEST (node, wallet_create_block_confirm_conflicts)
 							.destination (key1.pub)
 							.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio + i + 1)
 							.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-							.work (*system.work.generate (latest))
+							.work (system.work_generate (latest))
 							.build ();
 				ASSERT_EQ (nano::block_status::progress, node.ledger.process (transaction, send));
 				latest = send->hash ();

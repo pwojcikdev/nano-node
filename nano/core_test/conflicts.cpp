@@ -108,7 +108,7 @@ TEST (conflicts, add_two)
 				  .balance (0)
 				  .link (key3.pub)
 				  .sign (key1.prv, key1.pub)
-				  .work (*system.work.generate (open1->hash ()))
+				  .work (system.work_generate (open1->hash ()))
 				  .build ();
 
 	// send 1 raw to account key3 from key2
@@ -119,7 +119,7 @@ TEST (conflicts, add_two)
 				  .balance (0)
 				  .link (key3.pub)
 				  .sign (key2.prv, key2.pub)
-				  .work (*system.work.generate (open2->hash ()))
+				  .work (system.work_generate (open2->hash ()))
 				  .build ();
 
 	// activate elections for the previous two send blocks (to account3) that we did not forcefully confirm

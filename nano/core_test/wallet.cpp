@@ -1264,7 +1264,7 @@ TEST (wallet, epoch_2_receive_unopened)
 							   .balance (0)
 							   .link (node.network_params.ledger.epochs.link (nano::epoch::epoch_2))
 							   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-							   .work (*system.work.generate (key.pub, node.network_params.work.epoch_2))
+							   .work (system.work_generate (key.pub, node.network_params.work.epoch_2))
 							   .build ();
 		ASSERT_EQ (nano::block_status::progress, node.process (epoch2_unopened));
 
@@ -1303,7 +1303,7 @@ TEST (wallet, search_receivable)
 				.balance (nano::dev::constants.genesis_amount - node.config.receive_minimum.number ())
 				.link (nano::dev::genesis_key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 	ASSERT_EQ (nano::block_status::progress, node.process (send));
 

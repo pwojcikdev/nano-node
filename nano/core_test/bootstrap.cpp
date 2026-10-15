@@ -42,7 +42,7 @@ TEST (bootstrap, account_base)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, node0.process (send1));
 	auto & node1 = system.add_node (flags);
@@ -65,7 +65,7 @@ TEST (bootstrap, account_inductive)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -74,7 +74,7 @@ TEST (bootstrap, account_inductive)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 
 	ASSERT_EQ (nano::block_status::progress, node0.process (send1));
@@ -102,7 +102,7 @@ TEST (bootstrap, trace_base)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto receive1 = builder.make_block ()
 					.account (key.pub)
@@ -111,7 +111,7 @@ TEST (bootstrap, trace_base)
 					.link (send1->hash ())
 					.balance (1)
 					.sign (key.prv, key.pub)
-					.work (*system.work.generate (key.pub))
+					.work (system.work_generate (key.pub))
 					.build ();
 	auto & node1 = system.add_node ();
 
@@ -159,7 +159,7 @@ TEST (bootstrap, priority_filters_known_blocks)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 
 	// Seed both nodes with send1 (present but unconfirmed) before they start. node1's confirmed
@@ -218,7 +218,7 @@ TEST (bootstrap, frontier_scan)
 						.balance (balance)
 						.link (key.pub)
 						.sign (source.prv, source.pub)
-						.work (*system.work.generate (latest))
+						.work (system.work_generate (latest))
 						.build ();
 
 			latest = send->hash ();
@@ -231,7 +231,7 @@ TEST (bootstrap, frontier_scan)
 						.balance (1)
 						.link (send->hash ())
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 
 			auto update = builder
@@ -242,7 +242,7 @@ TEST (bootstrap, frontier_scan)
 						  .balance (1)
 						  .link (0)
 						  .sign (key.prv, key.pub)
-						  .work (*system.work.generate (open->hash ()))
+						  .work (system.work_generate (open->hash ()))
 						  .build ();
 
 			sends.push_back (send);
@@ -312,7 +312,7 @@ TEST (bootstrap, frontier_scan_pending)
 						.balance (balance)
 						.link (key.pub)
 						.sign (source.prv, source.pub)
-						.work (*system.work.generate (latest))
+						.work (system.work_generate (latest))
 						.build ();
 
 			latest = send->hash ();
@@ -325,7 +325,7 @@ TEST (bootstrap, frontier_scan_pending)
 						.balance (1)
 						.link (send->hash ())
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 
 			sends.push_back (send);
@@ -395,7 +395,7 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 						.balance (balance)
 						.link (key.pub)
 						.sign (source.prv, source.pub)
-						.work (*system.work.generate (latest))
+						.work (system.work_generate (latest))
 						.build ();
 
 			latest = send->hash ();
@@ -408,7 +408,7 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 						.balance (1)
 						.link (send->hash ())
 						.sign (key.prv, key.pub)
-						.work (*system.work.generate (key.pub))
+						.work (system.work_generate (key.pub))
 						.build ();
 
 			auto send2 = builder
@@ -419,7 +419,7 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 						 .balance (0)
 						 .link (key2.pub)
 						 .sign (key.prv, key.pub)
-						 .work (*system.work.generate (open->hash ()))
+						 .work (system.work_generate (open->hash ()))
 						 .build ();
 
 			auto open2 = builder
@@ -430,7 +430,7 @@ TEST (bootstrap, frontier_scan_cannot_prioritize)
 						 .balance (1)
 						 .link (send2->hash ())
 						 .sign (key2.prv, key2.pub)
-						 .work (*system.work.generate (key2.pub))
+						 .work (system.work_generate (key2.pub))
 						 .build ();
 
 			sends.push_back (send);
@@ -534,7 +534,7 @@ TEST (bootstrap, database_scan_safe_queries)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .work (system.work_generate (nano::dev::genesis->hash ()))
 				 .build ();
 	auto send2 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -543,7 +543,7 @@ TEST (bootstrap, database_scan_safe_queries)
 				 .link (0)
 				 .balance (nano::dev::constants.genesis_amount - 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send1->hash ()))
+				 .work (system.work_generate (send1->hash ()))
 				 .build ();
 	auto send3 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
@@ -552,7 +552,7 @@ TEST (bootstrap, database_scan_safe_queries)
 				 .link (key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 3)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 	auto open = builder.make_block ()
 				.account (key.pub)
@@ -561,7 +561,7 @@ TEST (bootstrap, database_scan_safe_queries)
 				.link (send3->hash ())
 				.balance (1)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	ASSERT_EQ (nano::block_status::progress, node.process (send1));

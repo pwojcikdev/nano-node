@@ -32,7 +32,7 @@ nano::keypair setup_rep (nano::test::system & system, nano::node & node, nano::u
 				.destination (key.pub)
 				.balance (balance - amount)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 
 	auto open = builder
@@ -41,7 +41,7 @@ nano::keypair setup_rep (nano::test::system & system, nano::node & node, nano::u
 				.representative (key.pub)
 				.account (key.pub)
 				.sign (key.prv, key.pub)
-				.work (*system.work.generate (key.pub))
+				.work (system.work_generate (key.pub))
 				.build ();
 
 	EXPECT_TRUE (nano::test::process (node, { send, open }));
@@ -86,7 +86,7 @@ std::vector<std::shared_ptr<nano::block>> setup_blocks (nano::test::system & sys
 					.destination (key.pub)
 					.balance (balance)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 
 		auto open = builder
@@ -95,7 +95,7 @@ std::vector<std::shared_ptr<nano::block>> setup_blocks (nano::test::system & sys
 					.representative (key.pub)
 					.account (key.pub)
 					.sign (key.prv, key.pub)
-					.work (*system.work.generate (key.pub))
+					.work (system.work_generate (key.pub))
 					.build ();
 
 		latest = send->hash ();

@@ -44,7 +44,7 @@ TEST (block_processor, add)
 				.balance (balance)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 
 	std::atomic<bool> callback_called{ false };
@@ -108,7 +108,7 @@ TEST (block_processor, add_blocking)
 				.balance (balance)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (latest))
+				.work (system.work_generate (latest))
 				.build ();
 
 	// Blocks caller until result is available
@@ -158,7 +158,7 @@ TEST (block_processor, tags)
 					.balance (balance)
 					.link (destination)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		latest = send->hash ();
 		return send;
@@ -223,7 +223,7 @@ TEST (block_processor, add_blocking_overfill)
 				.balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.work (system.work_generate (nano::dev::genesis->hash ()))
 				.build ();
 
 	// Block is dropped due to queue being full, promise is destroyed unfulfilled, add_blocking returns nullopt
@@ -255,7 +255,7 @@ TEST (block_processor, add_many)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		latest = send->hash ();
 		blocks.push_back (send);
@@ -309,7 +309,7 @@ TEST (block_processor, add_many_overfill)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		latest = send->hash ();
 		blocks.push_back (send);
@@ -347,7 +347,7 @@ TEST (block_processor, add_many_mixed_work)
 				 .balance (balance)
 				 .link (key1.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (latest))
+				 .work (system.work_generate (latest))
 				 .build ();
 
 	// Block 2: invalid work (will be skipped)
@@ -373,7 +373,7 @@ TEST (block_processor, add_many_mixed_work)
 				 .balance (balance)
 				 .link (key3.pub)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (send2->hash ()))
+				 .work (system.work_generate (send2->hash ()))
 				 .build ();
 
 	auto result = node.block_processor.add_many ({ send1, send2, send3 }, nano::block_source::live);
@@ -430,7 +430,7 @@ TEST (block_processor, size_per_channel)
 					.balance (balance)
 					.link (key.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 		latest = send->hash ();
 		return send;
@@ -496,7 +496,7 @@ TEST (block_processor, backlog_throttling)
 					.balance (balance)
 					.link (throwaway.pub)
 					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-					.work (*system.work.generate (latest))
+					.work (system.work_generate (latest))
 					.build ();
 
 		latest = send->hash ();

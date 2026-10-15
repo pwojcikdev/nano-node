@@ -191,7 +191,7 @@ TEST (network, send_discarded_publish)
 				 .destination (1)
 				 .balance (2)
 				 .sign (nano::keypair ().prv, 4)
-				 .work (*system.work.generate (nano::root (1)))
+				 .work (system.work_generate (nano::root (1)))
 				 .build ();
 	{
 		auto transaction = node1.ledger.tx_begin_read ();
@@ -218,7 +218,7 @@ TEST (network, send_invalid_publish)
 				 .destination (1)
 				 .balance (20)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*system.work.generate (nano::root (1)))
+				 .work (system.work_generate (nano::root (1)))
 				 .build ();
 	{
 		auto transaction = node1.ledger.tx_begin_read ();
@@ -250,7 +250,7 @@ TEST (network, send_valid_confirm_ack)
 				  .destination (key2.pub)
 				  .balance (50)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (latest1))
+				  .work (system.work_generate (latest1))
 				  .build ();
 	nano::block_hash latest2 (node2.latest (nano::dev::genesis_key.pub));
 	node1.process_active (std::make_shared<nano::send_block> (*block2));
@@ -277,7 +277,7 @@ TEST (network, send_valid_publish)
 				  .destination (key2.pub)
 				  .balance (50)
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (latest1))
+				  .work (system.work_generate (latest1))
 				  .build ();
 	auto hash2 (block2->hash ());
 	nano::block_hash latest2 (node2.latest (nano::dev::genesis_key.pub));
@@ -381,7 +381,7 @@ TEST (receivable_processor, send_with_receive)
 				  .destination (key2.pub)
 				  .balance (amount - node1.config.receive_minimum.number ())
 				  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				  .work (*system.work.generate (latest1))
+				  .work (system.work_generate (latest1))
 				  .build ();
 	ASSERT_EQ (amount, node1.balance (nano::dev::genesis_key.pub));
 	ASSERT_EQ (0, node1.balance (key2.pub));
