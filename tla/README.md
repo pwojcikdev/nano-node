@@ -7,7 +7,7 @@ The scenarios ask two questions of small networks under any ordering and delay o
 - Can two nodes cement different blocks at the same root?
 - Can a released block stay undecided forever, and if so, what gets it out?
 
-In short: under the node's rules no scenario reaches two nodes with different cemented blocks at a root while byzantine weight and weight that changes its representative while a root is contested stay below 34 of 100 together, and the nodes keep their trended weight. A root that an account forked can stay undecided forever with every representative honest and online. Where enough weight votes, roots without a fork are always decided, and so are chains that do not build on an unconfirmed block of another account. [Findings](#findings) has the details.
+In short: under the node's rules no scenario reaches two nodes with different cemented blocks at a root while byzantine weight and weight that changes its representative while a root is contested stay below 34 of 100 together, and the nodes keep their trended weight. A root that an account forked can stay undecided forever with every representative honest and online. Where enough weight votes, roots without a fork are always decided, and so are chains that do not build on an unconfirmed block of another account. A send or a change of representative that takes more than a third of the weight out of the vote stops all confirmation until that weight is back. [Findings](#findings) has the details.
 
 ## Layout
 
@@ -30,7 +30,7 @@ In short: under the node's rules no scenario reaches two nodes with different ce
 CHECKS=checks-slow.txt ./check.sh    # the slow ones
 ```
 
-`JAVA`, `TLA2TOOLS`, `WORKERS`, `HEAP` and `LIMIT` in the environment select the Java binary, the tools jar, the worker threads, the heap size and a time limit per check. Logs and the generated configurations go to `.tlc/`. On 14 threads no check in `checks.txt` takes more than about a quarter of an hour and the whole list takes about an hour and a quarter. `checks-slow.txt` holds the checks that take longer and is meant for a dedicated runner.
+`JAVA`, `TLA2TOOLS`, `WORKERS`, `HEAP` and `LIMIT` in the environment select the Java binary, the tools jar, the worker threads, the heap size and a time limit per check. Logs and the generated configurations go to `.tlc/`. On 14 threads no check in `checks.txt` takes more than about a quarter of an hour and the whole list takes about an hour and a half. `checks-slow.txt` holds the checks that take longer and is meant for a dedicated runner.
 
 A scenario's own configuration also runs as it is in the TLA+ Toolbox or the VS Code extension; it checks the properties that must hold. `checks.txt` derives the other checks from it by replacing constants and adding one property.
 
