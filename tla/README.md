@@ -17,7 +17,8 @@ In short: under the node's rules no scenario reaches two nodes with different ce
 | `MC_*.tla`, `MC_*.cfg` | One scenario each: accounts, blocks, weights, representatives, bounds |
 | `checks.txt` | The checks: scenario, property, expected outcome |
 | `checks-slow.txt` | The checks that take longer, for a dedicated runner |
-| `check.sh` | Runs the checks with TLC and compares outcomes with expectations |
+| `check.sh` | Runs the checks with TLC and compares outcomes with expectations, here or in Docker on another machine |
+| `Dockerfile` | The image `check.sh` runs in on another machine |
 
 ## Running
 
@@ -31,6 +32,25 @@ CHECKS=checks-slow.txt ./check.sh    # the slow ones
 ```
 
 `JAVA`, `TLA2TOOLS`, `WORKERS`, `HEAP` and `LIMIT` in the environment select the Java binary, the tools jar, the worker threads, the heap size and a time limit per check. Logs and the generated configurations go to `.tlc/`. On 14 threads no check in `checks.txt` takes more than about a quarter of an hour and the whole list takes about an hour and a half. `checks-slow.txt` holds the checks that take longer and is meant for a dedicated runner.
+
+`CHECKPOINT` sets the minutes between TLC checkpoints (30 by default). `RESUME=1` makes a run skip the checks an interrupted run of the same list finished, and continue the check it was in from its last checkpoint.
+
+### On another machine
+
+With `REMOTE` naming a Docker context, `check.sh` runs the checks in a container on that machine, on the files of this directory as they are on disk, uncommitted changes included:
+
+```bash
+docker context create piotrus-linux --docker host=ssh://piotrus-linux    # once
+REMOTE=piotrus-linux ./check.sh fork
+REMOTE=piotrus-linux CHECKPOINT=30 CHECKS=checks-slow.txt ./check.sh
+REMOTE=piotrus-linux ./check.sh --fetch <run>
+```
+
+The output streams back as it is produced, the logs land in `.tlc/` and the exit status is that of the remote run. The first run builds the image on that machine from the `tla2tools.jar` in `.tlc/`, so both run the same TLC version; a new jar gets a new image.
+
+Without `CHECKPOINT`, TLC keeps its states in memory, Ctrl-C stops the run, and the container goes when the run is collected, or by itself an hour after the run if nobody collects it. With `CHECKPOINT`, the states are on disk, the container restarts with the machine and resumes, and Ctrl-C only stops following it; `--fetch` follows it again and collects it once it ends.
+
+The container gets at most `REMOTE_MEMORY` (128g by default) and a low CPU share, `REMOTE_CPUS` pins it to some CPUs, and the heap defaults to 64g. Its containers and images carry the label `nano-tla`. On `piotrus-linux` (64 threads) the longer checks ran 1.6 to 1.8 times as fast as on 12 threads of an M-series Mac.
 
 A scenario's own configuration also runs as it is in the TLA+ Toolbox or the VS Code extension; it checks the properties that must hold. `checks.txt` derives the other checks from it by replacing constants and adding one property.
 
