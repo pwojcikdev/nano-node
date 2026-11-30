@@ -19,6 +19,7 @@ In short: under the node's rules no scenario reaches two nodes with different ce
 | `checks-slow.txt` | The checks that take longer, for a dedicated runner |
 | `check.sh` | Runs the checks with TLC and compares outcomes with expectations, here or in Docker on another machine |
 | `Dockerfile` | The image `check.sh` runs in on another machine |
+| `AGENTS.md` | Notes for coding agents; `CLAUDE.md` imports it |
 
 ## Running
 
