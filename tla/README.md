@@ -428,6 +428,32 @@ One account releases two blocks at a root at the same moment. Up to twenty hones
 
 No run had two nodes cement different blocks or a voter issue two final votes at a root.
 
+With the rules the node does not have, `FinalHold` first. Each cell is the share of stuck runs with its 95% interval; the last two columns make a node's own steps 20 times as likely as a delivery.
+
+| `FinalHold` | `only-3` | `only-4` | `only-3`, own steps 20x | `only-4`, own steps 20x |
+|---|---|---|---|---|
+| 0, the node | 0.726% (0.636-0.829) | 1.489% (1.358-1.633) | 2.169% (1.924-2.445) | 3.075% (2.781-3.399) |
+| 1 | 0.167% (0.126-0.220) | 0.380% (0.316-0.456) | not run | not run |
+| 2 | 0.053% (0.033-0.087) | 0.150% (0.112-0.201) | 2.053% (1.814-2.322) | 3.191% (2.892-3.521) |
+| 4 | 0.007% (0.002-0.024) | 0.010% (0.003-0.029) | not run | not run |
+| 8 | 0.000% (0.000-0.013) | 0.000% (0.000-0.013) | 1.363% (1.171-1.586) | 2.402% (2.143-2.691) |
+| 16 | not run | not run | 1.006% (0.842-1.200) | 1.438% (1.240-1.667) |
+
+The first two columns are `RUNS=30000 ./simulate.sh only-3 FinalHold=<n>` and the same for `only-4` (30,016 runs per cell), the last two `RUNS=12000 ./simulate.sh only-3 Boost=20 FinalHold=<n>` and the same for `only-4` (12,032 runs). On twelve nodes with own steps five times as likely, `equal-4` goes from 2.936% at no hold (the table above) to 1.479% (1.204-1.817) at 4 and 0.100% (0.046-0.217) at 16 (`RUNS=6000 ./simulate.sh equal-4 Boost=5 FinalHold=<n>`, 6,016 runs).
+
+Then `StickyVote`, with `MaxTs=9` so that voters have votes left after restarts. `Lifetime` makes the restart of an election that many times rarer than the delivery of a vote.
+
+| `Lifetime`, `FinalHold` | `only-3` | `only-4` | `only-3`, own steps 20x | `only-4`, own steps 20x |
+|---|---|---|---|---|
+| 5, 0 | 0.223% (0.176-0.283) | 0.473% (0.402-0.557) | not run | not run |
+| 20, 0 | 0.040% (0.023-0.070) | 0.070% (0.046-0.107) | 0.017% (0.005-0.061) | 0.058% (0.028-0.120) |
+| 100, 0 | 0.003% (0.001-0.019) | 0.007% (0.002-0.024) | 0.000% (0.000-0.064) | 0.000% (0.000-0.064) |
+| 100, 2 | 0.000% (0.000-0.013) | 0.000% (0.000-0.013) | not run | not run |
+
+The first two columns are `RUNS=30000 ./simulate.sh only-3 StickyVote=TRUE MaxTs=9 Lifetime=<l> FinalHold=<n>` and the same for `only-4` (30,016 runs), the last two `RUNS=12000 ./simulate.sh only-3 Boost=20 StickyVote=TRUE MaxTs=9 Lifetime=20` (12,032 runs) and `RUNS=6000` with `Lifetime=100` (6,016 runs). With twelve nodes and own steps five times as likely, `equal-4` ends stuck in 0.050% (0.017-0.147) of the runs at `Lifetime=20` and 0.033% (0.009-0.121) with `FinalHold=4` as well (`RUNS=6000 ./simulate.sh equal-4 Boost=5 StickyVote=TRUE MaxTs=9 Lifetime=20`, 6,016 runs). Under `StickyVote` a voter changes its vote only at a restart: 75% to 77% of the `only-3` runs and 88% to 89% of the `only-4` runs settled after one.
+
+All of these ran with the default seed on 64 workers, and no run broke `Agreement` or `FinalVotesUnique`.
+
 ### Slow checks: `checks-slow.txt`
 
 These take longer than the checks in `checks.txt`. `fork-safety-rollback` above is one of them and has run to completion. The others have not, so their outcomes in the list are expectations; a check joins the tables above once a run of it finishes. Each was stopped where the last column says, without a violation by then.
@@ -590,6 +616,24 @@ When the blocks arrive the other way round, each voter starts on the block that 
 - Small voters still split their final votes, in about 0.1% of the runs with twelve or twenty equal ones, but the smaller side stays under the 16.5% that can block and every such run settled (`equal-12`, `twenty-equal`).
 - The rate follows the weights, not the number of nodes. Three voters holding everything end stuck about as often among three, twelve and twenty nodes (`only-3`, `equal-3`, `twenty-3`).
 - With a node's own steps five times as likely, every line ends stuck more often: about twice as often where few voters make a quorum, and many times as often where the rate was near zero (`capped-16` goes from 1 run in 15,040 to 20 in 10,048). The order of the lines stays much the same. Twelve equal voters then end stuck in 5 runs of 10,048, so spreading the weight lowers the rate and does not remove it.
+
+### A hold before the final vote works when it outlasts the votes in flight
+
+`FinalHold` makes a voter wait with its final vote until the lead it saw has stood for a number of its own steps. Measured against the delivery of a vote, a hold of one step under even odds lasts about as long as one vote takes to arrive, and under own steps 20 times as likely only a twentieth of that.
+
+- Long against the delivery of votes, the hold removes nearly all stuck runs: four voters of 25% go from 1.489% to 0.380% at 1 step, 0.010% at 4 and none in 30,016 at 8 (`only-4`), three voters from 0.726% to none (`only-3`).
+- Short against it, the hold does little: with own steps 20 times as likely, 16 steps (about 0.8 of a delivery) only halve the rate, 3.075% to 1.438% for `only-4`.
+- What a hold in the node would have to outlast is the time from a representative changing its vote to other nodes counting it. Today that is the wait for its next vote broadcast (`vote_broadcast_interval`, 15 seconds on the live network) and the cooldown on its next vote in each ballot (1 to 15 seconds by representative tier) on top of propagation.
+
+### Votes that keep their block until the election starts again
+
+`StickyVote` takes the stale view out of the question: a vote that other nodes have counted is still the voter's vote until its election starts again.
+
+- It holds up where the hold alone does not. With elections lasting 20 times as long as a vote takes to arrive, 0.040% and 0.070% of the runs end stuck (`only-3`, `only-4`), and 0.017% and 0.058% with own steps 20 times as likely. Four voters among twelve nodes with own steps five times as likely go from 2.936% to 0.050% (`equal-4`).
+- The longer elections last against the delivery of votes, the better it works: at 100 times, 1 run in 30,016 ends stuck for `only-3` and 2 for `only-4`, and with a hold of 2 as well, none.
+- The cost is restarts. Both blocks are released at once, and 88% to 89% of the runs with four voters and 75% to 77% with three settled only after a voter's election started again, which in the node would come after up to five minutes. A fork where one block reaches most voters first was not measured.
+
+Neither rule was model-checked: the random runs say how often a split happens with them, not that it cannot.
 
 ## Reading the evidence
 
