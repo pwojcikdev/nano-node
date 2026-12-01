@@ -1,0 +1,32 @@
+# id | module | constants replaced in the module's configuration
+#
+# Random runs of a fork between honest voters that stay online, for simulate.sh. Weights are out of 1000: voter i
+# holds Wi, or Rest where Wi is not given. Twelve nodes take part unless a line says otherwise, so that the lines
+# differ in the weights alone.
+
+# All the weight with a few voters of about the same size, the other nodes without any
+equal-3          | MC_Weights | Count=12 Rest=0 W1=340 W2=330 W3=330
+equal-4          | MC_Weights | Count=12 Rest=0 W1=250 W2=250 W3=250 W4=250
+equal-6          | MC_Weights | Count=12 Rest=0 W1=167 W2=167 W3=167 W4=167 W5=166 W6=166
+equal-12         | MC_Weights | Count=12 Rest=83 W1=84 W2=84 W3=84 W4=84
+
+# One or two large voters among small ones
+large-34         | MC_Weights | Count=12 Rest=60 W1=340
+large-20         | MC_Weights | Count=12 Rest=72 W1=200 W2=73 W3=73 W4=73 W5=73 W6=73 W7=73 W8=73 W9=73
+large-17         | MC_Weights | Count=12 Rest=75 W1=170 W2=76 W3=76 W4=76 W5=76 W6=76
+large-16         | MC_Weights | Count=12 Rest=76 W1=160 W2=77 W3=77 W4=77 W5=77
+large-34-33      | MC_Weights | Count=12 Rest=33 W1=340 W2=330
+
+# Uneven weights, and six voters just under the weight that can block alone
+skewed           | MC_Weights | Count=12 Rest=0 W1=250 W2=180 W3=130 W4=100 W5=80 W6=70 W7=60 W8=50 W9=35 W10=25 W11=15 W12=5
+capped-16        | MC_Weights | Count=12 Rest=7 W1=160 W2=160 W3=160 W4=160 W5=160 W6=160 W11=6 W12=6
+
+# The first three without the nodes that hold no weight
+only-3           | MC_Weights | Count=3 Rest=0 W1=340 W2=330 W3=330
+only-4           | MC_Weights | Count=4 Rest=250
+only-6           | MC_Weights | Count=6 Rest=166 W1=167 W2=167 W3=167 W4=167
+
+# Twenty nodes
+twenty-3         | MC_Weights | Count=20 Rest=0 W1=340 W2=330 W3=330
+twenty-equal     | MC_Weights | Count=20 Rest=50
+twenty-skewed    | MC_Weights | Count=20 Rest=0 W1=200 W2=150 W3=110 W4=90 W5=75 W6=60 W7=50 W8=45 W9=40 W10=35 W11=30 W12=25 W13=20 W14=18 W15=15 W16=12 W17=10 W18=7 W19=5 W20=3

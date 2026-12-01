@@ -7,7 +7,7 @@ The scenarios ask two questions of small networks under any ordering and delay o
 - Can two nodes cement different blocks at the same root?
 - Can a released block stay undecided forever, and if so, what gets it out?
 
-In short: under the node's rules no scenario reaches two nodes with different cemented blocks at a root while byzantine weight and weight that changes its representative while a root is contested stay below 34 of 100 together, and the nodes keep their trended weight. A root that an account forked can stay undecided forever with every representative honest and online. Where enough weight votes, roots without a fork are always decided, and so are chains that do not build on an unconfirmed block of another account. A send or a change of representative that takes more than a third of the weight out of the vote stops all confirmation until that weight is back. [Findings](#findings) has the details.
+In short: under the node's rules no scenario reaches two nodes with different cemented blocks at a root while byzantine weight and weight that changes its representative while a root is contested stay below 34 of 100 together, and the nodes keep their trended weight. A root that an account forked can stay undecided forever with every representative honest and online, which gets rarer the more voters it takes to make a quorum. Where enough weight votes, roots without a fork are always decided, and so are chains that do not build on an unconfirmed block of another account. A send or a change of representative that takes more than a third of the weight out of the vote stops all confirmation until that weight is back. [Findings](#findings) has the details.
 
 ## Layout
 
@@ -18,7 +18,10 @@ In short: under the node's rules no scenario reaches two nodes with different ce
 | `checks.txt` | The checks: scenario, property, expected outcome |
 | `checks-slow.txt` | The checks that take longer, for a dedicated runner |
 | `check.sh` | Runs the checks with TLC and compares outcomes with expectations, here or in Docker on another machine |
-| `Dockerfile` | The image `check.sh` runs in on another machine |
+| `simulations.txt` | The weight distributions for random runs |
+| `simulate.sh` | Lets TLC walk random runs of those and counts how they end, here or on another machine |
+| `common.sh` | What the two scripts share |
+| `Dockerfile` | The image the scripts run in on another machine |
 | `AGENTS.md` | Notes for coding agents; `CLAUDE.md` imports it |
 
 ## Running
@@ -52,6 +55,19 @@ The output streams back as it is produced, the logs land in `.tlc/` and the exit
 Without `CHECKPOINT`, TLC keeps its states in memory, Ctrl-C stops the run, and the container goes when the run is collected, or by itself an hour after the run if nobody collects it. With `CHECKPOINT`, the states are on disk, the container restarts with the machine and resumes, and Ctrl-C only stops following it; `--fetch` follows it again and collects it once it ends.
 
 The container gets at most `REMOTE_MEMORY` (128g by default) and a low CPU share, `REMOTE_CPUS` pins it to some CPUs, and the heap defaults to 64g. Its containers and images carry the label `nano-tla`. On `piotrus-linux` (64 threads) the longer checks ran 1.6 to 1.8 times as fast as on 12 threads of an M-series Mac.
+
+### Random runs
+
+The checks say whether something can happen, `simulate.sh` says how often it does. It lets TLC walk random runs of the lines in `simulations.txt`, where each run reports how it ended, and prints the share of every outcome:
+
+```bash
+./simulate.sh                          # every line of simulations.txt
+./simulate.sh large                    # the lines whose id contains "large"
+./simulate.sh large Boost=5            # with a constant replaced in every line
+REMOTE=piotrus-linux ./simulate.sh     # on another machine, as check.sh does
+```
+
+`RUNS` sets the random runs per line (10000 by default) and `SEED` the seed; the same seed repeats the same runs. Logs and generated configurations go to `.tlc/sim/`. [Random runs of a fork](#random-runs-of-a-fork-mc_weights) has the results.
 
 A scenario's own configuration also runs as it is in the TLA+ Toolbox or the VS Code extension; it checks the properties that must hold. `checks.txt` derives the other checks from it by replacing constants and adding one property.
 
@@ -375,6 +391,36 @@ Starts from nothing. One account signs two sends at a root, to different account
 
 \* in `checks-slow.txt`
 
+### Random runs of a fork: `MC_Weights`
+
+One account releases two blocks at a root at the same moment. Up to twenty honest voters stay online, and a line of `simulations.txt` sets how the weight is split between them. Twelve nodes take part unless the line says otherwise, the ones without weight included, so that the lines differ in the weights alone. Weights are in thousandths and delta is 670.
+
+`simulate.sh` walks random runs of each line: at every state it picks one of the steps that are possible, each with the same chance. A run ends where no step is left. It counts as stuck when some node has not cemented a block by then. The second column of results makes a node's own steps (voting, issuing a final vote, re-tallying) five times as likely as the delivery of a block or a vote, so that nodes act on less of what the others sent.
+
+| Line | Weights, in % | Voters to reach delta | Stuck | Stuck, own steps 5x likelier |
+|---|---|---|---|---|
+| `equal-3` | 34, 33, 33 | 2 | 0.864% (0.728-1.025) | 1.961% (1.707-2.251) |
+| `equal-4` | four of 25 | 3 | 1.489% (1.308-1.696) | 2.936% (2.623-3.284) |
+| `equal-6` | six of 16.7 | 5 | 0.106% (0.065-0.173) | 0.458% (0.343-0.610) |
+| `equal-12` | twelve of 8.3 | 9 | 0.000% (0.000-0.026) | 0.050% (0.021-0.116) |
+| `large-34` | 34 and eleven of 6 | 7 | 0.000% (0.000-0.026) | 0.010% (0.002-0.056) |
+| `large-20` | 20 and eleven of 7.3 | 8 | 0.007% (0.001-0.038) | 0.040% (0.015-0.102) |
+| `large-17` | 17 and eleven of 7.5 | 8 | 0.013% (0.004-0.048) | 0.080% (0.040-0.157) |
+| `large-16` | 16 and eleven of 7.6 | 8 | 0.000% (0.000-0.026) | 0.020% (0.005-0.073) |
+| `large-34-33` | 34, 33 and ten of 3.3 | 2 | 0.512% (0.410-0.639) | 1.423% (1.209-1.674) |
+| `skewed` | 25, 18, 13, 10, 8, 7, 6, 5, 3.5, 2.5, 1.5, 0.5 | 5 | 0.066% (0.036-0.122) | 0.289% (0.201-0.414) |
+| `capped-16` | six of 16 and six of 0.7 | 5 | 0.007% (0.001-0.038) | 0.199% (0.129-0.307) |
+| `only-3` | 34, 33, 33, three nodes | 2 | 0.798% (0.668-0.953) | not run |
+| `only-4` | four of 25, four nodes | 3 | 1.543% (1.358-1.752) | not run |
+| `only-6` | six of 16.7, six nodes | 5 | 0.133% (0.086-0.205) | not run |
+| `twenty-3` | 34, 33, 33, twenty nodes | 2 | 0.731% (0.607-0.881) | not run |
+| `twenty-equal` | twenty of 5, twenty nodes | 14 | 0.000% (0.000-0.026) | not run |
+| `twenty-skewed` | 20, 15, 11, 9, 7.5, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.8, 1.5, 1.2, 1, 0.7, 0.5, 0.3, twenty nodes | 6 | 0.007% (0.001-0.038) | not run |
+
+"Voters to reach delta" is the smallest number of voters whose weights add up to 67%. The first column of results is `RUNS=15000 ./simulate.sh` (15,040 runs per line), the second `RUNS=10000 ./simulate.sh Boost=5` over the twelve-node lines (10,048 runs per line), both with the default seed on 64 workers. The ranges are 95% intervals.
+
+No run had two nodes cement different blocks or a voter issue two final votes at a root.
+
 ### Slow checks: `checks-slow.txt`
 
 These take longer than the checks in `checks.txt`. `fork-safety-rollback` above is one of them and has run to completion. The others have not, so their outcomes in the list are expectations; a check joins the tables above once a run of it finishes. Each was stopped where the last column says, without a violation by then.
@@ -527,12 +573,27 @@ It also gives a dead end that no final vote led to (`weighted-20-frozen`, `weigh
 
 When the blocks arrive the other way round, each voter starts on the block that names the other one. Each election then switches, the switch moves the balance, and each voter votes for the block it switched to. The other's first vote for that block is still in its ballot, so the voter sees 100 behind it and issues its final vote. The two final votes name different blocks (`weighted-20-split`).
 
+### How often a fork ends stuck depends on how few voters make a quorum
+
+`MC_Weights` puts numbers on the split of final votes: the share of random runs that end with a node that never cements, for different ways of holding the same weight.
+
+- Few voters holding a quorum is the bad case. Where two or three voters reach delta between them, 0.5% to 1.5% of the runs end stuck (`equal-3`, `equal-4`, `large-34-33`). Where it takes seven or more, at most two runs in 15,000 do (`equal-12`, `large-34`, `large-20`, `large-17`, `large-16`).
+- One large voter among small ones does little: a voter of 34% next to eleven of 6% left no run stuck (`large-34`). A second large voter changes that (`large-34-33`), and most of its stuck runs are stuck for good, with more than a third of the weight bound to each block.
+- One final vote can be enough. With four voters of 25%, half of the stuck runs have final votes for one block only (`equal-4`, `only-4`): one voter issued its final vote and the other three then settled on the other block, which leads by 50 where quorum needs 67. An election in that state shows a total above delta and too few final votes.
+- Small voters still split their final votes, in about 0.1% of the runs with twelve or twenty equal ones, but the smaller side stays under the 16.5% that can block and every such run settled (`equal-12`, `twenty-equal`).
+- The rate follows the weights, not the number of nodes. Three voters holding everything end stuck about as often among three, twelve and twenty nodes (`only-3`, `equal-3`, `twenty-3`).
+- With a node's own steps five times as likely, every line ends stuck more often: about twice as often where few voters make a quorum, and many times as often where the rate was near zero (`capped-16` goes from 1 run in 15,040 to 20 in 10,048). The order of the lines stays much the same. Twelve equal voters then end stuck in 5 runs of 10,048, so spreading the weight lowers the rate and does not remove it.
+
 ## Reading the evidence
 
 TLC explores every reachable state of each scenario, so "holds" is a statement about that scenario and its bounds: two to four voters, one contested root, `MaxTs` non-final votes per voter and root, and the fault budget given. It is not a proof for larger networks.
 
 The model allows every ordering of messages. A trace shows that an ordering leads somewhere, not how likely the network is to produce it.
 
+The random runs do not close that gap. They give every possible step the same chance, which is one way of ordering messages among many and not the timing of a network: with a node's own steps made five times as likely, the same weights end stuck at least twice as often. The comparison between weight distributions holds under both; the percentages are not rates to expect from the network.
+
 ## Adding a scenario
 
 A scenario module extends `NanoConsensus` and defines the accounts with their starting balances and representatives, how each owner behaves, and every block that can ever be signed, forks included. Its configuration binds those definitions and the bounds to the constants of the model. A scenario that starts from a state other than the empty one defines its own initial predicate, as `MC_Bound` does. Lines in `checks.txt` then name the properties to check and the outcome to expect.
+
+A scenario for random runs also defines `MC_Record`, which prints `<<"run", "<outcome>">>` in the state that no step leads out of, as `MC_Weights` does. `simulate.sh` adds it to the configuration and counts the outcomes; those that start with "stuck" are added up.
