@@ -17,11 +17,7 @@
 #   CHECKPOINT  minutes between TLC checkpoints (default: TLC's 30)
 #   RESUME      1 to skip the checks an interrupted run finished and continue the one it was in from its checkpoint
 #
-# Remote runs: REMOTE names a Docker context, for example one made with
-#   docker context create piotrus-linux --docker host=ssh://piotrus-linux
-# The checks then run in a container there, on the files of this directory as they are now, with the TLC version
-# used here. Output streams back and the logs land in .tlc as after a local run. With CHECKPOINT set, the run keeps
-# going across restarts of that machine and Ctrl-C only stops following it; collect it later with
+# REMOTE names a Docker context; common.sh says how such a run works. With CHECKPOINT set it outlives this shell:
 #   REMOTE=piotrus-linux ./check.sh --fetch <run>
 #   REMOTE_MEMORY  memory limit of the container (default: 128g)
 #   REMOTE_CPUS    CPUs the container may use, for example 8-63 (default: all, at a low share)
@@ -29,17 +25,12 @@
 set -u
 
 dir=$(cd "$(dirname "$0")" && pwd)
-java=${JAVA:-java}
-work=$dir/.tlc
-jar=${TLA2TOOLS:-$work/tla2tools.jar}
-workers=${WORKERS:-auto}
+. "$dir/common.sh"
 
-# A remote run gets the arguments as given
-fetch=
-if [ "${1:-}" = "--fetch" ]; then
-    fetch=${2:?usage: REMOTE=<context> ./check.sh --fetch <run>}
+if [ -n "${REMOTE:-}" ]; then
+    remote_env=(LIMIT RESUME=1)
+    remote_run check.sh CHECKS checks.txt "$@"
 fi
-args=("$@")
 
 show_trace=0
 if [ "${1:-}" = "-t" ]; then
@@ -52,179 +43,6 @@ case ${CHECKS:-checks.txt} in
     /*) checks=${CHECKS} ;;
     *) checks=$dir/${CHECKS:-checks.txt} ;;
 esac
-
-mkdir -p "$work/tmp"
-
-if [ ! -f "$jar" ]; then
-    echo "Fetching tla2tools.jar"
-    curl -sSL -o "$jar" https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar || exit 2
-fi
-
-# ---------------------------------------------------------------------------------------------------------------------
-# Remote runs
-
-remote_docker () {
-    docker --context "$REMOTE" "$@"
-}
-
-# The image holds the tla2tools.jar of this machine and is built once per jar
-remote_image () {
-    local sum context status
-    sum=$( (sha256sum "$jar" 2> /dev/null || shasum -a 256 "$jar") | cut -c1-12)
-    image=nano-tla:$sum
-    if ! remote_docker image inspect "$image" > /dev/null 2>&1; then
-        echo "Building $image on $REMOTE"
-        context=$(mktemp -d)
-        cp "$dir/Dockerfile" "$context/Dockerfile"
-        cp "$jar" "$context/tla2tools.jar"
-        remote_docker build -q -t "$image" "$context" > /dev/null
-        status=$?
-        rm -rf "$context"
-        [ "$status" = 0 ] || exit 2
-    fi
-}
-
-# Follows a remote run until it ends, then copies its logs into .tlc and removes it. A run that may outlive this
-# shell (keep=1) is left alone on Ctrl-C or when the connection drops.
-remote_follow () {
-    local name=$1 keep=$2 marker="@@nano-tla-exit " code= line
-    fifo=$(mktemp -u)
-    mkfifo "$fifo"
-    remote_docker logs -f "$name" > "$fifo" 2>&1 &
-    logs_pid=$!
-    follow_name=$name
-    follow_keep=$keep
-    trap remote_interrupted INT TERM
-
-    while IFS= read -r line; do
-        case $line in
-            "$marker"*) code=${line#"$marker"}; break ;;
-        esac
-        printf '%s\n' "${line//\/work\/.tlc/$work}"
-    done < "$fifo"
-    kill "$logs_pid" 2> /dev/null
-    rm -f "$fifo"
-    trap - INT TERM
-
-    # The output ends early when the connection drops or the container restarts
-    if [ -z "$code" ]; then
-        echo "Stopped following $name on $REMOTE before it finished; collect it with: REMOTE=$REMOTE ./check.sh --fetch $name"
-        exit 2
-    fi
-    remote_docker exec "$name" tar -C /work/.tlc -cf - --exclude=./states --exclude=./tmp --exclude=./resume.txt --exclude=./exit-code . |
-        tar -xf - -C "$work"
-    remote_docker rm -f "$name" > /dev/null
-    exit "$code"
-}
-
-remote_interrupted () {
-    kill "$logs_pid" 2> /dev/null
-    rm -f "$fifo"
-    if [ "$follow_keep" = 1 ]; then
-        echo "Left $follow_name running on $REMOTE; collect it with: REMOTE=$REMOTE ./check.sh --fetch $follow_name"
-    else
-        remote_docker rm -f "$follow_name" > /dev/null
-        echo "Stopped $follow_name on $REMOTE"
-    fi
-    exit 130
-}
-
-if [ -n "${REMOTE:-}" ] && [ -n "$fetch" ]; then
-    remote_follow "$fetch" 1
-fi
-
-if [ -n "${REMOTE:-}" ]; then
-    remote_image
-    name=nano-tla-$(date +%m%d-%H%M%S)-$$
-
-    # check.sh runs once; a restart of the container only finishes what it left
-    wrapper='cd /work
-if [ ! -f .tlc/exit-code ]; then
-    ./check.sh "$@"
-    echo $? > .tlc/exit-code
-fi
-echo "@@nano-tla-exit $(cat .tlc/exit-code)"
-exec sleep "$KEEP_FOR"'
-
-    if [ -n "${CHECKPOINT:-}" ]; then
-        # The states stay on disk and the container comes back after a restart of the machine
-        keep=1
-        mode=(--restart unless-stopped -e CHECKPOINT -e KEEP_FOR=infinity)
-    else
-        # The states live in memory and vanish with the container, which removes itself an hour after the run
-        keep=0
-        mode=(--rm --tmpfs /work/.tlc/states:size=32g --tmpfs /work/.tlc/tmp:size=4g -e CHECKPOINT=0 -e KEEP_FOR=3600)
-    fi
-
-    case ${CHECKS:-checks.txt} in
-        /*) checks_env=.checks.txt ;;
-        *) checks_env=${CHECKS:-checks.txt} ;;
-    esac
-
-    memory=${REMOTE_MEMORY:-128g}
-    remote_docker create --name "$name" --label nano-tla=1 --init \
-        --memory "$memory" --memory-swap "$memory" --cpu-shares 256 ${REMOTE_CPUS:+--cpuset-cpus "$REMOTE_CPUS"} \
-        "${mode[@]}" -e CHECKS="$checks_env" -e HEAP="${HEAP:-64g}" -e WORKERS -e LIMIT -e RESUME=1 \
-        "$image" sh -c "$wrapper" sh ${args[@]+"${args[@]}"} > /dev/null || exit 2
-
-    remote_abandon () {
-        remote_docker rm -f "$name" > /dev/null
-        exit 2
-    }
-
-    # The files of this directory as they are now, without the extended attributes macOS adds, and a list of checks
-    # kept elsewhere
-    COPYFILE_DISABLE=1 tar -C "$dir" -cf - --no-xattrs --exclude .tlc . | remote_docker cp - "$name:/work" || remote_abandon
-    case ${CHECKS:-} in
-        /*) remote_docker cp "$CHECKS" "$name:/work/.checks.txt" || remote_abandon ;;
-    esac
-
-    remote_docker start "$name" > /dev/null || remote_abandon
-    echo "Running on $REMOTE as $name"
-    remote_follow "$name" "$keep"
-fi
-
-# ---------------------------------------------------------------------------------------------------------------------
-# Local runs
-
-trim () {
-    local value=$1
-    value=${value#"${value%%[![:space:]]*}"}
-    value=${value%"${value##*[![:space:]]}"}
-    printf '%s' "$value"
-}
-
-# Writes the configuration of one check: the scenario's own, with constants replaced and the checked property added
-make_config () {
-    local module=$1 check=$2 overrides=$3 target=$4
-    cp "$dir/$module.cfg" "$target"
-
-    local override key
-    for override in $overrides; do
-        case $override in
-            *'<-'*) key=${override%%<-*}; line="    $key <- ${override#*<-}" ;;
-            *=*) key=${override%%=*}; line="    $key = ${override#*=}" ;;
-            *) echo "bad override: $override" >&2; return 1 ;;
-        esac
-        if ! grep -Eq "^[[:space:]]*$key[[:space:]]*(=|<-)" "$target"; then
-            echo "override of unknown constant: $key" >&2
-            return 1
-        fi
-        awk -v key="$key" -v line="$line" '$1 == key { print line; next } { print }' "$target" > "$target.new" && mv "$target.new" "$target"
-    done
-
-    set -- $check
-    case $1 in
-        base) ;;
-        invariant) printf '\nINVARIANT %s\n' "$2" >> "$target" ;;
-        property)
-            # Liveness needs the fair specification and cannot use symmetry
-            sed -e 's/^SPECIFICATION \(.*\)Spec$/SPECIFICATION \1FairSpec/' -e '/^SYMMETRY/d' "$target" > "$target.new" && mv "$target.new" "$target"
-            printf '\nPROPERTY %s\n' "$2" >> "$target"
-            ;;
-        *) echo "bad check: $check" >&2; return 1 ;;
-    esac
-}
 
 # The verdict line of every check this run finished, by id, for a run that resumes
 resume_file=$work/resume.txt
