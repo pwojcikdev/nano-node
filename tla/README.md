@@ -64,6 +64,7 @@ The checks say whether something can happen, `simulate.sh` says how often it doe
 ./simulate.sh                          # every line of simulations.txt
 ./simulate.sh large                    # the lines whose id contains "large"
 ./simulate.sh large Boost=5            # with a constant replaced in every line
+./simulate.sh only-4 FinalHold=8       # with one of the rules the node does not have
 REMOTE=piotrus-linux ./simulate.sh     # on another machine, as check.sh does
 ```
 
@@ -104,6 +105,12 @@ The rules that decide confirmation, as the node implements them:
 | `EvictFork` | `fork_cache::put` |
 | `Rollback` | `bounded_backlog::perform_rollbacks` |
 | `Crash`, `Recover` | A node restart: the ledger, the cemented blocks, the final votes and the trended weight are stored, everything else is lost |
+| `Hold`, `Restart` | None: the rules below that the node does not have |
+
+Two constants switch on rules that the node does not have, proposed against the split of final votes. Both default to the node's behaviour, and the checks run with them off.
+
+- `FinalHold`: a voter asks for its final vote only once the winner of its election has led by delta for that many of the voter's own steps (`Hold`). The count starts over when the lead is lost or moves to another block. A step is not a duration: how long it lasts against the delivery of a vote depends on how a random run picks its steps.
+- `StickyVote`: an election keeps the block it started with until another block is decided, and its voter keeps voting for that block. An undecided election that ran its time starts again (`Restart`), from the block its tally favours and with the votes it holds. A new election of the node starts from the ledger block, which a sticky election would never leave, so the rule needs that change as well; and the node would learn the votes again rather than keep them.
 
 Account owners are part of a scenario. An honest owner never signs two blocks at one root and receives a send only once it is cemented. An optional one does the same but may never release its blocks. A careless one receives a send as soon as it is released. A byzantine one signs anything at any time. Byzantine representatives have every vote on offer, final and non-final, and choose which node gets which.
 

@@ -43,6 +43,8 @@ CONSTANTS
     DynamicQuorum,  \* Whether nodes track which representatives are online
     TrimLive,       \* Whether a node may drop a running representative from its online set
     StaleVotes,     \* Whether an election may outlive the online status of a representative it has a vote of
+    FinalHold,      \* What-if: own steps a voter waits with its winner leading by delta before it asks for its final vote
+    StickyVote,     \* What-if: whether an election keeps its block until another one is decided or the election starts again
     Optimistic,     \* Whether elections start on account heads with uncemented dependencies
     Faults          \* Budget of disruptive events: [expire, crash, rollback, evict]
 
@@ -195,7 +197,7 @@ Delta(n) == DeltaOf(n, online[n])
 -----------------------------------------------------------------------------
 (* Elections *)
 
-Idle == [state |-> "idle", winner |-> NoBlock, blocks |-> {}, ballot |-> {}]
+Idle == [state |-> "idle", winner |-> NoBlock, blocks |-> {}, ballot |-> {}, held |-> 0]
 
 \* election_ballot::evaluate: ballot B and the winner so far, weighed by the ledger of node n against delta
 TallyOf(n, B, winnerSoFar, delta) ==
@@ -233,8 +235,13 @@ Tally(n, r) == TallyOf(n, election[n][r].ballot, election[n][r].winner, Delta(n)
 React(n, r, e, delta, recorded) ==
     LET sealed == e.state = "confirmed"
         t == TallyOf(n, e.ballot, e.winner, delta)
-        w == IF sealed THEN e.winner ELSE t.winner
+        \* What-if StickyVote: the election leaves its block only for a decided one
+        w == IF sealed \/ (StickyVote /\ ~(t.quorum /\ t.final)) THEN e.winner ELSE t.winner
         decided == sealed \/ (t.quorum /\ t.final)
+        \* The winner leads every other block by delta
+        lead == sealed \/ (t.quorum /\ t.winner = w)
+        \* What-if FinalHold: the own steps the lead has stood for, none again once it is lost or moves
+        held == IF lead /\ w = e.winner THEN e.held ELSE 0
         \* block_processor::force and rollback_competitor: the ledger follows the winner once it can take the place
         \* of the block held at the root, a cemented block is never rolled back
         competing == IF w \in ledger[n] THEN {} ELSE UNION {Dependents(ledger[n], c) : c \in At(ledger[n], r)}
@@ -247,7 +254,8 @@ React(n, r, e, delta, recorded) ==
         fresh == IF decided /\ w \in newLedger THEN Lineage[w] \ cemented[n] ELSE {}
         \* vote_generator::vote_final is asked for the winner at quorum, a request that cannot pass is left out
         requested == /\ n \in Voters
-                     /\ sealed \/ t.quorum
+                     /\ lead
+                     /\ held >= FinalHold
                      /\ recorded = NoBlock
                      /\ w \in newLedger
                      /\ Deps(w) \subseteq cemented[n] \cup fresh
@@ -257,7 +265,7 @@ React(n, r, e, delta, recorded) ==
          election |-> [q \in Roots |->
             IF q = r THEN
                 IF fresh # {} THEN Idle
-                ELSE [e EXCEPT !.winner = w, !.state = IF decided THEN "confirmed" ELSE "active"]
+                ELSE [e EXCEPT !.winner = w, !.state = IF decided THEN "confirmed" ELSE "active", !.held = held]
             \* active_elections::block_cemented ends the elections of everything cemented
             ELSE IF At(fresh, q) # {} THEN Idle
             \* active_elections drops the elections of the other rolled back blocks
@@ -267,7 +275,7 @@ React(n, r, e, delta, recorded) ==
          finalReq |-> IF requested THEN (finalReq[n] \ ForksOf[r]) \cup {w} ELSE finalReq[n]]
 
 \* active_elections::insert: the election starts on the ledger block and learns the cached forks
-Started(n, b) == [state |-> "active", winner |-> b, blocks |-> {b} \cup (forks[n] \cap ForksOf[RootOf[b]]), ballot |-> {}]
+Started(n, b) == [state |-> "active", winner |-> b, blocks |-> {b} \cup (forks[n] \cap ForksOf[RootOf[b]]), ballot |-> {}, held |-> 0]
 
 \* Final vote weight the node may have cached for a block
 CachedFinalWeight(n, b) ==
@@ -403,8 +411,11 @@ WantsNormalVote(n, r) ==
     /\ finalVote[n][r] = NoBlock
     /\ \A v \in mine : v.ts = Cardinality(mine) => v.hash # e.winner
     \* election::broadcast_vote_locked takes the final path at quorum.  The vote it asked for at its last tally is
-    \* cast by vote_generator::process_normal although the weights may have moved since
-    /\ ~t.quorum
+    \* cast by vote_generator::process_normal although the weights may have moved since.  The what-ifs keep the path
+    \* normal while a hold lasts, and with StickyVote while another block has the quorum
+    /\ \/ ~t.quorum
+       \/ StickyVote /\ t.winner # e.winner
+       \/ e.held < FinalHold
 
 \* vote_generator::broadcast_vote: the vote goes out and into the voter's own election in the same step
 VoteNormal(n, r) ==
@@ -463,6 +474,44 @@ ReplyFinal(n, b) ==
     /\ Vote(n, b, FinalTs) \notin votes
     /\ votes' = votes \cup {Vote(n, b, FinalTs)}
     /\ UNCHANGED <<published, up, ledger, cemented, forks, finalVote, election, finalReq, online, trended, budget>>
+
+-----------------------------------------------------------------------------
+(* What-ifs, rules the node does not have.  Neither step is possible with   *)
+(* FinalHold at 0 and StickyVote off.                                      *)
+
+\* FinalHold: the winner of the voter's election keeps leading by delta for one more of its own steps
+Hold(n, r) ==
+    LET e == election[n][r]
+        t == Tally(n, r)
+    IN
+    /\ up[n]
+    /\ n \in Voters
+    /\ e.state = "active"
+    /\ e.held < FinalHold
+    /\ finalVote[n][r] = NoBlock
+    /\ t.quorum
+    /\ t.winner = e.winner
+    /\ election' = [election EXCEPT ![n][r].held = @ + 1]
+    /\ UNCHANGED <<published, votes, up, ledger, cemented, forks, finalVote, finalReq, online, trended, budget>>
+
+\* StickyVote: an undecided election that ran its time starts again, from the block its tally favours and with the votes
+\* it holds.  A new election of the node starts from the ledger block, which a sticky election would never leave
+Restart(n, r) ==
+    LET e == election[n][r]
+        b == Tally(n, r).winner
+        next == React(n, r, [e EXCEPT !.winner = b, !.held = 0], Delta(n), finalVote[n][r])
+    IN
+    /\ StickyVote
+    /\ up[n]
+    /\ e.state = "active"
+    /\ b # e.winner
+    /\ b \in next.ledger
+    /\ ledger' = [ledger EXCEPT ![n] = next.ledger]
+    /\ forks' = [forks EXCEPT ![n] = next.forks]
+    /\ cemented' = [cemented EXCEPT ![n] = next.cemented]
+    /\ election' = [election EXCEPT ![n] = next.election]
+    /\ finalReq' = [finalReq EXCEPT ![n] = next.finalReq]
+    /\ UNCHANGED <<published, votes, up, finalVote, online, trended, budget>>
 
 -----------------------------------------------------------------------------
 (* Disruptions, each spends from the budget *)
@@ -591,7 +640,7 @@ Protocol ==
         \/ Sample(n)
         \/ \E b \in Blocks : ReceiveBlock(n, b) \/ StartElection(n, b) \/ ProcessFinal(n, b) \/ ReplyFinal(n, b)
         \/ \E v \in VoteType : ReceiveHonestVote(n, v)
-        \/ \E r \in Roots : Reevaluate(n, r) \/ VoteNormal(n, r)
+        \/ \E r \in Roots : Reevaluate(n, r) \/ VoteNormal(n, r) \/ Hold(n, r) \/ Restart(n, r)
         \/ \E x \in Voters : Observe(n, x) \/ TrimStopped(n, x)
 
 \* Steps the adversary, the operators and the passing of time may take
@@ -619,7 +668,8 @@ ElectionType ==
     [state : {"idle", "active", "confirmed"},
      winner : Blocks \cup {NoBlock},
      blocks : SUBSET Blocks,
-     ballot : SUBSET VoteType]
+     ballot : SUBSET VoteType,
+     held : Nat]
 
 TypeOK ==
     /\ published \subseteq Blocks
