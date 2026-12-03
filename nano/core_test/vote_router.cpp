@@ -200,7 +200,7 @@ TEST (vote_router, vote_during_election_start)
 		ASSERT_TRUE (node.vote_router.connect (starting, started));
 		ASSERT_TRUE (node.vote_cache.find (starting).empty ());
 	};
-	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, nullptr, start_election);
+	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, start_election);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ routed, starting }, 1);
@@ -237,7 +237,7 @@ TEST (vote_router, vote_during_election_start_observes_representative)
 		EXPECT_EQ (1, matched);
 		EXPECT_GT (node.online_reps.online (), 0);
 	};
-	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, nullptr, check_observed);
+	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, check_observed);
 
 	// The cache runs the action after the first lookup, before the vote is stored
 	node.vote_cache.insert_action = [&] () {
@@ -275,7 +275,7 @@ TEST (vote_router, vote_during_election_start_already_delivered)
 		ASSERT_TRUE (node.vote_router.connect (starting, started));
 		ASSERT_EQ (nano::vote_code::vote, started->vote (vote->account, vote->timestamp (), starting, nano::vote_source::cache));
 	};
-	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, nullptr, start_election);
+	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, start_election);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));
 
 	auto results = node.route_vote (vote);
