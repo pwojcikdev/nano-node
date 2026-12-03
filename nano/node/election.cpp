@@ -183,7 +183,7 @@ void nano::election::request_sent ()
 	ballot.voter_count (),
 	ballot.block_count (),
 	duration ().count (),
-	confirmation_request_count.load ());
+	confirmation_request_count);
 }
 
 bool nano::election::transition_priority ()
@@ -447,8 +447,9 @@ void nano::election::confirm_if_quorum (nano::unique_lock<nano::mutex> & lock_a)
 	if (round.quorum)
 	{
 		// The first quorum casts this node's final vote at once instead of at the next paced broadcast
-		if (!is_quorum.exchange (true))
+		if (!is_quorum)
 		{
+			is_quorum = true;
 			if (auto const intent = voting_for_locked ())
 			{
 				++vote_broadcast_count;
@@ -632,7 +633,7 @@ nano::election_snapshot nano::election::snapshot_locked () const
 	return {
 		.qualified_root = qualified_root,
 		.winner = ballot.winner (),
-		.quorum = is_quorum.load (),
+		.quorum = is_quorum,
 		.votes = ballot.votes (),
 	};
 }

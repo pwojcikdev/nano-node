@@ -1077,7 +1077,7 @@ TEST (election, voting_for_final)
 
 	// The first quorum handed the final vote to the generator right away
 	ASSERT_EQ (1, node.stats.count (nano::stat::type::vote_generator_final, nano::stat::detail::queue));
-	ASSERT_EQ (1, election->vote_broadcast_count);
+	ASSERT_EQ (1, election->get_status ().vote_broadcast_count);
 
 	// A confirmed election keeps voting final
 	election->force_confirm ();
@@ -1103,7 +1103,7 @@ TEST (election, voting_for_not_voting)
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_min, nano::dev::genesis->hash (), nano::vote_source::live));
 	ASSERT_FALSE (election->voting_for ());
 	ASSERT_EQ (0, node.stats.count (nano::stat::type::vote_generator_final, nano::stat::detail::queue));
-	ASSERT_EQ (0, election->vote_broadcast_count);
+	ASSERT_EQ (0, election->get_status ().vote_broadcast_count);
 }
 
 /*

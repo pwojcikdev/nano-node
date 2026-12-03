@@ -12,7 +12,6 @@
 #include <nano/secure/election_status.hpp>
 #include <nano/secure/voting_policy.hpp>
 
-#include <atomic>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -116,9 +115,6 @@ public: // Status
 	// The status joined with copies of the ballot's votes, blocks and tally
 	nano::election_extended_status get_extended_status () const;
 
-	std::atomic<unsigned> confirmation_request_count{ 0 };
-	std::atomic<unsigned> vote_broadcast_count{ 0 };
-
 	nano::tally_map tally () const;
 
 public: // Interface
@@ -209,7 +205,14 @@ private:
 	std::chrono::milliseconds time_to_live () const;
 
 private:
-	std::atomic<bool> is_quorum{ false };
+	// Set once a tally shows quorum for the winner, never cleared
+	bool is_quorum{ false };
+
+	// Confirmation requests sent for this election
+	unsigned confirmation_request_count{ 0 };
+	// Votes this node broadcast for the winner
+	unsigned vote_broadcast_count{ 0 };
+
 	nano::election_behavior behavior_m;
 	std::chrono::steady_clock::time_point const election_start{ std::chrono::steady_clock::now () };
 
