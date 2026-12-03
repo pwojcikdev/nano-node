@@ -6,6 +6,7 @@
 #include <nano/lib/threading.hpp>
 #include <nano/lib/tomlconfig.hpp>
 #include <nano/node/active_elections.hpp>
+#include <nano/node/block_processor.hpp>
 #include <nano/node/block_rebroadcaster.hpp>
 #include <nano/node/cementing_set.hpp>
 #include <nano/node/election.hpp>
@@ -21,6 +22,7 @@
 #include <nano/node/scheduler/component.hpp>
 #include <nano/node/scheduler/priority.hpp>
 #include <nano/node/vote_cache.hpp>
+#include <nano/node/vote_generator.hpp>
 #include <nano/node/vote_processor.hpp>
 #include <nano/node/vote_router.hpp>
 #include <nano/node/vote_solicitor.hpp>
@@ -37,6 +39,18 @@ nano::active_elections::active_elections (nano::node & node_a, nano::ledger_noti
 	node{ node_a },
 	ledger_notifications{ ledger_notifications_a },
 	cementing_set{ cementing_set_a },
+	host{
+		.network_params = node_a.network_params,
+		.stats = node_a.stats,
+		.logger = node_a.logger,
+		.queries = {
+		.weight_query = [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> weights) { node.ledger.weights (reps, weights); },
+		.quorum_delta_query = [this] () { return node.online_reps.delta (); },
+		.voting_query = [this] () { return node.is_voting (); },
+		},
+		.cached_tally_query = [this] (nano::block_hash const & hash) { return cached_tally (hash); },
+		.perform = [this] (std::shared_ptr<nano::election> const & election, nano::election_effects const & effects) { perform (election, effects); },
+	},
 	recently_confirmed{ config.confirmation_cache },
 	recently_cemented{ config.confirmation_cache },
 	workers{ 1, nano::thread_role::name::aec_notifications }
@@ -172,12 +186,7 @@ auto nano::active_elections::insert (std::shared_ptr<nano::block> const & block,
 		{
 			result.inserted = true;
 
-			// On any election state update, schedule a call to tick it immediately
-			auto update_action = [this] (auto const & root) {
-				trigger (root);
-			};
-
-			result.election = std::make_shared<nano::election> (node, block, behavior, bucket, nullptr, update_action);
+			result.election = std::make_shared<nano::election> (host, block, behavior, bucket);
 
 			// Store erased callback if provided
 			if (erased_callback)
@@ -505,6 +514,73 @@ void nano::active_elections::notify_observers (nano::secure::transaction const &
 	{
 		node.observers.account_balance.notify (block->destination (), true);
 	}
+}
+
+void nano::active_elections::perform (std::shared_ptr<nano::election> const & election, nano::election_effects const & effects)
+{
+	if (effects.connect)
+	{
+		node.vote_router.connect (effects.connect.value (), election);
+	}
+
+	if (effects.disconnect)
+	{
+		node.vote_router.disconnect (effects.disconnect.value (), election);
+	}
+
+	if (effects.unfilter)
+	{
+		node.network.filter.erase (*effects.unfilter);
+	}
+
+	if (effects.switched)
+	{
+		// The new winner might be missing from the ledger if its fork was processed first, force reprocessing
+		node.block_processor.force (effects.switched.value ().winner);
+	}
+
+	if (effects.vote)
+	{
+		node.vote_generator.vote (effects.vote.value (), election->bucket);
+	}
+
+	if (effects.process)
+	{
+		// The block might get rolled back while the election is confirming, reprocess it to ensure it is present in the ledger
+		node.block_processor.add (effects.process, nano::block_source::election);
+	}
+
+	if (effects.confirmed)
+	{
+		auto const & status = effects.confirmed.value ();
+		recently_confirmed.put (election->qualified_root, status.winner->hash (), status);
+		cementing_set.add (status.winner->hash (), election);
+	}
+
+	if (effects.changed)
+	{
+		// The election's mutex is held and the caller may hold this container's, so the election is triggered from a worker
+		node.election_workers.post ([this, root = election->qualified_root] () {
+			trigger (root);
+		});
+	}
+}
+
+nano::uint128_t nano::active_elections::cached_tally (nano::block_hash const & hash) const
+{
+	std::vector<nano::account> reps;
+	for (auto const & vote : node.vote_cache.find (hash))
+	{
+		reps.push_back (vote->account);
+	}
+
+	// One batched read, so a weight moving between two of these reps while they are summed is counted once
+	nano::uint128_t result{ 0 };
+	for (auto const & [rep, weight] : node.ledger.weights (reps))
+	{
+		result += weight;
+	}
+	return result;
 }
 
 bool nano::active_elections::trigger (nano::qualified_root const & root)

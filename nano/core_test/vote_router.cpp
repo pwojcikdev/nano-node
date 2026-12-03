@@ -1,3 +1,4 @@
+#include <nano/node/active_elections.hpp>
 #include <nano/node/election.hpp>
 #include <nano/node/nodeconfig.hpp>
 #include <nano/node/online_reps.hpp>
@@ -23,8 +24,8 @@ TEST (vote_router, disconnect_election)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election1 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
-	auto election2 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election1 = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election2 = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash1{ 1 };
 	nano::block_hash const hash2{ 2 };
 	nano::block_hash const hash3{ 3 };
@@ -52,8 +53,8 @@ TEST (vote_router, disconnect_hash_checks_owner)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election1 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
-	auto election2 = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election1 = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election2 = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash{ 1 };
 
 	ASSERT_TRUE (node.vote_router.connect (hash, election1));
@@ -76,9 +77,9 @@ TEST (vote_router, connect_prefers_later_election)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto older = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto older = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	std::this_thread::sleep_for (1ms);
-	auto newer = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto newer = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_LT (older->get_election_start (), newer->get_election_start ());
 	nano::block_hash const hash{ 1 };
 
@@ -103,11 +104,11 @@ TEST (vote_router, connect_replaces_expired_route)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto older = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto older = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	nano::block_hash const hash{ 1 };
 	{
 		std::this_thread::sleep_for (1ms);
-		auto newer = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+		auto newer = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 		ASSERT_TRUE (node.vote_router.connect (hash, newer));
 	}
 	ASSERT_EQ (nullptr, node.vote_router.election (hash));
@@ -160,7 +161,7 @@ TEST (vote_router, non_principal_vote_never_reaches_election)
 	flags.all_reps_principal = false;
 	auto & node = *system.add_node (flags);
 	nano::block_hash const hash{ 1 };
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (hash, election));
 	std::size_t matched{ 0 };
 	node.vote_router.vote_matched.add ([&] (auto const &) {
@@ -193,14 +194,17 @@ TEST (vote_router, vote_during_election_start)
 	});
 	nano::block_hash const routed{ 1 };
 	nano::block_hash const starting{ 2 };
-	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto started = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 
 	// Runs while the router votes on the routed hash, after it found no route for the other hash and before it caches the vote
-	auto start_election = [&] (nano::account const &) {
-		ASSERT_TRUE (node.vote_router.connect (starting, started));
-		ASSERT_TRUE (node.vote_cache.find (starting).empty ());
+	// An election reads the quorum delta once it counted a vote, so that read is where the action is placed
+	auto host = node.active.host;
+	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
+		EXPECT_TRUE (node.vote_router.connect (starting, started));
+		EXPECT_TRUE (node.vote_cache.find (starting).empty ());
+		return quorum_delta ();
 	};
-	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, start_election);
+	auto voting = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ routed, starting }, 1);
@@ -232,12 +236,15 @@ TEST (vote_router, vote_during_election_start_observes_representative)
 	node.vote_router.vote_matched.add ([&] (auto const &) {
 		++matched;
 	});
-	auto check_observed = [&] (nano::account const &) {
+	// The election reads the quorum delta once it counted the vote, which is when the representative has to be observed
+	auto host = node.active.host;
+	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
 		++counted;
 		EXPECT_EQ (1, matched);
 		EXPECT_GT (node.online_reps.online (), 0);
+		return quorum_delta ();
 	};
-	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, check_observed);
+	auto started = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 
 	// The cache runs the action after the first lookup, before the vote is stored
 	node.vote_cache.insert_action = [&] () {
@@ -267,15 +274,18 @@ TEST (vote_router, vote_during_election_start_already_delivered)
 	auto & node = *system.nodes[0];
 	nano::block_hash const routed{ 1 };
 	nano::block_hash const starting{ 2 };
-	auto started = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto started = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ routed, starting }, 1);
 
 	// Runs while the router votes on the routed hash, the starting election gets the vote the way a vote cache read delivers it
-	auto start_election = [&] (nano::account const &) {
-		ASSERT_TRUE (node.vote_router.connect (starting, started));
-		ASSERT_EQ (nano::vote_code::vote, started->vote (vote->account, vote->timestamp (), starting, nano::vote_source::cache));
+	// An election reads the quorum delta once it counted a vote, so that read is where the action is placed
+	auto host = node.active.host;
+	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
+		EXPECT_TRUE (node.vote_router.connect (starting, started));
+		EXPECT_EQ (nano::vote_code::vote, started->vote (vote->account, vote->timestamp (), starting, nano::vote_source::cache));
+		return quorum_delta ();
 	};
-	auto voting = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0, start_election);
+	auto voting = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));
 
 	auto results = node.route_vote (vote);
@@ -293,7 +303,7 @@ TEST (vote_router, vote_repeated_hash)
 	auto & node = *system.nodes[0];
 	nano::block_hash const routed{ 1 };
 	nano::block_hash const unmatched{ 2 };
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (routed, election));
 
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ routed, unmatched, routed, unmatched }, 1);
@@ -312,7 +322,7 @@ TEST (vote_router, vote_filter)
 	auto & node = *system.nodes[0];
 	nano::block_hash const first{ 1 };
 	nano::block_hash const second{ 2 };
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (first, election));
 	ASSERT_TRUE (node.vote_router.connect (second, election));
 
@@ -339,7 +349,7 @@ TEST (vote_router, vote_max_hashes)
 		// Every other hash has an election of its own
 		if (i % 2 == 0)
 		{
-			elections.push_back (std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 0));
+			elections.push_back (std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0));
 			ASSERT_TRUE (node.vote_router.connect (hashes.back (), elections.back ()));
 		}
 	}

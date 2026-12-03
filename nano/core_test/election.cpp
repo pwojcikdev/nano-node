@@ -31,8 +31,7 @@ TEST (election, construction)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (
-	node, nano::dev::genesis, nano::election_behavior::priority, 0, [] (auto const &) {}, [] (auto const &) {});
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 }
 
 // Ticking an active election broadcasts a vote for the current winner via the vote generator
@@ -41,7 +40,7 @@ TEST (election, tick_broadcast_vote)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	auto const now = std::chrono::steady_clock::now ();
 	election->tick (now);
@@ -57,7 +56,7 @@ TEST (election, broadcast_vote_final)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	election->force_confirm ();
 	election->broadcast_vote ();
@@ -69,7 +68,7 @@ TEST (election, sealed_after_confirmation)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	election->force_confirm ();
 	ASSERT_TRUE (election->confirmed ());
 	ASSERT_EQ (nano::vote_code::late, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
@@ -85,7 +84,7 @@ TEST (election, sealed_after_cancellation)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
 	ASSERT_EQ (nano::vote_code::indeterminate, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
 	ASSERT_FALSE (election->confirmed ());
@@ -102,7 +101,7 @@ TEST (election, sealed_after_expiry)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	// Tick past the time to live so the election expires
 	auto const actions = election->tick (std::chrono::steady_clock::now () + 10min);
 	ASSERT_TRUE (actions.cleanup);
@@ -119,7 +118,7 @@ TEST (election, sealed_state_transitions)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	auto make_election = [&node] () {
-		return std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+		return std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	};
 
 	// Confirmed only expires on its next tick
@@ -169,7 +168,7 @@ TEST (election, sealed_no_publish)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
 	nano::keypair key;
 	auto fork = nano::send_block_builder{}.make_block ().previous (nano::dev::genesis->hash ()).destination (key.pub).balance (0).sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub).work (0).build ();
@@ -182,7 +181,7 @@ TEST (election, sealed_round_frozen)
 {
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	// A final vote carrying the full genesis weight reaches final quorum and confirms on the spot
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
 	ASSERT_TRUE (election->confirmed ());
@@ -239,7 +238,7 @@ TEST (election, final_tally_follows_winner_switch)
 	ASSERT_TRUE (nano::test::process (node, { send1 }));
 	auto const minor_weight = node.ledger.weight (minor.pub);
 
-	auto election = std::make_shared<nano::election> (node, send1, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, send1, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->publish (send2));
 	ASSERT_EQ (2, election->blocks ().size ());
 
@@ -274,7 +273,7 @@ TEST (election, sealed_no_broadcast_vote)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, 42);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	ASSERT_EQ (nano::election_state::cancelled, election->cancel ().current);
 	election->broadcast_vote ();
@@ -1021,7 +1020,7 @@ TEST (election, passive_duration)
 
 	// The election's passive phase starts between the two readings
 	auto const before = std::chrono::steady_clock::now ();
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	auto const after = std::chrono::steady_clock::now ();
 	ASSERT_EQ (nano::election_state::passive, election->state ());
 
@@ -1046,7 +1045,7 @@ TEST (election, voting_for_normal)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	ASSERT_TRUE (election->transition_active ());
 
 	// Without votes the initial block is the winner and nowhere near quorum
@@ -1063,7 +1062,7 @@ TEST (election, voting_for_final)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	ASSERT_TRUE (election->transition_active ());
 
 	// Genesis holds enough weight to reach quorum on its own
@@ -1093,7 +1092,7 @@ TEST (election, voting_for_not_voting)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	ASSERT_FALSE (node.is_voting ());
-	auto election = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	ASSERT_TRUE (election->transition_active ());
 
 	// No vote before quorum
@@ -1116,12 +1115,12 @@ TEST (election, voting_for_sealed_without_decision)
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv); // Local representative that can vote
 
 	// A cancelled election
-	auto cancelled = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto cancelled = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	ASSERT_EQ (nano::election_state::cancelled, cancelled->cancel ().current);
 	ASSERT_FALSE (cancelled->voting_for ());
 
 	// An election ticked past its time to live expires
-	auto expired = std::make_shared<nano::election> (node, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
+	auto expired = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
 	ASSERT_TRUE (expired->tick (std::chrono::steady_clock::now () + 10min).cleanup);
 	ASSERT_TRUE (expired->failed ());
 	ASSERT_FALSE (expired->voting_for ());

@@ -6,6 +6,7 @@
 #include <nano/lib/observer_set.hpp>
 #include <nano/lib/thread_pool.hpp>
 #include <nano/node/active_elections_index.hpp>
+#include <nano/node/election.hpp>
 #include <nano/node/fwd.hpp>
 #include <nano/node/recently_cemented_cache.hpp>
 #include <nano/node/recently_confirmed_cache.hpp>
@@ -148,6 +149,11 @@ private:
 	void notify_observers (nano::secure::transaction const &, nano::election_status const & status, nano::confirmation_type type, std::vector<nano::vote_with_weight_info> const & votes) const;
 
 	std::shared_ptr<nano::election> election_impl (nano::qualified_root const &) const;
+
+	// Carries out what an election asked for, called with that election's mutex held
+	void perform (std::shared_ptr<nano::election> const &, nano::election_effects const &);
+	// Vote weight cached for a block that no election holds yet
+	nano::uint128_t cached_tally (nano::block_hash const &) const;
 	std::vector<std::shared_ptr<nano::election>> list_active_impl (std::size_t max_count = std::numeric_limits<std::size_t>::max ()) const;
 
 private: // Dependencies
@@ -157,6 +163,9 @@ private: // Dependencies
 	nano::cementing_set & cementing_set;
 
 public:
+	// What the elections of this node read and act through, a test passes it to the elections it builds by hand
+	nano::election_host const host;
+
 	nano::active_elections_index index;
 
 	boost::unordered_flat_map<nano::qualified_root, erased_callback_t> erased_callbacks;

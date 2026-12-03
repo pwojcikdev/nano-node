@@ -13,6 +13,7 @@
 #include <nano/secure/voting_policy.hpp>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -91,14 +92,42 @@ enum class election_state
 std::string_view to_string (election_state);
 nano::stat::detail to_stat_detail (election_state);
 
+/** What an election reads from its surroundings while it decides, with its mutex held */
+struct election_queries final
+{
+	// Writes the weight of each given representative, all read from one consistent snapshot
+	nano::election_ballot::weight_fn weight_query;
+
+	// Vote weight a winner needs, derived from the online stake
+	std::function<nano::uint128_t ()> quorum_delta_query;
+
+	// Whether this node casts votes
+	std::function<bool ()> voting_query;
+};
+
+/**
+ * How elections reach the rest of the node: what they read to decide and where their decisions go.
+ * One host serves every election of a node, and a test can hand an election a host of its own to script or watch it.
+ */
+struct election_host final
+{
+	nano::network_params const & network_params;
+	nano::stats & stats;
+	nano::logger & logger;
+
+	// What an election reads while it decides
+	nano::election_queries queries;
+
+	// Vote weight cached for a block that no election holds, read without the election's mutex
+	std::function<nano::uint128_t (nano::block_hash const &)> cached_tally_query;
+
+	// Carries out what the election asked for, called with the election's mutex held
+	std::function<void (std::shared_ptr<nano::election> const &, nano::election_effects const &)> perform;
+};
+
 class election final : public std::enable_shared_from_this<election>
 {
 	nano::id_t const id{ nano::next_id () }; // Track individual objects when tracing
-
-private:
-	// Callbacks
-	std::function<void (nano::account const &)> vote_action;
-	std::function<void (nano::qualified_root const &)> update_action;
 
 private: // State management
 	nano::election_state state_m{ election_state::passive };
@@ -152,13 +181,7 @@ public: // Status
 	nano::tally_map tally () const;
 
 public: // Interface
-	election (
-	nano::node &,
-	std::shared_ptr<nano::block> const & block,
-	nano::election_behavior behavior,
-	nano::bucket_index bucket = 0,
-	std::function<void (nano::account const &)> vote_action = nullptr,
-	std::function<void (nano::qualified_root const &)> update_action = nullptr);
+	election (nano::election_host const &, std::shared_ptr<nano::block> const & block, nano::election_behavior behavior, nano::bucket_index bucket = 0);
 
 	std::shared_ptr<nano::block> find (nano::block_hash const &) const;
 
@@ -182,7 +205,7 @@ public: // Interface
 	}
 
 private: // Dependencies
-	nano::node & node;
+	nano::election_host const & host;
 
 private:
 	// Paces outbound votes, winner block broadcasts and confirmation requests
@@ -246,7 +269,7 @@ private:
 	// The decision of tick (): advances the state machine and returns the outbound actions that are due
 	nano::election_actions tick_locked (nano::election_effects &, std::chrono::steady_clock::time_point now);
 
-	// Carry out and log what an event asked for, with the mutex held
+	// Log what an event asked for and hand it to the host, with the mutex held
 	void perform (nano::election_effects const &, std::chrono::steady_clock::time_point now);
 	// Count and trace the vote a paced broadcast asked for
 	void log_vote_broadcast (nano::vote_intent const &) const;
