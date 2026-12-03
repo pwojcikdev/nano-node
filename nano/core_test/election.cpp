@@ -1,5 +1,7 @@
 #include <nano/lib/blockbuilders.hpp>
 #include <nano/lib/blocks.hpp>
+#include <nano/lib/logging.hpp>
+#include <nano/lib/stats.hpp>
 #include <nano/messages/confirm.hpp>
 #include <nano/node/active_elections.hpp>
 #include <nano/node/backlog_scan.hpp>
@@ -23,7 +25,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <deque>
 #include <functional>
+#include <span>
 
 using namespace std::chrono_literals;
 
@@ -1124,4 +1128,123 @@ TEST (election, voting_for_sealed_without_decision)
 	ASSERT_TRUE (expired->tick (std::chrono::steady_clock::now () + 10min).cleanup);
 	ASSERT_TRUE (expired->failed ());
 	ASSERT_FALSE (expired->voting_for ());
+}
+
+namespace
+{
+// A block that is not in any ledger, enough for an election to hold as a fork
+std::shared_ptr<nano::block> make_unchecked_fork ()
+{
+	nano::keypair key;
+	nano::block_builder builder;
+	return builder.send ()
+	.previous (nano::dev::genesis->hash ())
+	.destination (key.pub)
+	.balance (0)
+	.sign (key.prv, key.pub)
+	.work (0)
+	.build ();
+}
+}
+
+/*
+ * An election needs no node, only a host. This one runs on a host of the test's own where a single final vote reaches quorum.
+ * The host receives the confirmation with the wall-clock time the election stamped on it, the same the election reports afterwards.
+ */
+TEST (election, host_receives_confirmation)
+{
+	// A host where every representative weighs more than the quorum delta, recording what the election asks for
+	nano::logger logger;
+	nano::stats stats{ logger };
+	std::deque<nano::election_effects> performed;
+	nano::election_host const host{
+		.network_params = nano::dev::network_params,
+		.stats = stats,
+		.logger = logger,
+		.queries = {
+		.weight_query = [] (std::span<nano::account const>, std::span<nano::uint128_t> weights) { std::ranges::fill (weights, nano::uint128_t{ 100 }); },
+		.quorum_delta_query = [] () { return nano::uint128_t{ 67 }; },
+		.voting_query = [] () { return true; },
+		},
+		.cached_tally_query = [] (nano::block_hash const &) { return nano::uint128_t{ 0 }; },
+		.perform = [&performed] (std::shared_ptr<nano::election> const &, nano::election_effects const & effects) { performed.push_back (effects); },
+	};
+	auto election = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority);
+
+	// One final vote confirms
+	auto const before = std::chrono::system_clock::now ();
+	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::keypair{}.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
+	ASSERT_TRUE (election->confirmed ());
+
+	// The host got one set of effects: the final vote of this node, the winner to process and the confirmation
+	ASSERT_EQ (1, performed.size ());
+	auto const & effects = performed.front ();
+	ASSERT_EQ (nano::vote_type::final, effects.vote.value ().type);
+	ASSERT_NE (nullptr, effects.process);
+	ASSERT_EQ (nano::dev::genesis->hash (), effects.process->hash ());
+	ASSERT_TRUE (effects.changed);
+	ASSERT_EQ (nano::dev::genesis->hash (), effects.confirmed.value ().winner->hash ());
+
+	// The wall-clock end of the election is stamped on what the host receives and reported by the election
+	ASSERT_GE (effects.confirmed.value ().election_end, before);
+	ASSERT_EQ (effects.confirmed.value ().election_end, election->get_status ().election_end);
+	ASSERT_EQ (1, stats.count (nano::stat::type::election, nano::stat::detail::confirm_once));
+}
+
+/*
+ * With a full ballot publish () releases the election mutex while the host looks up the cached weight of the fork.
+ * Whatever seals the election in that window wins: here the lookup itself cancels the election, as another thread could at that point.
+ * The fork is not admitted and the election asks for nothing on its behalf, neither a route nor a filter erase.
+ */
+TEST (election, publish_cancelled_during_cached_tally_lookup)
+{
+	// A host whose cached tally lookup cancels the election it is asked by, recording what the election asks for
+	nano::logger logger;
+	nano::stats stats{ logger };
+	std::shared_ptr<nano::election> election;
+	std::deque<nano::election_effects> performed;
+	size_t lookups{ 0 };
+	nano::election_host const host{
+		.network_params = nano::dev::network_params,
+		.stats = stats,
+		.logger = logger,
+		.queries = {
+		.weight_query = [] (std::span<nano::account const>, std::span<nano::uint128_t>) {},
+		.quorum_delta_query = [] () { return nano::uint128_t{ 67 }; },
+		.voting_query = [] () { return false; },
+		},
+		.cached_tally_query = [&] (nano::block_hash const &) {
+			// Runs while publish () has released the election mutex, so the election can be cancelled from here
+			++lookups;
+			auto const transition = election->cancel ();
+			EXPECT_EQ (nano::election_state::cancelled, transition.current);
+			return nano::uint128_t{ 1 }; },
+		.perform = [&performed] (std::shared_ptr<nano::election> const &, nano::election_effects const & effects) { performed.push_back (effects); },
+	};
+	election = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority);
+
+	// Fill the ballot, which never needs the lookup
+	while (election->block_count () < nano::election_ballot::default_max_blocks)
+	{
+		ASSERT_TRUE (election->publish (make_unchecked_fork ()));
+	}
+	ASSERT_EQ (0, lookups);
+	performed.clear ();
+
+	// One more fork is rejected at first, and the election is cancelled while its cached weight is looked up
+	auto const fork = make_unchecked_fork ();
+	ASSERT_FALSE (election->publish (fork));
+	ASSERT_EQ (1, lookups);
+	ASSERT_EQ (nano::election_state::cancelled, election->state ());
+	ASSERT_FALSE (election->contains_block (fork->hash ()));
+
+	// The cancellation asked to be ticked, the fork asked for nothing
+	ASSERT_EQ (2, performed.size ());
+	ASSERT_TRUE (performed[0].changed);
+	for (auto const & effects : performed)
+	{
+		ASSERT_FALSE (effects.connect.has_value ());
+		ASSERT_FALSE (effects.disconnect.has_value ());
+		ASSERT_EQ (nullptr, effects.unfilter);
+	}
 }
