@@ -71,7 +71,7 @@ private: // State management
 	std::chrono::steady_clock::time_point state_start{ std::chrono::steady_clock::now () };
 
 	bool valid_change (nano::election_state, nano::election_state) const;
-	bool state_change (nano::election_state, nano::election_state);
+	bool state_change (nano::election_state, nano::election_state, std::chrono::steady_clock::time_point now);
 
 public: // State transitions
 	// Advance the election state machine and return the outbound actions that are due
@@ -180,9 +180,9 @@ public: // Information
 
 private:
 	// Retally the ballot against the current quorum threshold and handle a winner switch
-	nano::election_ballot::round evaluate_locked ();
+	nano::election_ballot::round evaluate_locked (std::chrono::steady_clock::time_point now);
 	// Confirm the current winner once final vote quorum is met
-	void confirm_if_quorum (nano::unique_lock<nano::mutex> &);
+	void confirm_if_quorum (nano::unique_lock<nano::mutex> &, std::chrono::steady_clock::time_point now);
 	// Snapshot for vote solicitation and winner broadcasts
 	nano::election_snapshot snapshot_locked () const;
 	// Whether the election reached confirmation, including the expired-confirmed end state
@@ -194,13 +194,15 @@ private:
 	// Extend the composed status with copies of the ballot's votes, blocks and tally
 	nano::election_extended_status extended_status_locked () const;
 	// Transition into the confirmed state and dispatch the confirmation actions; the lock does not own the mutex on return
-	void confirm_once (nano::unique_lock<nano::mutex> & lock);
+	void confirm_once (nano::unique_lock<nano::mutex> & lock, std::chrono::steady_clock::time_point now);
 	// The vote voting_for () reports, read with the mutex held
 	std::optional<nano::vote_intent> voting_for_locked () const;
 	// Broadcast a vote for the current winner if due, final if reached quorum or already confirmed
 	void broadcast_vote_locked (std::chrono::steady_clock::time_point now);
 	// Maximum lifetime by election behavior before the election expires
 	std::chrono::milliseconds time_to_live () const;
+	// Time the election has run for as of the given time
+	std::chrono::milliseconds duration (std::chrono::steady_clock::time_point now) const;
 
 private:
 	// Set once a tally shows quorum for the winner, never cleared
