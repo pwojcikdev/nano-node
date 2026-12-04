@@ -240,7 +240,7 @@ private:
 	// Vote and block bookkeeping, owns the current winner
 	nano::election_ballot ballot_m;
 
-	// Result of the last ballot evaluation; the winner anchors switch detection, the tallies keep status reads cheap, and it becomes the frozen round of a sealed election
+	// Result of the last ballot evaluation; the tallies keep status reads cheap, and it becomes the frozen round of a sealed election
 	nano::election_ballot::round last_round;
 
 	// Set once a tally shows quorum for the winner, never cleared

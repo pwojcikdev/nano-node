@@ -375,20 +375,16 @@ nano::election_ballot::round nano::election_core::evaluate (nano::election_effec
 		return last_round;
 	}
 
-	// The switch detection below relies on last_round.winner mirroring the ballot winner between evaluations
-	release_assert (last_round.winner != nullptr);
-	release_assert (last_round.winner->hash () == ballot_m.winner ()->hash ());
+	auto const previous = ballot_m.winner ()->hash ();
 
-	auto const round = ballot_m.evaluate (queries.quorum_delta_query ());
+	last_round = ballot_m.evaluate (queries.quorum_delta_query ());
 
-	if (round.winner->hash () != last_round.winner->hash ())
+	if (last_round.winner->hash () != previous)
 	{
-		effects.switched = { .previous = last_round.winner->hash (), .winner = round.winner };
+		effects.switched = { .previous = previous, .winner = last_round.winner };
 	}
 
-	last_round = round;
-
-	return round;
+	return last_round;
 }
 
 void nano::election_core::confirm_if_quorum (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
