@@ -23,7 +23,7 @@ nano::election::election (nano::election_host const & host_a, std::shared_ptr<na
 {
 }
 
-void nano::election::perform (nano::election_effects effects, std::chrono::steady_clock::time_point now)
+void nano::election::perform (nano::election_effects const & effects, std::chrono::steady_clock::time_point now)
 {
 	debug_assert (!mutex.try_lock ());
 
@@ -50,9 +50,8 @@ void nano::election::perform (nano::election_effects effects, std::chrono::stead
 
 	if (effects.confirmed)
 	{
-		// The core keeps to the steady clock, the wall-clock time of the confirmation is stamped here
+		// The core keeps to the steady clock, so the wall-clock time of the confirmation is read here and joins the status this election reports
 		election_end = std::chrono::system_clock::now ();
-		effects.confirmed.value ().election_end = election_end;
 
 		auto const & status_l = effects.confirmed.value ();
 

@@ -1143,7 +1143,7 @@ std::shared_ptr<nano::block> make_unchecked_fork ()
 
 /*
  * An election needs no node, only a host. This one runs on a host of the test's own where a single final vote reaches quorum.
- * The host receives the confirmation with the wall-clock time the election stamped on it, the same the election reports afterwards.
+ * The host receives the confirmation as the core reported it, and the election adds the wall-clock time of its end to the status it reports itself.
  */
 TEST (election, host_receives_confirmation)
 {
@@ -1179,9 +1179,11 @@ TEST (election, host_receives_confirmation)
 	ASSERT_TRUE (effects.changed);
 	ASSERT_EQ (nano::dev::genesis->hash (), effects.confirmed.value ().winner->hash ());
 
-	// The wall-clock end of the election is stamped on what the host receives and reported by the election
-	ASSERT_GE (effects.confirmed.value ().election_end, before);
-	ASSERT_EQ (effects.confirmed.value ().election_end, election->get_status ().election_end);
+	// The election reports the same status with the wall-clock end of its confirmation added
+	auto const status = election->get_status ();
+	ASSERT_EQ (effects.confirmed.value ().election_duration, status.election_duration);
+	ASSERT_EQ (effects.confirmed.value ().final_tally, status.final_tally);
+	ASSERT_GE (status.election_end, before);
 	ASSERT_EQ (1, stats.count (nano::stat::type::election, nano::stat::detail::confirm_once));
 }
 

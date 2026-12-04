@@ -73,7 +73,7 @@ struct election_effects final
 	// The winner reached final vote quorum, process it again in case it was rolled back meanwhile
 	std::shared_ptr<nano::block> process;
 
-	// The election confirmed with this status, record it and cement the winner
+	// The election confirmed with this status, which like every status of the core has no wall-clock end; record it and cement the winner
 	std::optional<nano::election_status> confirmed;
 
 	// The election outlived its time to live without a decision
