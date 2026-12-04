@@ -203,8 +203,10 @@ public: // Queries
 	bool first_flood () const;
 
 private:
+	// Whether an election in the first state may move to the second
 	bool valid_change (nano::election_state, nano::election_state) const;
-	bool state_change (nano::election_state, nano::election_state, nano::election_effects &, std::chrono::steady_clock::time_point now);
+	// Move to the given state if the current one allows it and report the change, returns whether the election moved
+	bool transition (nano::election_state, nano::election_effects &, std::chrono::steady_clock::time_point now);
 
 	// Retally the ballot against the current quorum threshold and report a winner switch
 	nano::election_ballot::round evaluate (nano::election_effects &);

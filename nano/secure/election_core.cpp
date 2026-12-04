@@ -135,7 +135,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		{
 			if (constants.passive_duration < now - state_start_m)
 			{
-				state_change (nano::election_state::passive, nano::election_state::active, effects, now);
+				transition (nano::election_state::active, effects, now);
 			}
 		}
 		break;
@@ -153,7 +153,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 			// Ensure the election winner is broadcast
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
 			actions.directed_broadcast = pacing.due_directed (ballot_m.winner ()->hash (), now);
-			state_change (nano::election_state::confirmed, nano::election_state::expired_confirmed, effects, now);
+			transition (nano::election_state::expired_confirmed, effects, now);
 		}
 		break;
 		case nano::election_state::expired_unconfirmed:
@@ -175,8 +175,8 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 
 	if (!confirmed () && time_to_live () < now - start)
 	{
-		// An election that already expired stays as it is, state_change returning true indicates it
-		if (!state_change (state_m, nano::election_state::expired_unconfirmed, effects, now))
+		// A cancelled or already expired election stays as it is
+		if (transition (nano::election_state::expired_unconfirmed, effects, now))
 		{
 			actions.cleanup = true; // Election expired and should be cleaned up
 		}
@@ -195,7 +195,7 @@ nano::election_effects nano::election_core::broadcast_vote (std::chrono::steady_
 nano::election_effects nano::election_core::transition_active (std::chrono::steady_clock::time_point now)
 {
 	nano::election_effects effects;
-	state_change (nano::election_state::passive, nano::election_state::active, effects, now);
+	transition (nano::election_state::active, effects, now);
 	return effects;
 }
 
@@ -215,7 +215,7 @@ nano::election_effects nano::election_core::transition_priority ()
 nano::election_effects nano::election_core::cancel (std::chrono::steady_clock::time_point now)
 {
 	nano::election_effects effects;
-	state_change (state_m, nano::election_state::cancelled, effects, now);
+	transition (nano::election_state::cancelled, effects, now);
 	return effects;
 }
 
@@ -334,65 +334,37 @@ bool nano::election_core::first_flood () const
 	return pacing.is_first_flood ();
 }
 
-bool nano::election_core::valid_change (nano::election_state expected_a, nano::election_state desired_a) const
+bool nano::election_core::valid_change (nano::election_state from, nano::election_state to) const
 {
-	switch (expected_a)
+	switch (from)
 	{
 		case nano::election_state::passive:
-			switch (desired_a)
-			{
-				case nano::election_state::active:
-				case nano::election_state::confirmed:
-				case nano::election_state::expired_unconfirmed:
-				case nano::election_state::cancelled:
-					return true; // Valid
-				default:
-					break;
-			}
-			break;
+			return to == nano::election_state::active || to == nano::election_state::confirmed || to == nano::election_state::expired_unconfirmed || to == nano::election_state::cancelled;
 		case nano::election_state::active:
-			switch (desired_a)
-			{
-				case nano::election_state::confirmed:
-				case nano::election_state::expired_unconfirmed:
-				case nano::election_state::cancelled:
-					return true; // Valid
-				default:
-					break;
-			}
-			break;
+			return to == nano::election_state::confirmed || to == nano::election_state::expired_unconfirmed || to == nano::election_state::cancelled;
 		case nano::election_state::confirmed:
-			switch (desired_a)
-			{
-				case nano::election_state::expired_confirmed:
-					return true; // Valid
-				default:
-					break;
-			}
-			break;
+			return to == nano::election_state::expired_confirmed;
 		case nano::election_state::expired_unconfirmed:
 		case nano::election_state::expired_confirmed:
 		case nano::election_state::cancelled:
-			// No transitions are valid from these states
-			break;
+			return false; // No transitions are valid from these states
 	}
+	debug_assert (false);
 	return false;
 }
 
-bool nano::election_core::state_change (nano::election_state expected_a, nano::election_state desired_a, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
+bool nano::election_core::transition (nano::election_state desired, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
 {
-	bool result = true;
-	if (valid_change (expected_a, desired_a))
+	if (!valid_change (state_m, desired))
 	{
-		if (state_m == expected_a)
-		{
-			state_m = desired_a;
-			state_start_m = now;
-			result = false;
-			effects.changed = true;
-		}
+		return false;
 	}
-	return result;
+
+	state_m = desired;
+	state_start_m = now;
+	effects.changed = true;
+
+	return true;
 }
 
 nano::election_ballot::round nano::election_core::evaluate (nano::election_effects & effects)
@@ -445,18 +417,14 @@ void nano::election_core::confirm_if_quorum (nano::election_effects & effects, s
 void nano::election_core::confirm_once (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
 {
 	// The record of a sealed election is final, a repeated or late confirmation attempt is a no-op
-	if (sealed ())
+	if (!transition (nano::election_state::confirmed, effects, now))
 	{
 		return;
 	}
 
-	state_m = nano::election_state::confirmed;
-	state_start_m = now;
-
 	election_duration = duration (now);
 
 	effects.confirmed = status ();
-	effects.changed = true;
 }
 
 void nano::election_core::vote_if_due (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
