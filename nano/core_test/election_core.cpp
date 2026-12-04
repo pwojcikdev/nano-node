@@ -1389,3 +1389,38 @@ TEST (election_core, random_walks)
 	ASSERT_GT (evictions, size_t{ 0 });
 	ASSERT_GT (released_routes, size_t{ 0 });
 }
+
+/*
+ * A node that stops voting while its paced vote re-tallies asks for no vote. The wallets refresh their representatives on their own thread, so the answer can change between the check and the vote.
+ * The vote that never went out leaves the pacing alone, so once the node votes again its vote is due at once.
+ */
+TEST (election_core, voting_stops_during_retally)
+{
+	election_fixture fixture;
+
+	// Every tally reads the quorum delta, so with the switch on the next tally turns voting off
+	bool stop_voting_in_tally{ false };
+	fixture.queries.quorum_delta_query = [&fixture, &stop_voting_in_tally] () {
+		if (stop_voting_in_tally)
+		{
+			fixture.voting = false;
+		}
+		return fixture.quorum_delta;
+	};
+	auto election = fixture.election ();
+	election.transition_active (epoch);
+
+	// The node votes when the broadcast checks, and no longer once the re-tally has run
+	stop_voting_in_tally = true;
+	ASSERT_TRUE (asks_nothing (election.broadcast_vote (epoch)));
+	ASSERT_EQ (0, election.status ().vote_broadcast_count);
+
+	// Voting again at the same moment, the vote is due: pacing did not count the one that never went out
+	stop_voting_in_tally = false;
+	fixture.voting = true;
+	auto const effects = election.broadcast_vote (epoch);
+	ASSERT_TRUE (effects.vote.has_value ());
+	ASSERT_EQ (fixture.initial->hash (), effects.vote.value ().hash);
+	ASSERT_EQ (nano::vote_type::normal, effects.vote.value ().type);
+	ASSERT_EQ (1, election.status ().vote_broadcast_count);
+}
