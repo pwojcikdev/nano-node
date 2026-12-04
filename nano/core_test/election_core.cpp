@@ -200,7 +200,7 @@ TEST (election_core, tick_leaves_passive)
 	ASSERT_EQ (nano::election_state::passive, election.state ());
 	ASSERT_TRUE (reached.effects.empty ());
 	ASSERT_FALSE (reached.actions.flood_block);
-	ASSERT_FALSE (reached.actions.directed_broadcast);
+	ASSERT_FALSE (reached.actions.broadcast_block);
 	ASSERT_FALSE (reached.actions.request_votes);
 	ASSERT_FALSE (reached.actions.cleanup);
 	ASSERT_FALSE (reached.actions.snapshot.has_value ());
@@ -222,7 +222,7 @@ TEST (election_core, tick_leaves_passive)
 	ASSERT_FALSE (acting.effects.changed);
 	ASSERT_TRUE (acting.actions.flood_block);
 	ASSERT_TRUE (acting.actions.request_votes);
-	ASSERT_FALSE (acting.actions.directed_broadcast);
+	ASSERT_FALSE (acting.actions.broadcast_block);
 	ASSERT_FALSE (acting.actions.cleanup);
 
 	// Whatever is due comes with a snapshot of the election
@@ -919,7 +919,7 @@ TEST (election_core, records_what_went_out)
 	auto const before = election.tick (epoch);
 	ASSERT_TRUE (before.actions.request_votes);
 	ASSERT_TRUE (before.actions.flood_block);
-	ASSERT_FALSE (before.actions.directed_broadcast);
+	ASSERT_FALSE (before.actions.broadcast_block);
 	ASSERT_EQ (0, election.status ().confirmation_request_count);
 
 	// Once recorded as sent neither is due any more
@@ -934,9 +934,9 @@ TEST (election_core, records_what_went_out)
 
 	// The directed broadcast follows the flood after its delay, until it is recorded too
 	auto const delayed = epoch + fixture.constants.block_broadcast_delay;
-	ASSERT_TRUE (election.tick (delayed).actions.directed_broadcast);
+	ASSERT_TRUE (election.tick (delayed).actions.broadcast_block);
 	election.broadcast_sent (hash, delayed);
-	ASSERT_FALSE (election.tick (delayed).actions.directed_broadcast);
+	ASSERT_FALSE (election.tick (delayed).actions.broadcast_block);
 }
 
 /*
@@ -1274,7 +1274,7 @@ TEST (election_core, random_walks)
 			// A tick hands out a snapshot of the current winner exactly when something is due, and asks for the cleanup exactly when the election is sealed
 			if (actions)
 			{
-				bool const due = actions.value ().flood_block || actions.value ().directed_broadcast || actions.value ().request_votes;
+				bool const due = actions.value ().flood_block || actions.value ().broadcast_block || actions.value ().request_votes;
 				ASSERT_EQ (due, actions.value ().snapshot.has_value ());
 				if (actions.value ().snapshot)
 				{

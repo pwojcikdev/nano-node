@@ -165,7 +165,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		{
 			vote_if_due (effects, now);
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
-			actions.directed_broadcast = pacing.due_directed (ballot_m.winner ()->hash (), now);
+			actions.broadcast_block = pacing.due_broadcast (ballot_m.winner ()->hash (), now);
 			actions.request_votes = pacing.due_request (now);
 		}
 		break;
@@ -173,7 +173,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		{
 			// Ensure the election winner is broadcast
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
-			actions.directed_broadcast = pacing.due_directed (ballot_m.winner ()->hash (), now);
+			actions.broadcast_block = pacing.due_broadcast (ballot_m.winner ()->hash (), now);
 		}
 		break;
 		case nano::election_state::expired_unconfirmed:
@@ -181,7 +181,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 			break; // Nothing is left to do but the cleanup
 	}
 
-	if (actions.flood_block || actions.directed_broadcast || actions.request_votes)
+	if (actions.flood_block || actions.broadcast_block || actions.request_votes)
 	{
 		actions.snapshot = snapshot ();
 	}
@@ -250,7 +250,7 @@ void nano::election_core::flood_sent (nano::block_hash const & winner, std::chro
 
 void nano::election_core::broadcast_sent (nano::block_hash const & winner, std::chrono::steady_clock::time_point now)
 {
-	pacing.directed_sent (winner, now);
+	pacing.broadcast_sent (winner, now);
 }
 
 nano::election_state nano::election_core::state () const

@@ -1155,7 +1155,7 @@ private: // What a node does
 			{
 				election.flood_sent (winner, node.now);
 			}
-			if (result.actions.directed_broadcast)
+			if (result.actions.broadcast_block)
 			{
 				election.broadcast_sent (winner, node.now);
 			}
