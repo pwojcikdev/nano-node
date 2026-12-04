@@ -403,15 +403,18 @@ TEST (election_core, confirm_seals)
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), fixture.initial->hash (), nano::vote_type::final };
 	ASSERT_EQ (expected, election.voting_for ().value ());
 
-	// The next tick floods the winner once more, asks for the cleanup and moves the election to its end state
+	// The next tick floods the winner once more and asks for the cleanup, the election stays as it is
 	auto const tick = election.tick (epoch + 4s);
 	ASSERT_TRUE (tick.actions.cleanup);
 	ASSERT_TRUE (tick.actions.flood_block);
 	ASSERT_FALSE (tick.actions.request_votes);
 	ASSERT_TRUE (tick.actions.snapshot.has_value ());
-	ASSERT_TRUE (tick.effects.changed);
-	ASSERT_EQ (nano::election_state::expired_confirmed, election.state ());
-	ASSERT_TRUE (election.confirmed ());
+	ASSERT_TRUE (tick.effects.empty ());
+	ASSERT_EQ (nano::election_state::confirmed, election.state ());
+
+	// Its duration is the time it took to confirm, however much later it is read
+	ASSERT_EQ (epoch + 3s, election.state_start ());
+	ASSERT_EQ (3s, election.status ().election_duration);
 }
 
 /*

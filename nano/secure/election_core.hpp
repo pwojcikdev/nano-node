@@ -93,7 +93,6 @@ enum class election_state
 	passive, // only listening for incoming votes
 	active, // actively request confirmations
 	confirmed, // decided; the record is sealed, the winner block may still be re-broadcast
-	expired_confirmed,
 	expired_unconfirmed,
 	cancelled,
 };
@@ -188,7 +187,7 @@ public: // Queries
 	nano::election_state state () const;
 	nano::election_behavior behavior () const;
 
-	// Whether the election reached confirmation, including the expired-confirmed end state
+	// Whether the election reached confirmation
 	bool confirmed () const;
 	// Whether the election expired without confirming
 	bool failed () const;
@@ -208,8 +207,6 @@ public: // Queries
 
 	// When the election entered its current state
 	std::chrono::steady_clock::time_point state_start () const;
-	// Time the election has run for as of the given time
-	std::chrono::milliseconds duration (std::chrono::steady_clock::time_point now) const;
 	// Whether no flood of a winner was recorded yet
 	bool first_flood () const;
 
@@ -236,6 +233,8 @@ private:
 	nano::election_snapshot snapshot () const;
 	// Maximum lifetime by election behavior before the election expires
 	std::chrono::milliseconds time_to_live () const;
+	// Time the election had run for at the given time
+	std::chrono::milliseconds duration (std::chrono::steady_clock::time_point) const;
 
 private: // Dependencies
 	nano::election_constants const & constants;
@@ -263,8 +262,5 @@ private:
 
 	// Votes this node broadcast for the winner
 	unsigned vote_broadcast_count{ 0 };
-
-	// Time from election start to confirmation, unset while unconfirmed
-	std::chrono::milliseconds election_duration{};
 };
 }

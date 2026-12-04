@@ -174,11 +174,9 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 			// Ensure the election winner is broadcast
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
 			actions.directed_broadcast = pacing.due_directed (ballot_m.winner ()->hash (), now);
-			transition (nano::election_state::expired_confirmed, effects, now);
 		}
 		break;
 		case nano::election_state::expired_unconfirmed:
-		case nano::election_state::expired_confirmed:
 		case nano::election_state::cancelled:
 			break; // Nothing is left to do but the cleanup
 	}
@@ -267,7 +265,7 @@ nano::election_behavior nano::election_core::behavior () const
 
 bool nano::election_core::confirmed () const
 {
-	return state_m == nano::election_state::confirmed || state_m == nano::election_state::expired_confirmed;
+	return state_m == nano::election_state::confirmed;
 }
 
 bool nano::election_core::failed () const
@@ -298,6 +296,9 @@ std::optional<nano::vote_intent> nano::election_core::voting_for () const
 
 nano::election_status nano::election_core::status () const
 {
+	// A confirmed election never leaves that state, so its state start is the time it confirmed
+	auto const election_duration = confirmed () ? duration (state_start_m) : std::chrono::milliseconds{};
+
 	return {
 		.winner = ballot_m.winner (),
 		.tally = last_round.winner_weight,
@@ -335,9 +336,9 @@ std::chrono::steady_clock::time_point nano::election_core::state_start () const
 	return state_start_m;
 }
 
-std::chrono::milliseconds nano::election_core::duration (std::chrono::steady_clock::time_point now) const
+std::chrono::milliseconds nano::election_core::duration (std::chrono::steady_clock::time_point time) const
 {
-	return std::chrono::duration_cast<std::chrono::milliseconds> (now - start);
+	return std::chrono::duration_cast<std::chrono::milliseconds> (time - start);
 }
 
 bool nano::election_core::first_flood () const
@@ -354,9 +355,7 @@ bool nano::election_core::valid_change (nano::election_state from, nano::electio
 		case nano::election_state::active:
 			return to == nano::election_state::confirmed || to == nano::election_state::expired_unconfirmed || to == nano::election_state::cancelled;
 		case nano::election_state::confirmed:
-			return to == nano::election_state::expired_confirmed;
 		case nano::election_state::expired_unconfirmed:
-		case nano::election_state::expired_confirmed:
 		case nano::election_state::cancelled:
 			return false; // No transitions are valid from these states
 	}
@@ -443,8 +442,6 @@ void nano::election_core::confirm_once (nano::election_effects & effects, std::c
 	{
 		return;
 	}
-
-	election_duration = duration (now);
 
 	effects.confirmed = status ();
 }
