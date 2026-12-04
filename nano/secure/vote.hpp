@@ -52,6 +52,7 @@ std::string_view to_string (vote_source);
 enum class vote_version : uint8_t
 {
 	v1 = 1, // The block hashes
+	v2 = 2, // Each block hash with the qualified root it sits at
 };
 
 // The serialized body of a vote, with the version it reads in
@@ -63,7 +64,7 @@ struct vote_body_view final
 
 /**
  * A representative's signed statement for a batch of block hashes.
- * The signature covers hash (): a fixed prefix, the hashes and the packed timestamp, so the same content signed by two representatives shares a hash () and differs only in full_hash ().
+ * The signature covers hash (): a prefix naming the version, the hashes, from version 2 on each with its qualified root, and the packed timestamp, so the same content signed by two representatives shares a hash () and differs only in full_hash ().
  * The timestamp packs milliseconds since epoch into the upper 60 bits and the duration exponent into the low 4 bits; the all-ones value is reserved for final votes.
  * On the wire a vote is a body of account, signature, packed timestamp and hashes, which says neither how many hashes it holds nor which version it is.
  * A message carrying several votes frames each body with its hash count and version through serialize (); confirm_ack keeps both in its header and carries the bare body.
@@ -76,8 +77,8 @@ public:
 	vote (bool & error, nano::stream &);
 	// Deserialize a body of count hashes in the given version, sets error on failure; the rest of the stream stays unread
 	vote (bool & error, nano::stream &, uint8_t count, nano::vote_version);
-	// Sign the hashes with the representative's key, leaving their roots zero as version 1 signs none; the timestamp is packed with the duration exponent and the hashes must fit max_hashes
-	vote (nano::account const &, nano::raw_key const &, nano::millis_t timestamp, uint8_t duration, std::vector<nano::qualified_hash> const & hashes);
+	// Sign the hashes with the representative's key in the given version, which from version 2 on signs their roots too and in version 1 leaves them zero; the timestamp is packed with the duration exponent and the hashes must fit max_hashes
+	vote (nano::account const &, nano::raw_key const &, nano::millis_t timestamp, uint8_t duration, std::vector<nano::qualified_hash> const & hashes, nano::vote_version = nano::vote_version::v1);
 
 	// Serialize framed: the hash count, the version, then the body
 	void serialize (nano::stream &) const;
@@ -117,6 +118,8 @@ public:
 	bool is_final () const;
 	// Whether the vote meets the finality requirement
 	bool satisfies (nano::vote_finality) const;
+	// Version the vote is signed in
+	nano::vote_version version () const;
 
 public:
 	// The vote timestamp packs the timestamp itself into the upper 60 bits and the duration exponent into the low 4 bits; the all-ones value marks a final vote
@@ -128,6 +131,11 @@ public:
 
 	// Most hashes one vote carries, the message header counts them in a single byte
 	static std::size_t constexpr max_hashes = 255;
+
+	// Highest version this node reads and signs
+	static nano::vote_version constexpr version_max = nano::vote_version::v2;
+	// Whether this node reads votes of the version
+	static bool readable (nano::vote_version);
 
 	// Split hashes into the votes they fit, keeping their order
 	static std::deque<std::vector<nano::qualified_hash>> batch_hashes (std::deque<nano::qualified_hash> const &);
@@ -142,10 +150,11 @@ public: // Payload
 
 private: // Payload
 	uint64_t timestamp_m{ 0 }; // Timestamp packed with the duration exponent, read through timestamp () and duration_bits ()
+	nano::vote_version version_m{ nano::vote_version::v1 }; // Version the vote is signed in, which decides its digest and its body on the wire
 
 private:
 	static std::size_t constexpr partial_size = sizeof (account) + sizeof (signature) + sizeof (timestamp_m); // Body size without the hashes
-	static std::string const hash_prefix; // Domain separator at the front of hash (), so a vote digest never collides with other signed material
+	static std::string const hash_prefix; // Domain separator at the front of a version 1 hash (), so a vote digest never collides with other signed material
 
 	// Combine a timestamp and a duration exponent into the packed form; rejects an exponent over duration_max and timestamp_max without it
 	static uint64_t packed_timestamp (uint64_t timestamp, uint8_t duration);
