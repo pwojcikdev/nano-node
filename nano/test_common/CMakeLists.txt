@@ -4,6 +4,8 @@ add_library(
   chains.cpp
   common.hpp
   common.cpp
+  election_network.hpp
+  election_network.cpp
   hooked_backend.hpp
   hooked_backend.cpp
   ledger_context.hpp
