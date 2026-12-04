@@ -1192,9 +1192,10 @@ TEST (election, host_receives_confirmation)
 }
 
 /*
- * With a full ballot publish () releases the election mutex while the host looks up the cached weight of the fork.
+ * With a full ballot publish () releases the election mutex while the host looks up the cached weight of a new fork.
  * Whatever seals the election in that window wins: here the lookup itself cancels the election, as another thread could at that point.
  * The fork is not admitted and the election asks for nothing on its behalf, neither a route nor a filter erase.
+ * A ballot with room, a block already held and a sealed election take no lookup.
  */
 TEST (election, publish_cancelled_during_cached_tally_lookup)
 {
@@ -1224,14 +1225,20 @@ TEST (election, publish_cancelled_during_cached_tally_lookup)
 	election = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority);
 
 	// Fill the ballot, which never needs the lookup
+	std::shared_ptr<nano::block> held;
 	while (election->block_count () < nano::election_ballot::default_max_blocks)
 	{
-		ASSERT_TRUE (election->publish (make_unchecked_fork ()));
+		held = make_unchecked_fork ();
+		ASSERT_TRUE (election->publish (held));
 	}
+	ASSERT_EQ (0, lookups);
+
+	// Neither does a block the full ballot already holds
+	ASSERT_FALSE (election->publish (held));
 	ASSERT_EQ (0, lookups);
 	performed.clear ();
 
-	// One more fork is rejected at first, and the election is cancelled while its cached weight is looked up
+	// One more fork would be weighed against the held ones, and the election is cancelled while its cached weight is looked up
 	auto const fork = make_unchecked_fork ();
 	ASSERT_FALSE (election->publish (fork));
 	ASSERT_EQ (1, lookups);
@@ -1245,4 +1252,8 @@ TEST (election, publish_cancelled_during_cached_tally_lookup)
 	ASSERT_FALSE (effects.connect.has_value ());
 	ASSERT_FALSE (effects.disconnect.has_value ());
 	ASSERT_EQ (nullptr, effects.unfilter);
+
+	// A sealed election admits nothing, so another fork is not looked up at all
+	ASSERT_FALSE (election->publish (make_unchecked_fork ()));
+	ASSERT_EQ (1, lookups);
 }

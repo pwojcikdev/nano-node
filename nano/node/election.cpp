@@ -304,28 +304,47 @@ nano::vote_code nano::election::vote (nano::account const & representative, uint
 bool nano::election::publish (std::shared_ptr<nano::block> const & block)
 {
 	nano::unique_lock<nano::mutex> lock{ mutex };
-	auto now = std::chrono::steady_clock::now ();
 
-	// Only a full ballot consults the cached tally, so try the plain insert first and pay the vote cache scan and weight lookups only on rejection
-	auto result = core.publish (block, /* cached tally */ 0, now);
-
-	if (result.outcome == nano::election_ballot::insert_outcome::rejected)
+	// Only a full ballot weighs a new block, so the vote cache scan and the weight lookups are paid only then, without holding the election mutex
+	nano::uint128_t cached_tally{ 0 };
+	if (needs_cached_tally (block->hash ()))
 	{
-		// The ballot is full: look up the vote cache weight backing the new fork without holding the election mutex, then retry
 		lock.unlock ();
 
-		auto const cached_tally = host.cached_tally_query (block->hash ());
+		cached_tally = host.cached_tally_query (block->hash ());
 
 		lock.lock ();
-		now = std::chrono::steady_clock::now ();
-
-		// The rejected attempt left the election as it was, so what it asked for is dropped and the retry decides anew
-		result = core.publish (block, cached_tally, now);
 	}
+
+	auto const now = std::chrono::steady_clock::now ();
+
+	// The election may have moved on during the lookup, the core decides by what it holds now
+	auto const result = core.publish (block, cached_tally, now);
 
 	perform (result.effects, now);
 
-	return result.outcome == nano::election_ballot::insert_outcome::inserted || result.outcome == nano::election_ballot::insert_outcome::replaced;
+	bool const admitted = result.outcome == nano::election_ballot::insert_outcome::inserted || result.outcome == nano::election_ballot::insert_outcome::replaced;
+	return admitted;
+}
+
+bool nano::election::needs_cached_tally (nano::block_hash const & hash) const
+{
+	debug_assert (!mutex.try_lock ());
+
+	// A sealed election admits nothing
+	if (core.sealed ())
+	{
+		return false;
+	}
+
+	// A block the ballot holds is only refreshed
+	if (core.ballot ().contains_block (hash))
+	{
+		return false;
+	}
+
+	// A ballot with room admits a new block without weighing it
+	return core.ballot ().full ();
 }
 
 nano::election_extended_status nano::election::get_extended_status () const

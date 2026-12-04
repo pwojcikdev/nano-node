@@ -148,6 +148,9 @@ private:
 	// Time the election has run for as of the given time
 	std::chrono::milliseconds duration (std::chrono::steady_clock::time_point now) const;
 
+	// Whether a block published now would be weighed against the held ones, which is when its cached tally is worth looking up
+	bool needs_cached_tally (nano::block_hash const &) const;
+
 	// Log what an event asked for and hand it to the host, with the mutex held
 	void perform (nano::election_effects, std::chrono::steady_clock::time_point now);
 	// Count and trace the vote a paced broadcast asked for

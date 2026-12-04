@@ -159,7 +159,7 @@ public: // Events
 	nano::election_vote_result vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const &, nano::vote_source, nano::rep_tier, std::chrono::steady_clock::time_point now);
 
 	// Submit a competing fork block and re-tally if it was admitted
-	// `cached_tally` is vote weight observed for the block outside the election; a rejected block leaves the election unchanged, so it can be submitted again once that weight was looked up
+	// `cached_tally` is vote weight observed for the block outside the election, which only a full ballot weighs
 	nano::election_publish_result publish (std::shared_ptr<nano::block> const &, nano::uint128_t cached_tally, std::chrono::steady_clock::time_point now);
 
 	// Advance the state machine: leave the passive state, pace the vote and the outbound actions, expire
