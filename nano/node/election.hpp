@@ -35,7 +35,7 @@ struct election_host final
 	// Vote weight cached for a block that no election holds, read without the election's mutex
 	std::function<nano::uint128_t (nano::block_hash const &)> cached_tally_query;
 
-	// Carries out what the election asked for, called with the election's mutex held
+	// Carries out what the election asked for, called with the election's mutex held and never with empty effects
 	std::function<void (std::shared_ptr<nano::election> const &, nano::election_effects const &)> perform;
 };
 

@@ -27,6 +27,12 @@ void nano::election::perform (nano::election_effects effects, std::chrono::stead
 {
 	debug_assert (!mutex.try_lock ());
 
+	// Most events ask for nothing
+	if (effects.empty ())
+	{
+		return;
+	}
+
 	if (effects.switched)
 	{
 		auto const & change = effects.switched.value ();

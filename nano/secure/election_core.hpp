@@ -51,6 +51,8 @@ struct election_effects final
 	{
 		nano::block_hash previous; // Winner before the change
 		std::shared_ptr<nano::block> winner; // Winner now
+
+		bool operator== (winner_change const &) const = default;
 	};
 
 	// Route votes for this hash to the election
@@ -76,6 +78,11 @@ struct election_effects final
 
 	// The state or the behavior changed, tick the election again without waiting for its turn
 	bool changed{ false };
+
+	// Whether the election asks for nothing
+	bool empty () const;
+
+	bool operator== (nano::election_effects const &) const = default;
 };
 
 enum class election_state

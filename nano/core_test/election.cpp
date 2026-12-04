@@ -1238,13 +1238,11 @@ TEST (election, publish_cancelled_during_cached_tally_lookup)
 	ASSERT_EQ (nano::election_state::cancelled, election->state ());
 	ASSERT_FALSE (election->contains_block (fork->hash ()));
 
-	// The cancellation asked to be ticked, the fork asked for nothing
-	ASSERT_EQ (2, performed.size ());
-	ASSERT_TRUE (performed[0].changed);
-	for (auto const & effects : performed)
-	{
-		ASSERT_FALSE (effects.connect.has_value ());
-		ASSERT_FALSE (effects.disconnect.has_value ());
-		ASSERT_EQ (nullptr, effects.unfilter);
-	}
+	// The cancellation asked to be ticked, the fork asked for nothing and so never reached the host
+	ASSERT_EQ (1, performed.size ());
+	auto const & effects = performed.front ();
+	ASSERT_TRUE (effects.changed);
+	ASSERT_FALSE (effects.connect.has_value ());
+	ASSERT_FALSE (effects.disconnect.has_value ());
+	ASSERT_EQ (nullptr, effects.unfilter);
 }

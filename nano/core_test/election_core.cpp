@@ -99,12 +99,6 @@ public:
 	std::shared_ptr<nano::block> const initial{ block () };
 };
 
-// Whether an event asked for nothing at all
-bool asks_nothing (nano::election_effects const & effects)
-{
-	return !effects.connect && !effects.disconnect && !effects.unfilter && !effects.switched && !effects.vote && !effects.process && !effects.confirmed && !effects.changed;
-}
-
 // The hashes an election should have routes for: its held blocks and every unheld hash a current vote names
 std::set<nano::block_hash> expected_routes (nano::election_core const & election)
 {
@@ -204,7 +198,7 @@ TEST (election_core, tick_leaves_passive)
 	// Reaching the passive time is not enough, it has to be exceeded
 	auto const reached = election.tick (epoch + fixture.constants.passive_duration);
 	ASSERT_EQ (nano::election_state::passive, election.state ());
-	ASSERT_TRUE (asks_nothing (reached.effects));
+	ASSERT_TRUE (reached.effects.empty ());
 	ASSERT_FALSE (reached.actions.flood_block);
 	ASSERT_FALSE (reached.actions.directed_broadcast);
 	ASSERT_FALSE (reached.actions.request_votes);
@@ -253,7 +247,7 @@ TEST (election_core, transition_active)
 
 	// An active election has nowhere to move to
 	auto const second = election.transition_active (epoch + 2ms);
-	ASSERT_TRUE (asks_nothing (second));
+	ASSERT_TRUE (second.empty ());
 	ASSERT_EQ (epoch + 1ms, election.state_start ());
 }
 
@@ -297,7 +291,7 @@ TEST (election_core, expires_after_time_to_live)
 	auto const again = priority.tick (epoch + fixture.constants.time_to_live + 2ms);
 	ASSERT_TRUE (again.actions.cleanup);
 	ASSERT_FALSE (again.actions.snapshot.has_value ());
-	ASSERT_TRUE (asks_nothing (again.effects));
+	ASSERT_TRUE (again.effects.empty ());
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, priority.state ());
 }
 
@@ -314,7 +308,7 @@ TEST (election_core, transition_priority)
 	// The hinted election votes, after which no vote is due for a while
 	hinted.transition_active (epoch);
 	ASSERT_TRUE (hinted.broadcast_vote (epoch).vote.has_value ());
-	ASSERT_TRUE (asks_nothing (hinted.broadcast_vote (epoch)));
+	ASSERT_TRUE (hinted.broadcast_vote (epoch).empty ());
 
 	// Taking the priority behavior is reported as a change and makes a vote due again
 	auto const promoted = hinted.transition_priority ();
@@ -327,8 +321,8 @@ TEST (election_core, transition_priority)
 	ASSERT_EQ (nano::election_state::active, hinted.state ());
 
 	// An election that is priority or manual already has nothing to take
-	ASSERT_TRUE (asks_nothing (hinted.transition_priority ()));
-	ASSERT_TRUE (asks_nothing (manual.transition_priority ()));
+	ASSERT_TRUE (hinted.transition_priority ().empty ());
+	ASSERT_TRUE (manual.transition_priority ().empty ());
 	ASSERT_EQ (nano::election_behavior::manual, manual.behavior ());
 }
 
@@ -352,27 +346,27 @@ TEST (election_core, cancel_seals)
 	// A vote is answered as unknown and not recorded, even one that would confirm
 	auto const vote = fixture.vote (election, rep, nano::vote::timestamp_final, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::indeterminate, vote.code);
-	ASSERT_TRUE (asks_nothing (vote.effects));
+	ASSERT_TRUE (vote.effects.empty ());
 	ASSERT_EQ (0, election.ballot ().voter_count ());
 
 	// A block is not admitted
 	auto const fork = fixture.block ();
 	auto const published = election.publish (fork, /* cached tally */ 0, epoch + 1ms);
 	ASSERT_FALSE (published.outcome.has_value ());
-	ASSERT_TRUE (asks_nothing (published.effects));
+	ASSERT_TRUE (published.effects.empty ());
 	ASSERT_FALSE (election.ballot ().contains_block (fork->hash ()));
 
 	// No vote is cast and a tick only asks for the cleanup
 	ASSERT_FALSE (election.voting_for ().has_value ());
-	ASSERT_TRUE (asks_nothing (election.broadcast_vote (epoch + 1ms)));
+	ASSERT_TRUE (election.broadcast_vote (epoch + 1ms).empty ());
 	auto const tick = election.tick (epoch + 1ms);
 	ASSERT_TRUE (tick.actions.cleanup);
 	ASSERT_FALSE (tick.actions.snapshot.has_value ());
-	ASSERT_TRUE (asks_nothing (tick.effects));
+	ASSERT_TRUE (tick.effects.empty ());
 
 	// Neither another cancellation nor a confirmation moves it
-	ASSERT_TRUE (asks_nothing (election.cancel (epoch + 2ms)));
-	ASSERT_TRUE (asks_nothing (election.confirm (epoch + 2ms)));
+	ASSERT_TRUE (election.cancel (epoch + 2ms).empty ());
+	ASSERT_TRUE (election.confirm (epoch + 2ms).empty ());
 	ASSERT_EQ (nano::election_state::cancelled, election.state ());
 }
 
@@ -397,12 +391,12 @@ TEST (election_core, confirm_seals)
 	ASSERT_EQ (3s, confirmed.confirmed.value ().election_duration);
 
 	// A second confirmation reports nothing
-	ASSERT_TRUE (asks_nothing (election.confirm (epoch + 4s)));
+	ASSERT_TRUE (election.confirm (epoch + 4s).empty ());
 
 	// Votes are late and no longer recorded
 	auto const vote = fixture.vote (election, rep, nano::vote::timestamp_final, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::late, vote.code);
-	ASSERT_TRUE (asks_nothing (vote.effects));
+	ASSERT_TRUE (vote.effects.empty ());
 	ASSERT_EQ (0, election.ballot ().voter_count ());
 
 	// The vote of this node is final from now on
@@ -434,7 +428,7 @@ TEST (election_core, vote_without_quorum)
 	ASSERT_EQ (nano::vote_code::vote, vote.code);
 
 	// It names a held block and decides nothing, so there is nothing to do
-	ASSERT_TRUE (asks_nothing (vote.effects));
+	ASSERT_TRUE (vote.effects.empty ());
 	ASSERT_EQ (nano::election_state::passive, election.state ());
 
 	// The status carries it
@@ -459,7 +453,7 @@ TEST (election_core, quorum_casts_final_vote_once)
 
 	// Below the quorum delta no vote is asked for
 	auto const first = fixture.vote (election, rep1, first_timestamp, hash);
-	ASSERT_TRUE (asks_nothing (first.effects));
+	ASSERT_TRUE (first.effects.empty ());
 	ASSERT_EQ (nano::vote_type::normal, election.voting_for ().value ().type);
 
 	// The vote that reaches it asks for the final vote of this node and for nothing else
@@ -473,7 +467,7 @@ TEST (election_core, quorum_casts_final_vote_once)
 	// Further votes do not ask for it again
 	auto const third = fixture.vote (election, rep3, first_timestamp, hash);
 	ASSERT_EQ (nano::vote_code::vote, third.code);
-	ASSERT_TRUE (asks_nothing (third.effects));
+	ASSERT_TRUE (third.effects.empty ());
 
 	// The election is still open and counted one vote of this node
 	ASSERT_FALSE (election.sealed ());
@@ -494,13 +488,13 @@ TEST (election_core, not_voting_casts_nothing)
 	// Quorum is reached without a vote being asked for
 	auto const vote = fixture.vote (election, rep, first_timestamp, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::vote, vote.code);
-	ASSERT_TRUE (asks_nothing (vote.effects));
+	ASSERT_TRUE (vote.effects.empty ());
 
 	// An active election ticks without asking for one either
 	election.transition_active (epoch);
 	auto const tick = election.tick (epoch);
 	ASSERT_FALSE (tick.effects.vote.has_value ());
-	ASSERT_TRUE (asks_nothing (election.broadcast_vote (epoch)));
+	ASSERT_TRUE (election.broadcast_vote (epoch).empty ());
 	ASSERT_EQ (0, election.status ().vote_broadcast_count);
 }
 
@@ -519,7 +513,7 @@ TEST (election_core, final_quorum_confirms)
 
 	// One final vote below the delta decides nothing
 	auto const first = fixture.vote (election, rep1, nano::vote::timestamp_final, hash, epoch + 1s);
-	ASSERT_TRUE (asks_nothing (first.effects));
+	ASSERT_TRUE (first.effects.empty ());
 
 	// The second one confirms
 	auto const second = fixture.vote (election, rep2, nano::vote::timestamp_final, hash, epoch + 2s);
@@ -547,7 +541,7 @@ TEST (election_core, final_quorum_confirms)
 	// A vote that comes after is late and leaves the record alone
 	auto const third = fixture.vote (election, rep3, nano::vote::timestamp_final, hash, epoch + 3s);
 	ASSERT_EQ (nano::vote_code::late, third.code);
-	ASSERT_TRUE (asks_nothing (third.effects));
+	ASSERT_TRUE (third.effects.empty ());
 	ASSERT_EQ (2, election.status ().voter_count);
 	ASSERT_EQ (nano::uint128_t{ 70 }, election.status ().final_tally.number ());
 }
@@ -620,7 +614,7 @@ TEST (election_core, unheld_vote_routes)
 	// While another vote still names the hash its route stays
 	auto const moved = fixture.vote (election, rep1, nano::vote::timestamp_final, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::vote, moved.code);
-	ASSERT_TRUE (asks_nothing (moved.effects));
+	ASSERT_TRUE (moved.effects.empty ());
 
 	// When the last vote moves away the route is released
 	auto const last = fixture.vote (election, rep2, nano::vote::timestamp_final, fixture.initial->hash ());
@@ -650,7 +644,7 @@ TEST (election_core, publish_admits_fork)
 	// Publishing it again changes nothing
 	auto const repeated = election.publish (fork, /* cached tally */ 0, epoch);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::updated, repeated.outcome.value ());
-	ASSERT_TRUE (asks_nothing (repeated.effects));
+	ASSERT_TRUE (repeated.effects.empty ());
 	ASSERT_EQ (2, election.status ().block_count);
 }
 
@@ -786,8 +780,8 @@ TEST (election_core, winner_change)
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fork, /* cached tally */ 0, epoch).outcome.value ());
 
 	// The initial block leads once enough weight has voted
-	ASSERT_TRUE (asks_nothing (fixture.vote (election, rep1, first_timestamp, fixture.initial->hash ()).effects));
-	ASSERT_TRUE (asks_nothing (fixture.vote (election, rep2, first_timestamp, fork->hash ()).effects));
+	ASSERT_TRUE (fixture.vote (election, rep1, first_timestamp, fixture.initial->hash ()).effects.empty ());
+	ASSERT_TRUE (fixture.vote (election, rep2, first_timestamp, fork->hash ()).effects.empty ());
 	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
 
 	// The vote that puts the fork ahead reports the change, short of quorum it asks for nothing else
@@ -818,7 +812,7 @@ TEST (election_core, tick_paces_vote)
 
 	// Until the interval has passed neither a tick nor a direct request asks again
 	ASSERT_FALSE (election.tick (epoch + interval - 1ms).effects.vote.has_value ());
-	ASSERT_TRUE (asks_nothing (election.broadcast_vote (epoch + interval - 1ms)));
+	ASSERT_TRUE (election.broadcast_vote (epoch + interval - 1ms).empty ());
 
 	// After it a direct request does, which again holds back the next tick
 	ASSERT_TRUE (election.broadcast_vote (epoch + interval).vote.has_value ());
@@ -881,7 +875,7 @@ TEST (election_core, tick_leaves_confirming_to_votes)
 	election.transition_active (epoch);
 
 	// One final vote below the quorum delta
-	ASSERT_TRUE (asks_nothing (fixture.vote (election, rep1, nano::vote::timestamp_final, hash).effects));
+	ASSERT_TRUE (fixture.vote (election, rep1, nano::vote::timestamp_final, hash).effects.empty ());
 
 	// The delta drops to the weight of that vote
 	fixture.quorum_delta = 40;
@@ -981,7 +975,7 @@ TEST (election_core, any_order_confirms_once)
 			// A sealed election asks for nothing
 			if (was_sealed)
 			{
-				ASSERT_TRUE (asks_nothing (effects));
+				ASSERT_TRUE (effects.empty ());
 			}
 
 			// A confirmation reports the final weight that had voted by then and asks for the winner to be processed
@@ -1134,7 +1128,7 @@ TEST (election_core, publish_steps_interleaved_with_votes)
 		{
 			// A step that found the election sealed asked for nothing, the fork is neither routed nor let through the filter
 			ASSERT_FALSE (second.outcome.has_value ());
-			ASSERT_TRUE (asks_nothing (second.effects));
+			ASSERT_TRUE (second.effects.empty ());
 		}
 	}
 }
@@ -1411,7 +1405,7 @@ TEST (election_core, voting_stops_during_retally)
 
 	// The node votes when the broadcast checks, and no longer once the re-tally has run
 	stop_voting_in_tally = true;
-	ASSERT_TRUE (asks_nothing (election.broadcast_vote (epoch)));
+	ASSERT_TRUE (election.broadcast_vote (epoch).empty ());
 	ASSERT_EQ (0, election.status ().vote_broadcast_count);
 
 	// Voting again at the same moment, the vote is due: pacing did not count the one that never went out

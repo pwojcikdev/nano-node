@@ -8,6 +8,16 @@
 using namespace std::chrono_literals;
 
 /*
+ * election_effects
+ */
+
+bool nano::election_effects::empty () const
+{
+	// Compared as a whole, so a field added later cannot be left out
+	return *this == nano::election_effects{};
+}
+
+/*
  * election_core
  */
 
