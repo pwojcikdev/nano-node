@@ -151,10 +151,8 @@ private:
 	// Whether a block published now would be weighed against the held ones, which is when its cached tally is worth looking up
 	bool needs_cached_tally (nano::block_hash const &) const;
 
-	// Log what an event asked for and hand it to the host, with the mutex held
+	// Log and count what an event asked for and hand it to the host, with the mutex held
 	void perform (nano::election_effects const &, std::chrono::steady_clock::time_point now);
-	// Count and trace the vote a paced broadcast asked for
-	void log_vote_broadcast (nano::vote_intent const &) const;
 
 private:
 	std::chrono::steady_clock::time_point const election_start;

@@ -48,6 +48,20 @@ void nano::election::perform (nano::election_effects const & effects, std::chron
 		duration (now).count ());
 	}
 
+	if (effects.vote)
+	{
+		bool const is_final = effects.vote.value ().type == nano::vote_type::final;
+
+		host.stats.inc (nano::stat::type::election, nano::stat::detail::broadcast_vote);
+		host.stats.inc (nano::stat::type::election, is_final ? nano::stat::detail::broadcast_vote_final : nano::stat::detail::broadcast_vote_normal);
+
+		host.logger.trace (nano::log::type::election, nano::log::detail::broadcast_vote,
+		nano::log::arg{ "id", id },
+		nano::log::arg{ "qualified_root", qualified_root },
+		nano::log::arg{ "winner", core.ballot ().winner () },
+		nano::log::arg{ "type", is_final ? "final" : "normal" });
+	}
+
 	if (effects.confirmed)
 	{
 		// The core keeps to the steady clock, so the wall-clock time of the confirmation is read here and joins the status this election reports
@@ -89,22 +103,6 @@ void nano::election::perform (nano::election_effects const & effects, std::chron
 	}
 
 	host.perform (shared_from_this (), effects);
-}
-
-void nano::election::log_vote_broadcast (nano::vote_intent const & intent) const
-{
-	debug_assert (!mutex.try_lock ());
-
-	bool const is_final = intent.type == nano::vote_type::final;
-
-	host.stats.inc (nano::stat::type::election, nano::stat::detail::broadcast_vote);
-	host.stats.inc (nano::stat::type::election, is_final ? nano::stat::detail::broadcast_vote_final : nano::stat::detail::broadcast_vote_normal);
-
-	host.logger.trace (nano::log::type::election, nano::log::detail::broadcast_vote,
-	nano::log::arg{ "id", id },
-	nano::log::arg{ "qualified_root", qualified_root },
-	nano::log::arg{ "winner", core.ballot ().winner () },
-	nano::log::arg{ "type", is_final ? "final" : "normal" });
 }
 
 void nano::election::request_sent ()
@@ -239,12 +237,6 @@ nano::election_actions nano::election::tick (std::chrono::steady_clock::time_poi
 	nano::lock_guard<nano::mutex> guard{ mutex };
 
 	auto const result = core.tick (now);
-
-	// The paced broadcast is the only vote a tick asks for
-	if (result.effects.vote)
-	{
-		log_vote_broadcast (result.effects.vote.value ());
-	}
 
 	perform (result.effects, now);
 
@@ -389,12 +381,6 @@ void nano::election::broadcast_vote ()
 	auto const now = std::chrono::steady_clock::now ();
 
 	auto const effects = core.broadcast_vote (now);
-
-	if (effects.vote)
-	{
-		log_vote_broadcast (effects.vote.value ());
-	}
-
 	perform (effects, now);
 }
 
