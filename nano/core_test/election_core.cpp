@@ -292,6 +292,13 @@ TEST (election_core, expires_after_time_to_live)
 
 	// An expired election casts no vote
 	ASSERT_FALSE (priority.voting_for ().has_value ());
+
+	// Ticked again it only asks for the cleanup once more
+	auto const again = priority.tick (epoch + fixture.constants.time_to_live + 2ms);
+	ASSERT_TRUE (again.actions.cleanup);
+	ASSERT_FALSE (again.actions.snapshot.has_value ());
+	ASSERT_TRUE (asks_nothing (again.effects));
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, priority.state ());
 }
 
 /*
@@ -1231,14 +1238,9 @@ TEST (election_core, random_walks)
 			}
 			else if (kind < 840)
 			{
-				// An expired election was cleaned up and is not ticked again
-				bool const expired = state_before == nano::election_state::expired_unconfirmed || state_before == nano::election_state::expired_confirmed;
-				if (!expired)
-				{
-					auto const ticked = election.tick (now);
-					effects = ticked.effects;
-					actions = ticked.actions;
-				}
+				auto const ticked = election.tick (now);
+				effects = ticked.effects;
+				actions = ticked.actions;
 			}
 			else if (kind < 870)
 			{
@@ -1335,7 +1337,7 @@ TEST (election_core, random_walks)
 			released_routes += effects.disconnect ? 1 : 0;
 			expiries += expired_now ? 1 : 0;
 
-			// A tick hands out a snapshot of the current winner exactly when something is due, and only a sealed election asks for the cleanup
+			// A tick hands out a snapshot of the current winner exactly when something is due, and asks for the cleanup exactly when the election is sealed
 			if (actions)
 			{
 				bool const due = actions.value ().flood_block || actions.value ().directed_broadcast || actions.value ().request_votes;
@@ -1344,10 +1346,7 @@ TEST (election_core, random_walks)
 				{
 					ASSERT_EQ (winner_after, actions.value ().snapshot.value ().winner->hash ());
 				}
-				if (actions.value ().cleanup)
-				{
-					ASSERT_TRUE (election.sealed ());
-				}
+				ASSERT_EQ (election.sealed (), actions.value ().cleanup);
 			}
 
 			// The status agrees with the ballot

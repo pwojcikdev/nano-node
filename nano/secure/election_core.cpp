@@ -149,7 +149,6 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		break;
 		case nano::election_state::confirmed:
 		{
-			actions.cleanup = true; // Election is done and should be cleaned up
 			// Ensure the election winner is broadcast
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
 			actions.directed_broadcast = pacing.due_directed (ballot_m.winner ()->hash (), now);
@@ -158,29 +157,23 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		break;
 		case nano::election_state::expired_unconfirmed:
 		case nano::election_state::expired_confirmed:
-		{
-			debug_assert (false);
-		}
-		break;
 		case nano::election_state::cancelled:
-		{
-			actions.cleanup = true; // Clean up cancelled elections immediately
-			return result;
-		}
+			break; // Nothing is left to do but the cleanup
 	}
+
 	if (actions.flood_block || actions.directed_broadcast || actions.request_votes)
 	{
 		actions.snapshot = snapshot ();
 	}
 
-	if (!confirmed () && time_to_live () < now - start)
+	// An election that outlived its time to live expires, a sealed one stays as it is
+	if (time_to_live () < now - start)
 	{
-		// A cancelled or already expired election stays as it is
-		if (transition (nano::election_state::expired_unconfirmed, effects, now))
-		{
-			actions.cleanup = true; // Election expired and should be cleaned up
-		}
+		transition (nano::election_state::expired_unconfirmed, effects, now);
 	}
+
+	// A sealed election is finished and should be cleaned up
+	actions.cleanup = sealed ();
 
 	return result;
 }
