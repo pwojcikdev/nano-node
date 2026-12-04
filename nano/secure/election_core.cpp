@@ -293,9 +293,7 @@ std::optional<nano::vote_intent> nano::election_core::voting_for () const
 		return std::nullopt;
 	}
 
-	// Final once the winner reached quorum at the last tally or the election confirmed, normal before
-	bool const is_final = confirmed () || last_round.quorum;
-	return nano::vote_intent{ qualified_root, ballot_m.winner ()->hash (), is_final ? nano::vote_type::final : nano::vote_type::normal };
+	return intent ();
 }
 
 nano::election_status nano::election_core::status () const
@@ -424,10 +422,10 @@ void nano::election_core::confirm_if_quorum (nano::election_effects & effects, s
 		if (!is_quorum)
 		{
 			is_quorum = true;
-			if (auto const intent = voting_for ())
+			if (auto const vote = voting_for ())
 			{
 				++vote_broadcast_count;
-				effects.vote = intent;
+				effects.vote = vote;
 			}
 		}
 		if (round.final_quorum)
@@ -466,18 +464,18 @@ void nano::election_core::vote_if_due (nano::election_effects & effects, std::ch
 	// Re-tally a live election so the outgoing vote references the current winner
 	evaluate (effects);
 
-	// The wallets refresh their representatives on their own thread, so the node may have stopped voting since the check above
-	auto const intent = voting_for ();
-	if (!intent)
-	{
-		return;
-	}
-
-	// Pacing counts only the votes that go out
 	pacing.vote_sent (now);
 
+	// Whether the node votes was read once, above, so the vote goes out with the winner the re-tally found
 	++vote_broadcast_count;
-	effects.vote = intent;
+	effects.vote = intent ();
+}
+
+nano::vote_intent nano::election_core::intent () const
+{
+	// Final once the winner reached quorum at the last tally or the election confirmed, normal before
+	bool const is_final = confirmed () || last_round.quorum;
+	return { qualified_root, ballot_m.winner ()->hash (), is_final ? nano::vote_type::final : nano::vote_type::normal };
 }
 
 nano::election_snapshot nano::election_core::snapshot () const

@@ -1319,8 +1319,8 @@ TEST (election_core, random_walks)
 }
 
 /*
- * A node that stops voting while its paced vote re-tallies asks for no vote. The wallets refresh their representatives on their own thread, so the answer can change between the check and the vote.
- * The vote that never went out leaves the pacing alone, so once the node votes again its vote is due at once.
+ * An event reads whether the node votes once. The wallets refresh their representatives on their own thread, so the answer can change while the paced vote re-tallies.
+ * The vote the event set out to cast is asked for all the same, and the next event finds a node that does not vote.
  */
 TEST (election_core, voting_stops_during_retally)
 {
@@ -1338,18 +1338,18 @@ TEST (election_core, voting_stops_during_retally)
 	auto election = fixture.election ();
 	election.transition_active (epoch);
 
-	// The node votes when the broadcast checks, and no longer once the re-tally has run
+	// The node votes when the broadcast checks and no longer once the re-tally has run, the vote is asked for all the same
 	stop_voting_in_tally = true;
-	ASSERT_TRUE (election.broadcast_vote (epoch).empty ());
-	ASSERT_EQ (0, election.status ().vote_broadcast_count);
-
-	// Voting again at the same moment, the vote is due: pacing did not count the one that never went out
-	stop_voting_in_tally = false;
-	fixture.voting = true;
 	auto const effects = election.broadcast_vote (epoch);
+	ASSERT_FALSE (fixture.voting);
 	ASSERT_TRUE (effects.vote.has_value ());
 	ASSERT_EQ (fixture.initial->hash (), effects.vote.value ().hash);
 	ASSERT_EQ (nano::vote_type::normal, effects.vote.value ().type);
+	ASSERT_EQ (1, election.status ().vote_broadcast_count);
+
+	// The next broadcast finds a node that does not vote and asks for nothing, however long it waited
+	ASSERT_TRUE (election.broadcast_vote (epoch + fixture.constants.vote_broadcast_interval).empty ());
+	ASSERT_FALSE (election.voting_for ().has_value ());
 	ASSERT_EQ (1, election.status ().vote_broadcast_count);
 }
 

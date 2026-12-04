@@ -229,6 +229,8 @@ private:
 	void confirm_once (nano::election_effects &, std::chrono::steady_clock::time_point now);
 	// Ask for a vote for the current winner if one is due, final if reached quorum or already confirmed
 	void vote_if_due (nano::election_effects &, std::chrono::steady_clock::time_point now);
+	// The vote the election stands for whether or not this node votes: its winner, final once it reached quorum or confirmed
+	nano::vote_intent intent () const;
 
 	// Snapshot for vote solicitation and winner broadcasts
 	nano::election_snapshot snapshot () const;
