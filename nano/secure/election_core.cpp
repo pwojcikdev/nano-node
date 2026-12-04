@@ -36,10 +36,15 @@ nano::election_core::election_core (std::shared_ptr<nano::block> const & block_a
 
 nano::election_vote_result nano::election_core::vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const & block_hash, nano::vote_source source, nano::rep_tier tier, std::chrono::steady_clock::time_point now)
 {
+	// An overdue election ends before it tallies again, so no tally counts votes older than its time to live
+	nano::election_effects expiry;
+	expire_if_overdue (expiry, now);
+
 	// A sealed election no longer records votes; answer as the vote router does once the election is erased
 	if (sealed ())
 	{
-		return { .code = confirmed () ? nano::vote_code::late : nano::vote_code::indeterminate };
+		auto const code = confirmed () ? nano::vote_code::late : nano::vote_code::indeterminate;
+		return { .code = code, .effects = expiry };
 	}
 
 	auto const previous_vote = ballot_m.find_vote (representative);
@@ -83,10 +88,14 @@ nano::election_vote_result nano::election_core::vote (nano::account const & repr
 
 nano::election_publish_result nano::election_core::publish (std::shared_ptr<nano::block> const & block, nano::uint128_t cached_tally, std::chrono::steady_clock::time_point now)
 {
+	// An overdue election ends before it tallies again
+	nano::election_effects expiry;
+	expire_if_overdue (expiry, now);
+
 	// A sealed election no longer admits blocks
 	if (sealed ())
 	{
-		return {};
+		return { .effects = expiry };
 	}
 
 	auto const inserted = ballot_m.insert (block, cached_tally);
@@ -139,6 +148,9 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 	auto & actions = result.actions;
 	auto & effects = result.effects;
 
+	// An overdue election ends before it tallies again
+	expire_if_overdue (effects, now);
+
 	switch (state_m)
 	{
 		case nano::election_state::passive:
@@ -176,12 +188,6 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		actions.snapshot = snapshot ();
 	}
 
-	// An election that outlived its time to live expires, a sealed one stays as it is
-	if (time_to_live () < now - start)
-	{
-		transition (nano::election_state::expired_unconfirmed, effects, now);
-	}
-
 	// A sealed election is finished and should be cleaned up
 	actions.cleanup = sealed ();
 
@@ -191,7 +197,12 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 nano::election_effects nano::election_core::broadcast_vote (std::chrono::steady_clock::time_point now)
 {
 	nano::election_effects effects;
+
+	// An overdue election ends before it tallies again
+	expire_if_overdue (effects, now);
+
 	vote_if_due (effects, now);
+
 	return effects;
 }
 
@@ -368,6 +379,21 @@ bool nano::election_core::transition (nano::election_state desired, nano::electi
 	effects.changed = true;
 
 	return true;
+}
+
+void nano::election_core::expire_if_overdue (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
+{
+	bool const overdue = time_to_live () < now - start;
+	if (!overdue)
+	{
+		return;
+	}
+
+	// A sealed election stays as it is
+	if (transition (nano::election_state::expired_unconfirmed, effects, now))
+	{
+		effects.expired = true;
+	}
 }
 
 nano::election_ballot::round nano::election_core::evaluate (nano::election_effects & effects)

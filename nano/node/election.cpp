@@ -77,6 +77,18 @@ void nano::election::perform (nano::election_effects effects, std::chrono::stead
 		status_l.confirmation_request_count);
 	}
 
+	if (effects.expired)
+	{
+		// The extended status copies the votes and blocks and tallies them, so it is only built when tracing can emit it
+		if constexpr (nano::is_tracing_enabled ())
+		{
+			host.logger.trace (nano::log::type::election, nano::log::detail::election_expired,
+			nano::log::arg{ "id", id },
+			nano::log::arg{ "qualified_root", qualified_root },
+			nano::log::arg{ "status", extended_status_locked () });
+		}
+	}
+
 	host.perform (shared_from_this (), effects);
 }
 
@@ -227,26 +239,12 @@ nano::election_actions nano::election::tick (std::chrono::steady_clock::time_poi
 {
 	nano::lock_guard<nano::mutex> guard{ mutex };
 
-	auto const previous_state = core.state ();
-
 	auto const result = core.tick (now);
 
 	// The paced broadcast is the only vote a tick asks for
 	if (result.effects.vote)
 	{
 		log_vote_broadcast (result.effects.vote.value ());
-	}
-
-	bool const expired = previous_state != nano::election_state::expired_unconfirmed && core.state () == nano::election_state::expired_unconfirmed;
-	if (expired)
-	{
-		if constexpr (nano::is_tracing_enabled ())
-		{
-			host.logger.trace (nano::log::type::election, nano::log::detail::election_expired,
-			nano::log::arg{ "id", id },
-			nano::log::arg{ "qualified_root", qualified_root },
-			nano::log::arg{ "status", extended_status_locked () });
-		}
 	}
 
 	perform (result.effects, now);
@@ -295,9 +293,10 @@ nano::vote_code nano::election::vote (nano::account const & representative, uint
 		nano::vote::is_final_timestamp (timestamp),
 		to_string (tier),
 		to_string (source));
-
-		perform (result.effects, now);
 	}
+
+	// A vote that was not counted still asks for something when it found the election overdue
+	perform (result.effects, now);
 
 	return result.code;
 }

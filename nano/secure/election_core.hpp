@@ -76,6 +76,9 @@ struct election_effects final
 	// The election confirmed with this status, record it and cement the winner
 	std::optional<nano::election_status> confirmed;
 
+	// The election outlived its time to live without a decision
+	bool expired{ false };
+
 	// The state or the behavior changed, tick the election again without waiting for its turn
 	bool changed{ false };
 
@@ -142,6 +145,7 @@ struct election_tick_result final
  * - A sealed election, one that confirmed, expired or was cancelled, never changes its ballot, its winner or its last round again.
  * - An election confirms at most once, and reports the confirmation in the effects of the event that caused it.
  * - An election sealed without a decision asks for no vote from then on.
+ * - An election past its time to live expires in the first event that finds it so, before that event tallies, so no tally counts votes older than that.
  */
 class election_core final
 {
@@ -214,6 +218,8 @@ private:
 	bool valid_change (nano::election_state, nano::election_state) const;
 	// Move to the given state if the current one allows it and report the change, returns whether the election moved
 	bool transition (nano::election_state, nano::election_effects &, std::chrono::steady_clock::time_point now);
+	// Expire a live election that outlived its time to live, called by every event before it tallies
+	void expire_if_overdue (nano::election_effects &, std::chrono::steady_clock::time_point now);
 
 	// Retally the ballot against the current quorum threshold and report a winner switch
 	nano::election_ballot::round evaluate (nano::election_effects &);

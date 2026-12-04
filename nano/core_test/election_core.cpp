@@ -1137,10 +1137,11 @@ TEST (election_core, publish_steps_interleaved_with_votes)
  * Random walks: long sequences of votes, blocks, ticks, transitions and changes to the weights, the quorum delta and the voting flag, at advancing times.
  * After every event the walk checks what must hold in any order:
  * - the effects match what changed: a winner change, a confirmation and a state or behavior change are each reported exactly when they happen
- * - a vote the election asks for is the vote it reports as its own, unless the same tick went on to expire it, and it never asks for one on a node that does not vote
+ * - a vote the election asks for is the vote it reports as its own, and it never asks for one on a node that does not vote
  * - votes and blocks ask for this node's vote once, when quorum is first reached
  * - the routes asked for are the held blocks plus the unheld hashes that current votes name
  * - a sealed election keeps its votes, its blocks and its winner, confirms at most once and asks for nothing but a vote or a tick
+ * - an election past its time to live expires in the first event that would tally, with its record as it was
  */
 TEST (election_core, random_walks)
 {
@@ -1201,6 +1202,10 @@ TEST (election_core, random_walks)
 			auto const votes_before = recorded_votes (election);
 			auto const blocks_before = election.ballot ().block_hashes ();
 			bool const sealed_before = election.sealed ();
+
+			// Whether the election, started at the epoch, has outlived the time to live of its behavior
+			bool const long_lived = behavior_before == nano::election_behavior::manual || behavior_before == nano::election_behavior::priority;
+			bool const overdue = now - epoch > (long_lived ? fixture.constants.time_to_live : fixture.constants.time_to_live_hinted);
 
 			// One random event
 			nano::election_effects effects;
@@ -1314,15 +1319,25 @@ TEST (election_core, random_walks)
 			// A change is reported exactly when the state or the behavior moved
 			ASSERT_EQ (state_before != election.state () || behavior_before != election.behavior (), effects.changed);
 
-			// A vote the election asks for is the vote it reports as its own; a tick asks for its vote before it checks the time to live, so it may expire right after
-			bool const expired_now = state_before != nano::election_state::expired_unconfirmed && election.state () == nano::election_state::expired_unconfirmed;
+			// A vote the election asks for is the vote it reports as its own
 			if (effects.vote)
 			{
 				ASSERT_TRUE (fixture.voting);
-				if (!expired_now)
-				{
-					ASSERT_EQ (election.voting_for ().value (), effects.vote.value ());
-				}
+				ASSERT_EQ (election.voting_for ().value (), effects.vote.value ());
+			}
+
+			// An expiry is reported exactly when the election expired
+			bool const expired_now = state_before != nano::election_state::expired_unconfirmed && election.state () == nano::election_state::expired_unconfirmed;
+			ASSERT_EQ (expired_now, effects.expired);
+
+			// A vote, a block, a tick and a vote broadcast find an overdue election first: it expires with its record as it was
+			bool const tallies = kind < 870;
+			if (overdue && !sealed_before && tallies)
+			{
+				ASSERT_TRUE (effects.expired);
+				ASSERT_EQ (votes_before, recorded_votes (election));
+				ASSERT_EQ (blocks_before, election.ballot ().block_hashes ());
+				ASSERT_EQ (winner_before, winner_after);
 			}
 
 			// The routes asked for follow the ballot
@@ -1360,16 +1375,14 @@ TEST (election_core, random_walks)
 				ASSERT_EQ (nullptr, effects.unfilter);
 				ASSERT_EQ (nullptr, effects.process);
 				ASSERT_FALSE (effects.confirmed.has_value ());
+				ASSERT_FALSE (effects.expired);
 			}
 
-			// An election sealed without a decision reports no vote of its own and asks for none from then on
+			// An election sealed without a decision reports no vote of its own, and the event that left it so asked for none
 			if (election.sealed () && !election.confirmed ())
 			{
 				ASSERT_FALSE (election.voting_for ().has_value ());
-				if (sealed_before)
-				{
-					ASSERT_FALSE (effects.vote.has_value ());
-				}
+				ASSERT_FALSE (effects.vote.has_value ());
 			}
 		}
 	}
@@ -1416,4 +1429,79 @@ TEST (election_core, voting_stops_during_retally)
 	ASSERT_EQ (fixture.initial->hash (), effects.vote.value ().hash);
 	ASSERT_EQ (nano::vote_type::normal, effects.vote.value ().type);
 	ASSERT_EQ (1, election.status ().vote_broadcast_count);
+}
+
+/*
+ * An election past its time to live expires in the first event that finds it so, before that event counts anything.
+ * A vote that would confirm it is answered as unknown, a block is not admitted, no vote is cast and nothing is sent.
+ * Reaching the time to live is not enough, and a confirmed election is past expiring.
+ */
+TEST (election_core, overdue_expires_before_tally)
+{
+	election_fixture fixture;
+	auto const rep = fixture.rep (100);
+	auto const hash = fixture.initial->hash ();
+	auto const fork = fixture.block ();
+	auto const overdue = epoch + fixture.constants.time_to_live + 1ms;
+
+	// A final vote that would confirm finds the election overdue: it expires without counting the vote
+	auto by_vote = fixture.election ();
+	auto const vote = fixture.vote (by_vote, rep, nano::vote::timestamp_final, hash, overdue);
+	ASSERT_EQ (nano::vote_code::indeterminate, vote.code);
+	ASSERT_TRUE (vote.effects.expired);
+	ASSERT_TRUE (vote.effects.changed);
+	ASSERT_FALSE (vote.effects.confirmed.has_value ());
+	ASSERT_FALSE (vote.effects.vote.has_value ());
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, by_vote.state ());
+	ASSERT_EQ (overdue, by_vote.state_start ());
+	ASSERT_EQ (0, by_vote.ballot ().voter_count ());
+
+	// The tick that follows reports no second expiry and only asks for the cleanup
+	auto const later = by_vote.tick (overdue);
+	ASSERT_TRUE (later.actions.cleanup);
+	ASSERT_TRUE (later.effects.empty ());
+
+	// A block finds the election overdue: it expires without admitting the block
+	auto by_block = fixture.election ();
+	auto const published = by_block.publish (fork, /* cached tally */ 0, overdue);
+	ASSERT_FALSE (published.outcome.has_value ());
+	ASSERT_TRUE (published.effects.expired);
+	ASSERT_TRUE (published.effects.changed);
+	ASSERT_FALSE (published.effects.connect.has_value ());
+	ASSERT_EQ (nullptr, published.effects.unfilter);
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, by_block.state ());
+	ASSERT_FALSE (by_block.ballot ().contains_block (fork->hash ()));
+
+	// A vote broadcast finds the election overdue: it expires without asking for a vote
+	auto by_broadcast = fixture.election ();
+	by_broadcast.transition_active (epoch);
+	auto const broadcast = by_broadcast.broadcast_vote (overdue);
+	ASSERT_TRUE (broadcast.expired);
+	ASSERT_FALSE (broadcast.vote.has_value ());
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, by_broadcast.state ());
+
+	// A tick finds the election overdue: it expires without voting or sending anything and asks for the cleanup
+	auto by_tick = fixture.election ();
+	by_tick.transition_active (epoch);
+	auto const tick = by_tick.tick (overdue);
+	ASSERT_TRUE (tick.effects.expired);
+	ASSERT_FALSE (tick.effects.vote.has_value ());
+	ASSERT_FALSE (tick.actions.flood_block);
+	ASSERT_FALSE (tick.actions.request_votes);
+	ASSERT_FALSE (tick.actions.snapshot.has_value ());
+	ASSERT_TRUE (tick.actions.cleanup);
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, by_tick.state ());
+
+	// At its time to live exactly an election still counts the vote and confirms
+	auto current = fixture.election ();
+	auto const counted = fixture.vote (current, rep, nano::vote::timestamp_final, hash, epoch + fixture.constants.time_to_live);
+	ASSERT_EQ (nano::vote_code::vote, counted.code);
+	ASSERT_FALSE (counted.effects.expired);
+	ASSERT_EQ (nano::election_state::confirmed, current.state ());
+
+	// A confirmed election does not expire, however late an event reaches it
+	auto const late = fixture.vote (current, rep, nano::vote::timestamp_final, hash, overdue);
+	ASSERT_EQ (nano::vote_code::late, late.code);
+	ASSERT_TRUE (late.effects.empty ());
+	ASSERT_EQ (nano::election_state::confirmed, current.state ());
 }
