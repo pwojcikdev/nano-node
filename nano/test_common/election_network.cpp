@@ -883,15 +883,16 @@ private: // What a node does
 		}
 	}
 
-	// Publishes a fork to the election, the second attempt of a full ballot comes with the cached weight
+	// Publishes a fork to the election the way the node does: a full ballot weighs a new block, so only then does it come with its cached weight
 	bool publish (step_result & out, node_state & node, size_t index, size_t block)
 	{
 		auto & election = node.election.value ();
+		auto const & ballot = election.ballot ();
 
-		auto result = election.publish (blocks[block], /* cached tally */ 0, node.now);
-		if (result.outcome == nano::election_ballot::insert_outcome::rejected)
+		nano::uint128_t cached{ 0 };
+		bool const weighed = ballot.full () && !ballot.contains_block (blocks[block]->hash ());
+		if (weighed)
 		{
-			nano::uint128_t cached{ 0 };
 			for (auto const & vote : node.cache)
 			{
 				if (vote.block == block)
@@ -899,8 +900,9 @@ private: // What a node does
 					cached += weight (node, vote.voter);
 				}
 			}
-			result = election.publish (blocks[block], cached, node.now);
 		}
+
+		auto const result = election.publish (blocks[block], cached, node.now);
 		perform (out, node, index, result.effects, /* counted */ true);
 
 		return result.outcome == nano::election_ballot::insert_outcome::inserted || result.outcome == nano::election_ballot::insert_outcome::replaced;
