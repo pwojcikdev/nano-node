@@ -40,20 +40,20 @@ public:
 
 	// Time from the latest confirmation request until the next one, between the base latency and the configured request interval
 	std::chrono::milliseconds request_interval () const;
+	// Number of confirmation requests recorded as sent
+	unsigned request_count () const;
 
 private:
 	nano::election_constants const params;
 
-	// Latest time and number of each action recorded as sent, with the winner of the latest block action
+	// Latest time of each action recorded as sent, with the winner of the latest block action and the number of floods and requests
 	std::optional<std::chrono::steady_clock::time_point> last_vote;
-	unsigned vote_count{ 0 };
 	std::optional<std::chrono::steady_clock::time_point> last_flood;
 	nano::block_hash last_flood_hash{ 0 };
-	unsigned flood_count{ 0 };
+	unsigned floods{ 0 };
 	std::optional<std::chrono::steady_clock::time_point> last_directed;
 	nano::block_hash last_directed_hash{ 0 };
-	unsigned directed_count{ 0 };
 	std::optional<std::chrono::steady_clock::time_point> last_request;
-	unsigned request_count{ 0 };
+	unsigned requests{ 0 };
 };
 }

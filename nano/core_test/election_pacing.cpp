@@ -256,15 +256,19 @@ TEST (election_pacing, request_backoff_not_sent)
 	auto now = start_time ();
 
 	// After the first request the next one is due once a base latency passed
+	ASSERT_EQ (0, pacing.request_count ());
 	pacing.request_sent (now);
+	ASSERT_EQ (1, pacing.request_count ());
 	ASSERT_EQ (base_latency, pacing.request_interval ());
 	ASSERT_TRUE (pacing.due_request (now + base_latency * 2));
 
-	// Nothing went out, so the request stays due and the interval does not grow however long it waits
+	// Nothing went out, so the request stays due, is not counted and the interval does not grow however long it waits
 	ASSERT_TRUE (pacing.due_request (now + base_latency * 20));
 	ASSERT_EQ (base_latency, pacing.request_interval ());
+	ASSERT_EQ (1, pacing.request_count ());
 
-	// The next request that goes out doubles it
+	// The next request that goes out is counted and doubles it
 	pacing.request_sent (now + base_latency * 20);
+	ASSERT_EQ (2, pacing.request_count ());
 	ASSERT_EQ (base_latency * 2, pacing.request_interval ());
 }

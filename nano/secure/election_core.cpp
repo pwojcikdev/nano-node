@@ -243,7 +243,6 @@ nano::election_effects nano::election_core::confirm (std::chrono::steady_clock::
 void nano::election_core::request_sent (std::chrono::steady_clock::time_point now)
 {
 	pacing.request_sent (now);
-	++confirmation_request_count;
 }
 
 void nano::election_core::flood_sent (nano::block_hash const & winner, std::chrono::steady_clock::time_point now)
@@ -306,7 +305,7 @@ nano::election_status nano::election_core::status () const
 		.tally = last_round.winner_weight,
 		.final_tally = last_round.final_winner_weight,
 		.election_duration = election_duration,
-		.confirmation_request_count = confirmation_request_count,
+		.confirmation_request_count = pacing.request_count (),
 		.vote_broadcast_count = vote_broadcast_count,
 		.block_count = nano::narrow_cast<unsigned> (ballot_m.block_count ()),
 		.voter_count = nano::narrow_cast<unsigned> (ballot_m.voter_count ()),

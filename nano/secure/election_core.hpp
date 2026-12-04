@@ -259,8 +259,6 @@ private:
 	// Set once a tally shows quorum for the winner, never cleared
 	bool is_quorum{ false };
 
-	// Confirmation requests sent for this election
-	unsigned confirmation_request_count{ 0 };
 	// Votes this node broadcast for the winner
 	unsigned vote_broadcast_count{ 0 };
 
