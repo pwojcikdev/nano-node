@@ -601,7 +601,7 @@ bool nano::active_elections::trigger (nano::qualified_root const & root)
 	return false;
 }
 
-void nano::active_elections::tick_elections (nano::unique_lock<nano::mutex> & lock)
+void nano::active_elections::tick (nano::unique_lock<nano::mutex> & lock)
 {
 	debug_assert (lock.owns_lock ());
 
@@ -692,7 +692,7 @@ void nano::active_elections::run ()
 		{
 			node.stats.inc (nano::stat::type::active, nano::stat::detail::loop);
 
-			tick_elections (lock);
+			tick (lock);
 			debug_assert (!lock.owns_lock ());
 			lock.lock ();
 		}

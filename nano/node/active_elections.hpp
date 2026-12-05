@@ -131,7 +131,8 @@ private:
 	bool predicate () const;
 	void run ();
 	void run_checkup ();
-	void tick_elections (nano::unique_lock<nano::mutex> &);
+	// One round of the loop: ticks every election whose tick is due and sends what they ask for
+	void tick (nano::unique_lock<nano::mutex> &);
 	void checkup_elections (nano::unique_lock<nano::mutex> &);
 
 	// Cache a processed fork before offering it to the election for its root
