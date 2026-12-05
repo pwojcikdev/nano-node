@@ -138,7 +138,8 @@ void nano::add_node_flag_options (boost::program_options::options_description & 
 		("disable_reachout", "Disable peer reachout")
 		("disable_reachout_preconfigured", "Disable preconfigured peer reachout")
 		("disable_rep_crawler", "Disable rep crawler")
-		("disable_request_loop", "Disable request loop")
+		("disable_aec_loop", "Disable the loop that ticks elections, without it they tally no votes and confirm nothing")
+		("disable_request_loop", "Deprecated, use disable_aec_loop")
 		("disable_bootstrap_listener", "Disables bootstrap processing for TCP listener (not including realtime network TCP connections)")
 		("disable_providing_telemetry_metrics", "Disable using any node information in the telemetry_ack messages.")
 		("disable_block_processor_unchecked_deletion", "Disable deletion of unchecked blocks after processing")
@@ -175,7 +176,8 @@ void nano::update_flags (nano::node_flags & flags_a, boost::program_options::var
 	flags_a.disable_reachout = (vm.count ("disable_reachout") > 0);
 	flags_a.disable_reachout_preconfigured = (vm.count ("disable_reachout_preconfigured") > 0);
 	flags_a.disable_rep_crawler = (vm.count ("disable_rep_crawler") > 0);
-	flags_a.disable_request_loop = (vm.count ("disable_request_loop") > 0);
+	// The flag was named after the vote requests the loop sent, the old name keeps its effect
+	flags_a.disable_aec_loop = (vm.count ("disable_aec_loop") > 0) || (vm.count ("disable_request_loop") > 0);
 	flags_a.disable_tcp_realtime = (vm.count ("disable_tcp_realtime") > 0);
 	flags_a.disable_search_pending = (vm.count ("disable_search_pending") > 0);
 	flags_a.disable_bounded_backlog = (vm.count ("disable_bounded_backlog") > 0);

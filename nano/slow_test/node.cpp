@@ -1545,7 +1545,7 @@ TEST (telemetry, many_nodes)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true;
+	node_flags.disable_aec_loop = true;
 	// The telemetry responses can timeout if using a large number of nodes under sanitizers, so lower the number.
 	auto const num_nodes = nano::memory_intensive_instrumentation () ? 4 : 10;
 	for (auto i = 0; i < num_nodes; ++i)
@@ -1895,7 +1895,7 @@ TEST (node, aggressive_flooding)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true;
+	node_flags.disable_aec_loop = true;
 	node_flags.disable_bootstrap_listener = true;
 	nano::node_config node_config;
 	node_config.bootstrap->enable = false;

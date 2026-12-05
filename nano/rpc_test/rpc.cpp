@@ -7651,7 +7651,7 @@ TEST (rpc, confirmation_active)
 	node_config.ipc_config->transport_tcp.enabled = true;
 	node_config.ipc_config->transport_tcp.port = system.get_available_port ();
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true;
+	node_flags.disable_aec_loop = true;
 	auto node1 (system.add_node (node_config, node_flags));
 	auto const rpc_ctx = add_rpc (system, node1);
 

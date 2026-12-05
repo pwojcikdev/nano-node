@@ -1415,7 +1415,7 @@ TEST (node, rep_self_vote)
 	nano::test::system system;
 
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true; // Prevent automatic election cleanup
+	node_flags.disable_aec_loop = true; // Prevent automatic election cleanup
 	nano::node_config node_config = system.default_config ();
 	node_config.online_weight_minimum = std::numeric_limits<nano::uint128_t>::max ();
 	// Disable automatic election activation
@@ -2600,7 +2600,7 @@ TEST (node, rollback_vote_self)
 {
 	nano::test::system system;
 	nano::node_flags flags;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 	nano::state_block_builder builder;
 	nano::keypair key;
@@ -3137,7 +3137,7 @@ TEST (node, deferred_dependent_elections)
 	node_config_2.peering_port = system.get_available_port ();
 	node_config_2.backlog_scan->enable = false;
 	nano::node_flags flags;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (node_config_1, flags);
 	auto & node2 = *system.add_node (node_config_2, flags); // node2 will be used to ensure all blocks are being propagated
 

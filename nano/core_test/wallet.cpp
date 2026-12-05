@@ -1192,7 +1192,7 @@ TEST (wallet, epoch_2_receive_propagation)
 	{
 		nano::test::system system;
 		nano::node_flags node_flags;
-		node_flags.disable_request_loop = true;
+		node_flags.disable_aec_loop = true;
 		auto & node (*system.add_node (node_flags));
 		auto & wallet (*system.wallet (0));
 
@@ -1242,7 +1242,7 @@ TEST (wallet, epoch_2_receive_unopened)
 	{
 		nano::test::system system;
 		nano::node_flags node_flags;
-		node_flags.disable_request_loop = true;
+		node_flags.disable_aec_loop = true;
 		auto & node (*system.add_node (node_flags));
 		auto & wallet (*system.wallet (0));
 

@@ -142,7 +142,7 @@ TEST (active_elections, confirm_frontier)
 	{
 		// Voting node
 		nano::node_flags node_flags;
-		node_flags.disable_request_loop = true;
+		node_flags.disable_aec_loop = true;
 		node_flags.disable_ongoing_bootstrap = true;
 		nano::node_config node_config;
 		node_config.bootstrap->enable = false;
@@ -880,7 +880,7 @@ TEST (active_elections, dropped_cleanup)
 {
 	nano::test::system system;
 	nano::node_flags flags;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node (*system.add_node (flags));
 	auto chain = nano::test::setup_chain (system, node, 1, nano::dev::genesis_key, false);
 	auto hash = chain[0]->hash ();
@@ -1311,7 +1311,7 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true;
+	node_flags.disable_aec_loop = true;
 	auto & node = *system.add_node (node_flags);
 	nano::keypair key;
 	nano::state_block_builder builder;

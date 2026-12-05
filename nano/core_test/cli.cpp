@@ -267,6 +267,35 @@ TEST (cli, deprecated_node_flags)
 	}
 }
 
+/*
+ * The loop that ticks elections is turned off by disable_aec_loop and by disable_request_loop, the name the flag had before,
+ * so a command line written for an older release keeps its effect.
+ */
+TEST (cli, disable_aec_loop)
+{
+	boost::program_options::options_description description;
+	nano::add_node_flag_options (description);
+
+	// Either name turns the loop off
+	for (auto const flag : { "--disable_aec_loop", "--disable_request_loop" })
+	{
+		char const * argv[] = { "nano_node", flag };
+		boost::program_options::variables_map vm;
+		boost::program_options::store (boost::program_options::parse_command_line (2, argv, description), vm);
+		boost::program_options::notify (vm);
+
+		nano::node_flags flags;
+		nano::update_flags (flags, vm);
+		ASSERT_TRUE (flags.disable_aec_loop) << flag;
+	}
+
+	// Without them the loop runs
+	boost::program_options::variables_map vm;
+	nano::node_flags flags;
+	nano::update_flags (flags, vm);
+	ASSERT_FALSE (flags.disable_aec_loop);
+}
+
 namespace
 {
 std::string call_cli_command (boost::program_options::variables_map const & vm)

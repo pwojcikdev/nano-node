@@ -261,7 +261,7 @@ TEST (vote_solicitor, flush)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	auto channel = nano::test::test_channel (node);
@@ -315,7 +315,7 @@ TEST (vote_solicitor, batches)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	auto channel = nano::test::test_channel (node);
@@ -394,7 +394,7 @@ TEST (vote_solicitor, flush_dropped)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	// The only reachable representative sits behind a channel that drops everything
@@ -423,7 +423,7 @@ TEST (vote_solicitor, flush_all_voted)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	node.rep_crawler.force_add_rep (nano::dev::genesis_key.pub, std::make_shared<dropping_channel> (node));
@@ -447,7 +447,7 @@ TEST (vote_solicitor, flush_no_reps)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 	ASSERT_TRUE (node.rep_crawler.principal_representatives ().empty ());
 
@@ -554,7 +554,7 @@ TEST (vote_solicitor, flush_partial)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	nano::keypair rep;
@@ -737,7 +737,7 @@ TEST (vote_solicitor, limits)
 	nano::test::system system;
 	nano::node_flags flags;
 	flags.disable_rep_crawler = true;
-	flags.disable_request_loop = true;
+	flags.disable_aec_loop = true;
 	auto & node = *system.add_node (flags);
 
 	auto const & constants = node.network_params.solicitation;

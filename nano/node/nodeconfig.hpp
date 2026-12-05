@@ -144,7 +144,7 @@ public:
 	bool disable_reachout{ false };
 	bool disable_reachout_preconfigured{ false };
 	bool disable_rep_crawler{ false };
-	bool disable_request_loop{ false };
+	bool disable_aec_loop{ false }; // The loop that ticks elections does not run, so no election tallies its votes
 	bool disable_tcp_realtime{ false };
 	bool disable_providing_telemetry_metrics{ false };
 	bool disable_block_processor_unchecked_deletion{ false };

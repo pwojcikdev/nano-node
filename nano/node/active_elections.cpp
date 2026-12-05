@@ -126,7 +126,7 @@ void nano::active_elections::start ()
 {
 	workers.start ();
 
-	if (node.flags.disable_request_loop)
+	if (node.flags.disable_aec_loop)
 	{
 		return;
 	}

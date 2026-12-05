@@ -146,7 +146,7 @@ public:
 		config.block_processor->max_system_queue = std::numeric_limits<size_t>::max ();
 		nano::node_flags flags;
 		flags.disable_rep_crawler = true;
-		flags.disable_request_loop = true;
+		flags.disable_aec_loop = true;
 		flags.disable_ongoing_bootstrap = true;
 		flags.disable_activate_successors = true;
 		node = system.add_node (config, flags);
