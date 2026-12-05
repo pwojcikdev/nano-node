@@ -40,7 +40,7 @@ void nano::online_reps::start ()
 		sanitize_trended (transaction);
 		auto trended_result = calculate_trended (transaction);
 
-		nano::lock_guard<nano::mutex> lock{ mutex };
+		std::unique_lock lock{ cached_mutex };
 		cached_trended = trended_result.trended;
 
 		logger.info (nano::log::type::online_reps, "Initial trended weight: {} (samples: {})",
@@ -120,7 +120,12 @@ void nano::online_reps::trim ()
 void nano::online_reps::update_online ()
 {
 	stats.inc (nano::stat::type::online_reps, nano::stat::detail::update_online);
-	cached_online = calculate_online ();
+
+	// Summed before taking the reader lock, so the vote path never waits for the weight lookup
+	auto const online = calculate_online ();
+
+	std::unique_lock lock{ cached_mutex };
+	cached_online = online;
 }
 
 void nano::online_reps::run ()
@@ -192,7 +197,7 @@ bool nano::online_reps::sample ()
 	// Update current trended weight
 	auto trended_result = calculate_trended (transaction);
 	{
-		nano::lock_guard<nano::mutex> lock{ mutex };
+		std::unique_lock lock{ cached_mutex };
 		cached_trended = trended_result.trended;
 	}
 
@@ -330,7 +335,7 @@ auto nano::online_reps::calculate_trended (nano::store::transaction const & tran
 
 nano::uint128_t nano::online_reps::trended () const
 {
-	nano::lock_guard<nano::mutex> lock{ mutex };
+	std::shared_lock lock{ cached_mutex };
 	return std::max (cached_trended, config.online_weight_minimum.number ());
 }
 
@@ -343,13 +348,13 @@ nano::online_stake nano::online_reps::online_stake () const
 
 nano::uint128_t nano::online_reps::online () const
 {
-	nano::lock_guard<nano::mutex> lock{ mutex };
+	std::shared_lock lock{ cached_mutex };
 	return cached_online;
 }
 
 nano::uint128_t nano::online_reps::delta () const
 {
-	nano::lock_guard<nano::mutex> lock{ mutex };
+	std::shared_lock lock{ cached_mutex };
 
 	// Using a larger container to ensure maximum precision
 	auto weight = static_cast<nano::uint256_t> (std::max ({ cached_online, cached_trended, config.online_weight_minimum.number () }));
@@ -377,13 +382,15 @@ void nano::online_reps::clear ()
 {
 	nano::lock_guard<nano::mutex> lock{ mutex };
 	reps.clear ();
+
+	std::unique_lock cached_lock{ cached_mutex };
 	cached_online = 0;
 }
 
 void nano::online_reps::force_online_weight (nano::uint128_t const & online_weight)
 {
 	release_assert (nano::is_dev_run ());
-	nano::lock_guard<nano::mutex> lock{ mutex };
+	std::unique_lock lock{ cached_mutex };
 	cached_online = online_weight;
 	logger.debug (nano::log::type::online_reps, "Forced online weight: {}", online_weight);
 }

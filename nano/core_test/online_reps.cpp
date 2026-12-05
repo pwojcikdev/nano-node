@@ -20,6 +20,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <set>
 #include <thread>
 
 TEST (online_reps, basic)
@@ -619,4 +620,130 @@ TEST (online_reps, rep_crawler_non_principal)
 	ASSERT_EQ (nano::vote_code::indeterminate, node.vote_processor.vote_blocking (nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ hash }, 1), channel));
 	ASSERT_EQ (2, node.stats.count (nano::stat::type::rep_crawler, nano::stat::detail::response));
 	ASSERT_TRUE (node.online_reps.contains (nano::dev::genesis_key.pub));
+}
+
+/*
+ * Observing a new representative raises the quorum delta before observe returns.
+ * An election tallies right after its voter is observed, so a delta that caught up later would let it confirm against a threshold that leaves that voter out.
+ */
+TEST (online_reps, observe_updates_delta)
+{
+	nano::test::system system;
+	nano::node_flags flags;
+	flags.disable_rep_crawler = true; // Leaves the direct observe as the only way to become online
+	auto & node = *system.add_node (flags);
+	auto const quorum = node.network_params.election.quorum_percent;
+
+	// Nothing is online yet, so the delta is the quorum share of the configured floor
+	ASSERT_EQ ((static_cast<nano::uint256_t> (node.config.online_weight_minimum.number ()) * quorum / 100).convert_to<nano::uint128_t> (), node.online_reps.delta ());
+
+	// The genesis representative holds the whole supply, far above the floor
+	node.online_reps.observe (nano::dev::genesis_key.pub);
+
+	// Read at once, without waiting for the periodic recalculation
+	ASSERT_EQ ((static_cast<nano::uint256_t> (nano::dev::constants.genesis_amount) * quorum / 100).convert_to<nano::uint128_t> (), node.online_reps.delta ());
+}
+
+/*
+ * The weights the vote path reads stay consistent while an observer and a sampler change them.
+ * Readers only ever see weights that some update set, and a principal minimum derived from the trended stake read with it.
+ * Each update waits until every reader has taken a snapshot that started after it, so the readers see every online weight the observer sets.
+ */
+TEST (online_reps, concurrent_reads)
+{
+	nano::test::system system;
+	nano::node_flags flags;
+	flags.disable_rep_crawler = true; // Leaves the test threads as the only source of updates
+	auto & node = *system.add_node (flags);
+
+	// Two representatives, each above the floor, so a sample counts whenever one of them is online
+	auto const floor = node.config.online_weight_minimum.number ();
+	auto const weight = nano::dev::constants.genesis_amount / 4;
+	ASSERT_GT (weight, floor);
+	auto const rep1 = nano::test::setup_rep (system, node, weight);
+	auto const rep2 = nano::test::setup_rep (system, node, weight);
+
+	// The observer cycles the online set through none, one and both representatives, and samples only ever record one of those totals
+	auto const quorum_share = [&node] (nano::uint128_t const & total) {
+		return (static_cast<nano::uint256_t> (total) * node.network_params.election.quorum_percent / 100).convert_to<nano::uint128_t> ();
+	};
+	std::set<nano::uint128_t> const online_values{ 0, weight, weight * 2 };
+	std::set<nano::uint128_t> const trended_values{ floor, weight, weight * 2 };
+	std::set<nano::uint128_t> const delta_values{ quorum_share (floor), quorum_share (weight), quorum_share (weight * 2) };
+	auto const factor = node.network_params.network.principal_weight_factor;
+
+	size_t const rounds{ 100 };
+	size_t const reader_count{ 2 };
+	std::atomic<size_t> reads{ 0 };
+	std::atomic<size_t> finished_writers{ 0 };
+	std::atomic<size_t> inconsistent{ 0 };
+
+	// A reader can be in the middle of a snapshot when an update lands, so one snapshot more than there are readers guarantees one that started after it
+	auto await_reads = [&] {
+		auto const target = reads.load () + reader_count + 1;
+		while (reads.load () < target)
+		{
+			std::this_thread::yield ();
+		}
+	};
+
+	std::thread observer ([&] {
+		for (size_t i = 0; i < rounds; ++i)
+		{
+			node.online_reps.clear ();
+			await_reads ();
+			node.online_reps.observe (rep1.pub);
+			await_reads ();
+			node.online_reps.observe (rep2.pub);
+			await_reads ();
+		}
+		++finished_writers;
+	});
+
+	std::thread sampler ([&] {
+		for (size_t i = 0; i < rounds; ++i)
+		{
+			node.online_reps.force_sample ();
+			await_reads ();
+		}
+		++finished_writers;
+	});
+
+	// Every reader takes the readings an incoming vote and an election tally take
+	auto read = [&] (std::set<nano::uint128_t> & seen_online) {
+		while (finished_writers.load () < 2)
+		{
+			auto const online = node.online_reps.online ();
+			auto const trended = node.online_reps.trended ();
+			auto const delta = node.online_reps.delta ();
+			auto const stake = node.online_reps.online_stake ();
+
+			bool const published = online_values.contains (online) && trended_values.contains (trended) && delta_values.contains (delta) && trended_values.contains (stake.trended);
+			bool const derived = stake.principal_minimum == stake.trended / factor;
+			if (!published || !derived)
+			{
+				++inconsistent;
+			}
+			seen_online.insert (online);
+			++reads;
+		}
+	};
+	std::set<nano::uint128_t> seen_online1;
+	std::set<nano::uint128_t> seen_online2;
+	std::thread reader1 ([&] { read (seen_online1); });
+	std::thread reader2 ([&] { read (seen_online2); });
+
+	observer.join ();
+	sampler.join ();
+	reader1.join ();
+	reader2.join ();
+
+	// No reading fell outside what the writers set, and the lockstep ran its full course
+	ASSERT_EQ (0, inconsistent.load ());
+	ASSERT_GE (reads.load (), 3 * rounds * (reader_count + 1));
+
+	// Between them the readers saw each online weight the observer set
+	std::set<nano::uint128_t> seen_online{ seen_online1 };
+	seen_online.insert (seen_online2.begin (), seen_online2.end ());
+	ASSERT_EQ (online_values, seen_online);
 }

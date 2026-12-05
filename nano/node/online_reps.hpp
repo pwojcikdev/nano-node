@@ -15,6 +15,7 @@
 #include <boost/multi_index_container.hpp>
 
 #include <memory>
+#include <shared_mutex>
 #include <thread>
 #include <vector>
 
@@ -115,6 +116,8 @@ private:
 	// clang-format off
 	ordered_reps reps;
 
+	// Guards the cached weights, so readers on the vote path share it instead of waiting for `mutex`; taken after `mutex` when both are held
+	mutable std::shared_mutex cached_mutex;
 	nano::uint128_t cached_trended{0};
 	nano::uint128_t cached_online{0};
 
