@@ -104,7 +104,7 @@ struct solicitation_constants final
  */
 struct election_constants final
 {
-	std::chrono::milliseconds tick_interval{ 300ms }; // Time between ticks of an election
+	std::chrono::milliseconds tick_interval{ 50ms }; // Time between ticks of an election, the longest a recorded vote waits to be tallied
 	std::chrono::milliseconds passive_duration{ 1s }; // Time an election that started with cached votes only listens for before it requests votes
 	std::chrono::milliseconds base_latency{ 1s }; // Expected round trip of a vote request, the first gap between an election's vote requests
 	std::chrono::milliseconds vote_broadcast_interval{ 15s }; // Between an election's broadcasts of this node's own vote
