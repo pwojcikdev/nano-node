@@ -2,7 +2,6 @@
 #include <nano/lib/blocks.hpp>
 #include <nano/secure/election_ballot.hpp>
 #include <nano/secure/network_params.hpp>
-#include <nano/secure/rep_tiers.hpp>
 #include <nano/secure/vote.hpp>
 
 #include <algorithm>
@@ -41,32 +40,6 @@ nano::uint128_t nano::weight_snapshot::weight (nano::account const & representat
 }
 
 /*
- * calculate_vote_cooldown
- */
-
-std::chrono::seconds nano::calculate_vote_cooldown (nano::uint128_t weight, nano::uint128_t online_stake, nano::election_constants const & constants)
-{
-	// The throttling levels follow the shared rep tier boundaries
-	return calculate_vote_cooldown (nano::calculate_rep_tier (weight, online_stake), constants);
-}
-
-std::chrono::seconds nano::calculate_vote_cooldown (nano::rep_tier tier, nano::election_constants const & constants)
-{
-	switch (tier)
-	{
-		case nano::rep_tier::tier_3:
-			return constants.vote_cooldown_tier_3;
-		case nano::rep_tier::tier_2:
-			return constants.vote_cooldown_tier_2;
-		case nano::rep_tier::tier_1:
-		case nano::rep_tier::none:
-			return constants.vote_cooldown;
-	}
-	debug_assert (false);
-	return constants.vote_cooldown;
-}
-
-/*
  * election_ballot
  */
 
@@ -86,7 +59,7 @@ nano::election_ballot::election_ballot (std::shared_ptr<nano::block> const & ini
  * Votes
  */
 
-nano::election_ballot::vote_result nano::election_ballot::vote (nano::account const & rep, uint64_t timestamp, nano::block_hash const & hash, std::chrono::seconds cooldown, std::chrono::steady_clock::time_point now)
+nano::election_ballot::vote_result nano::election_ballot::vote (nano::account const & rep, uint64_t timestamp, nano::block_hash const & hash, std::chrono::steady_clock::time_point now)
 {
 	// A rep's first vote is admitted unconditionally; later votes are checked against the recorded one
 	nano::uint128_t weight{ 0 };
@@ -94,26 +67,17 @@ nano::election_ballot::vote_result nano::election_ballot::vote (nano::account co
 	{
 		auto const & last_vote = existing->second;
 
-		// Replay checks come before throttling, so a stale vote is rejected even inside the cooldown window
 		// Equal timestamps only advance towards the higher hash, the direction tally position breaks ties too, so a rep's final vote can always follow a tie-broken winner
 		if (nano::vote_key{ timestamp, hash } <= last_vote.key ())
 		{
 			return vote_result::replay;
 		}
 
-		// A rep's first final vote passes immediately, a final vote replacing another final does not
-		bool const first_final = nano::vote::is_final_timestamp (timestamp) && !last_vote.is_final ();
-		bool const past_cooldown = last_vote.arrival <= now - cooldown;
-		if (!first_final && !past_cooldown)
-		{
-			return vote_result::ignored;
-		}
-
 		// The rep stays counted with the weight of the last evaluation, only the block it backs changes
 		weight = last_vote.weight;
 	}
 
-	// The vote replaces the rep's recorded vote and becomes the anchor for future admission checks
+	// The vote replaces the rep's recorded vote and becomes the one later votes have to rank above
 	votes_m[rep] = { now, timestamp, hash, weight };
 	return vote_result::accepted;
 }

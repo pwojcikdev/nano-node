@@ -4,7 +4,6 @@
 #include <nano/lib/numbers.hpp>
 #include <nano/lib/numbers_templ.hpp>
 #include <nano/secure/fwd.hpp>
-#include <nano/secure/rep_tiers.hpp>
 #include <nano/secure/rep_weights.hpp>
 
 #include <boost/container/flat_map.hpp>
@@ -33,7 +32,7 @@ struct vote_key final
 // A representative's most recent vote observed by one election
 struct vote_info final
 {
-	std::chrono::steady_clock::time_point arrival{}; // When this node received the vote, anchors the cooldown window
+	std::chrono::steady_clock::time_point arrival{}; // When this node received the vote, the first snapshot taken after it counts the vote
 	uint64_t timestamp{ 0 }; // Timestamp carried by the vote itself, higher supersedes lower
 	nano::block_hash hash{ 0 }; // Block the representative voted for
 	nano::uint128_t weight{ 0 }; // Weight the representative had at the last tally, zero until a tally counts the vote
@@ -91,12 +90,6 @@ struct weight_snapshot final
 	nano::uint128_t weight (nano::account const &) const;
 };
 
-// Minimum time between subsequent non-final votes from a representative of the given tier
-std::chrono::seconds calculate_vote_cooldown (nano::rep_tier tier, nano::election_constants const &);
-
-// The same cooldown for a representative of the given weight, classified against the online stake
-std::chrono::seconds calculate_vote_cooldown (nano::uint128_t weight, nano::uint128_t online_stake, nano::election_constants const &);
-
 /**
  * Consensus bookkeeping for a single election: records one vote per representative, holds the competing blocks (forks of a single root) and selects a winner and leader from those votes.
  * The entire state is { votes, blocks, winner, leader }; vote () writes the votes, insert () the blocks, and evaluate () the weight of every vote, the winner and the leader.
@@ -144,13 +137,11 @@ public: // Votes
 	{
 		accepted, // Vote recorded as the rep's current vote
 		replay, // Does not rank above the rep's recorded vote, ordered by timestamp then hash
-		ignored, // Valid but arrived within the rep's cooldown window
 	};
 
 	// Record a representative's vote, which weighs what the rep's earlier vote weighed until the next evaluation
-	// The hash may refer to a block this ballot does not hold: the vote is still recorded and anchors the rep's replay and cooldown checks, but carries no tally weight while unheld
-	// A cooldown of 0 disables throttling; a rep's first final vote always bypasses it
-	vote_result vote (nano::account const & rep, uint64_t timestamp, nano::block_hash const & hash, std::chrono::seconds cooldown, std::chrono::steady_clock::time_point now);
+	// The hash may refer to a block this ballot does not hold: the vote is still recorded and anchors the rep's replay check, but carries no tally weight while unheld
+	vote_result vote (nano::account const & rep, uint64_t timestamp, nano::block_hash const & hash, std::chrono::steady_clock::time_point now);
 
 	// The representative's recorded vote, if any
 	std::optional<nano::vote_info> find_vote (nano::account const &) const;

@@ -2446,7 +2446,7 @@ TEST (votes, add_one)
 	auto vote1 = nano::test::make_vote (nano::dev::genesis_key, { send1 }, nano::vote::timestamp_min * 1, 0);
 	ASSERT_EQ (nano::vote_code::vote, node1.route_vote (vote1).at (send1->hash ()));
 	auto vote2 = nano::test::make_vote (nano::dev::genesis_key, { send1 }, nano::vote::timestamp_min * 2, 0);
-	ASSERT_EQ (nano::vote_code::ignored, node1.route_vote (vote2).at (send1->hash ())); // Ignored due to vote cooldown
+	ASSERT_EQ (nano::vote_code::vote, node1.route_vote (vote2).at (send1->hash ())); // The newer vote replaces the recorded one
 	ASSERT_EQ (1, election1->votes ().size ());
 	auto votes1 (election1->votes ());
 	auto existing1 (votes1.find (nano::dev::genesis_key.pub));
@@ -2498,11 +2498,9 @@ TEST (votes, add_existing)
 	ASSERT_TRUE (node1.active.publish (send2));
 	ASSERT_TIMELY (5s, node1.active.active (*send2));
 	auto vote2 = nano::test::make_vote (nano::dev::genesis_key, { send2 }, nano::vote::timestamp_min * 2, 0);
-	// The higher-timestamp vote is recorded once the vote cooldown has passed, resend until then
-	ASSERT_TIMELY (5s, [&] () {
-		node1.route_vote (vote2);
-		return election1->votes ()[nano::dev::genesis_key.pub].timestamp == nano::vote::timestamp_min * 2;
-	}());
+	// The higher-timestamp vote replaces the recorded one at once
+	ASSERT_EQ (nano::vote_code::vote, node1.route_vote (vote2).at (send2->hash ()));
+	ASSERT_EQ (nano::vote::timestamp_min * 2, election1->votes ()[nano::dev::genesis_key.pub].timestamp);
 	// Also resend the old vote, and see if we respect the timestamp
 	ASSERT_EQ (nano::vote_code::replay, node1.route_vote (vote1).at (send1->hash ()));
 	ASSERT_EQ (nano::vote::timestamp_min * 2, election1->votes ()[nano::dev::genesis_key.pub].timestamp);
@@ -2612,49 +2610,6 @@ TEST (votes, DISABLED_add_old_different_account)
 	ASSERT_EQ (send2->hash (), votes2[nano::dev::genesis_key.pub].hash);
 	ASSERT_EQ (*send1, *election1->winner ());
 	ASSERT_EQ (*send2, *election2->winner ());
-}
-
-// The voting cooldown is respected
-TEST (votes, add_cooldown)
-{
-	nano::test::system system (1);
-	auto & node1 (*system.nodes[0]);
-	nano::keypair key1;
-	nano::block_builder builder;
-	auto send1 = builder
-				 .send ()
-				 .previous (nano::dev::genesis->hash ())
-				 .destination (key1.pub)
-				 .balance (0)
-				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (0)
-				 .build ();
-	node1.work_generate_blocking (*send1);
-	auto transaction = node1.ledger.tx_begin_write ();
-	ASSERT_EQ (nano::block_status::progress, node1.ledger.process (transaction, send1));
-	node1.start_election (send1);
-	ASSERT_TIMELY (5s, node1.active.election (send1->qualified_root ()));
-	auto election1 = node1.active.election (send1->qualified_root ());
-	auto vote1 = nano::test::make_vote (nano::dev::genesis_key, { send1 }, nano::vote::timestamp_min * 1, 0);
-	auto channel (std::make_shared<nano::transport::inproc::channel> (node1, node1));
-	node1.vote_processor.vote_blocking (vote1, channel);
-	nano::keypair key2;
-	auto send2 = builder
-				 .send ()
-				 .previous (nano::dev::genesis->hash ())
-				 .destination (key2.pub)
-				 .balance (0)
-				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (0)
-				 .build ();
-	node1.work_generate_blocking (*send2);
-	auto vote2 = nano::test::make_vote (nano::dev::genesis_key, { send2 }, nano::vote::timestamp_min * 2, 0);
-	node1.vote_processor.vote_blocking (vote2, channel);
-	ASSERT_EQ (1, election1->votes ().size ());
-	auto votes (election1->votes ());
-	ASSERT_NE (votes.end (), votes.find (nano::dev::genesis_key.pub));
-	ASSERT_EQ (send1->hash (), votes[nano::dev::genesis_key.pub].hash);
-	ASSERT_EQ (*send1, *election1->winner ());
 }
 
 // Query for block successor

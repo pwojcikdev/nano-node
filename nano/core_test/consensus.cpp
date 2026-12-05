@@ -72,10 +72,10 @@ public:
 		return election.tick (snapshot, now);
 	}
 
-	// A live vote of a representative of the highest tier
+	// A vote of a representative
 	nano::election_vote_result vote (nano::election_core & election, nano::account const & representative, uint64_t timestamp, std::shared_ptr<nano::block> const & block, std::chrono::steady_clock::time_point now) const
 	{
-		return election.vote (representative, timestamp, block->hash (), nano::vote_source::live, nano::rep_tier::tier_3, now);
+		return election.vote (representative, timestamp, block->hash (), now);
 	}
 
 public:
@@ -788,14 +788,14 @@ TEST (consensus, cached_votes_stale_quorum)
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fixture.high, /* cached tally */ 0, epoch).outcome.value ());
 
 	// The cached votes for the election's own block come first, enough to reach the delta with nothing against it
-	auto const first = election.vote (rep1, first_timestamp, fixture.low->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
-	auto const second = election.vote (rep2, first_timestamp, fixture.low->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
+	auto const first = fixture.vote (election, rep1, first_timestamp, fixture.low, epoch);
+	auto const second = fixture.vote (election, rep2, first_timestamp, fixture.low, epoch);
 	ASSERT_EQ (nano::vote_code::vote, first.code);
 	ASSERT_EQ (nano::vote_code::vote, second.code);
 
 	// The newer cached votes of the same representatives follow before the election is ticked
-	election.vote (rep1, second_timestamp, fixture.high->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
-	election.vote (rep2, second_timestamp, fixture.high->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
+	fixture.vote (election, rep1, second_timestamp, fixture.high, epoch);
+	fixture.vote (election, rep2, second_timestamp, fixture.high, epoch);
 
 	// The tick tallies what the representatives vote for now: the winner moves and no final vote is asked for the block both had left
 	auto const tick = fixture.tick (election, epoch);
@@ -805,34 +805,10 @@ TEST (consensus, cached_votes_stale_quorum)
 }
 
 /*
- * A representative sends its vote once per vote broadcast interval, and the ballot takes a non-final vote of a low tier only once that same time has passed since the last one it took.
- * A vote that travels a little faster than the one before it therefore arrives inside the cooldown.
- * When that vote names another block the representative has moved, and the election counts it instead of weighing the representative for the block it left.
+ * A representative that moves to another block says so with its next vote, and an election follows at once:
+ * the newer vote replaces the recorded one however soon after it arrives, and the next tick weighs the representative behind the block it backs now.
  */
-TEST (consensus, vote_change_within_cooldown)
-{
-	lone_election fixture;
-	fixture.quorum_delta = 1000;
-	auto const rep = fixture.rep (10);
-	auto election = fixture.start (fixture.low);
-	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fixture.high, /* cached tally */ 0, epoch).outcome.value ());
-	auto const interval = fixture.constants.vote_broadcast_interval;
-	ASSERT_EQ (interval, std::chrono::milliseconds{ fixture.constants.vote_cooldown });
-
-	// The first vote takes 200 ms to arrive
-	ASSERT_EQ (nano::vote_code::vote, election.vote (rep, first_timestamp, fixture.low->hash (), nano::vote_source::live, nano::rep_tier::tier_1, epoch + 200ms).code);
-
-	// The next one is sent an interval later for the fork and takes 100 ms
-	auto const moved = election.vote (rep, second_timestamp, fixture.high->hash (), nano::vote_source::live, nano::rep_tier::tier_1, epoch + interval + 100ms);
-	ASSERT_EQ (nano::vote_code::vote, moved.code);
-	ASSERT_EQ (fixture.high->hash (), election.ballot ().find_vote (rep).value ().hash);
-}
-
-/*
- * An election that starts records the cached votes as if they had arrived that moment.
- * A live vote of one of those representatives that follows is newer than the cached one however close behind it comes, so it is counted.
- */
-TEST (consensus, vote_change_after_cache_replay)
+TEST (consensus, vote_change_counted_at_once)
 {
 	lone_election fixture;
 	fixture.quorum_delta = 1000;
@@ -840,13 +816,20 @@ TEST (consensus, vote_change_after_cache_replay)
 	auto election = fixture.start (fixture.low);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fixture.high, /* cached tally */ 0, epoch).outcome.value ());
 
-	// A vote the representative cast long ago is replayed from the cache
-	ASSERT_EQ (nano::vote_code::vote, election.vote (rep, first_timestamp, fixture.low->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch).code);
+	// The first vote backs the low block
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, first_timestamp, fixture.low, epoch + 200ms).code);
+	fixture.tick (election, epoch + 200ms);
 
-	// Its current vote, for the fork, arrives 100 ms later
-	auto const moved = election.vote (rep, second_timestamp, fixture.high->hash (), nano::vote_source::live, nano::rep_tier::tier_3, epoch + 100ms);
+	// The next one names the fork and arrives 100 ms later
+	auto const moved = fixture.vote (election, rep, second_timestamp, fixture.high, epoch + 300ms);
 	ASSERT_EQ (nano::vote_code::vote, moved.code);
 	ASSERT_EQ (fixture.high->hash (), election.ballot ().find_vote (rep).value ().hash);
+
+	// The tick weighs the representative behind the fork alone
+	fixture.tick (election, epoch + 300ms);
+	auto const weights = election.ballot ().weights ();
+	ASSERT_EQ (nano::uint128_t{ 0 }, weights.at (fixture.low->hash ()).weight);
+	ASSERT_EQ (nano::uint128_t{ 10 }, weights.at (fixture.high->hash ()).weight);
 }
 
 /*

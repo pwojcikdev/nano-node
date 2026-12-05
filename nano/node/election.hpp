@@ -9,6 +9,7 @@
 #include <nano/secure/election_ballot.hpp>
 #include <nano/secure/election_core.hpp>
 #include <nano/secure/election_status.hpp>
+#include <nano/secure/rep_tiers.hpp>
 #include <nano/secure/voting_policy.hpp>
 
 #include <chrono>
@@ -95,9 +96,7 @@ public: // Interface
 
 	std::shared_ptr<nano::block> find (nano::block_hash const &) const;
 
-	/*
-	 * Record a vote for the next tick to tally. Internally uses cooldown to throttle non-final votes, set by the representative's tier
-	 */
+	// Record a vote for the next tick to tally, the source and the tier of its representative go into the stats and the log
 	nano::vote_code vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const & block_hash, nano::vote_source, nano::rep_tier = nano::rep_tier::none);
 
 	// Submit a competing fork block; returns whether it was newly admitted to the ballot

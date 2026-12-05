@@ -5,8 +5,6 @@
 #include <nano/secure/election_core.hpp>
 #include <nano/secure/network_params.hpp>
 
-using namespace std::chrono_literals;
-
 /*
  * election_effects
  */
@@ -34,7 +32,7 @@ nano::election_core::election_core (std::shared_ptr<nano::block> const & block_a
 {
 }
 
-nano::election_vote_result nano::election_core::vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const & block_hash, nano::vote_source source, nano::rep_tier tier, std::chrono::steady_clock::time_point now)
+nano::election_vote_result nano::election_core::vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const & block_hash, std::chrono::steady_clock::time_point now)
 {
 	// An overdue election ends before it tallies again, so no tally counts votes older than its time to live
 	nano::election_effects expiry;
@@ -49,19 +47,10 @@ nano::election_vote_result nano::election_core::vote (nano::account const & repr
 
 	auto const previous_vote = ballot_m.find_vote (representative);
 
-	// Only live votes from reps with a prior recorded vote can be throttled, cached votes have already waited in the vote cache
-	std::chrono::seconds cooldown{ 0s };
-	if (source != nano::vote_source::cache && previous_vote)
-	{
-		cooldown = nano::calculate_vote_cooldown (tier, constants);
-	}
-
-	switch (ballot_m.vote (representative, timestamp, block_hash, cooldown, now))
+	switch (ballot_m.vote (representative, timestamp, block_hash, now))
 	{
 		case nano::election_ballot::vote_result::replay:
 			return { .code = nano::vote_code::replay };
-		case nano::election_ballot::vote_result::ignored:
-			return { .code = nano::vote_code::ignored };
 		case nano::election_ballot::vote_result::accepted:
 			break;
 	}

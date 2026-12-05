@@ -148,9 +148,9 @@ public:
 	election_core (std::shared_ptr<nano::block> const & block, nano::election_behavior, nano::election_constants const &, nano::election_queries const &, std::chrono::steady_clock::time_point now);
 
 public: // Events
-	// Record a representative's vote for the next tick to tally; the cooldown that throttles non-final votes is set by the representative's tier
+	// Record a representative's vote for the next tick to tally
 	// A sealed election records nothing and answers late once confirmed, indeterminate otherwise
-	nano::election_vote_result vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const &, nano::vote_source, nano::rep_tier, std::chrono::steady_clock::time_point now);
+	nano::election_vote_result vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const &, std::chrono::steady_clock::time_point now);
 
 	// Submit a competing fork block for the next tick to tally
 	// `cached_tally` is vote weight observed for the block outside the election, which only a full ballot weighs

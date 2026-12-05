@@ -115,9 +115,6 @@ struct election_constants final
 	std::chrono::milliseconds time_to_live{ 5min }; // Longest a priority or manual election runs without confirming
 	std::chrono::milliseconds time_to_live_hinted{ 30s }; // Longest a hinted or optimistic election runs without confirming
 	std::chrono::milliseconds online_rep_cutoff{ std::max (time_to_live, time_to_live_hinted) * 2 }; // How long a representative counts as online after a vote of it reached an election, twice the longest election
-	std::chrono::seconds vote_cooldown{ 15s }; // Shortest time between the non-final votes an election takes from one representative
-	std::chrono::seconds vote_cooldown_tier_2{ 5s }; // The same for a representative of tier 2
-	std::chrono::seconds vote_cooldown_tier_3{ 1s }; // The same for a representative of tier 3
 	unsigned quorum_percent{ 67 }; // Percent of the online weight that confirms a block
 };
 

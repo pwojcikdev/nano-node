@@ -62,9 +62,6 @@ struct election_scenario final
 
 	// Nodes where what happens on separate threads takes separate steps: putting a new winner into the ledger, casting a vote the election asked for, counting the node's own vote
 	std::vector<size_t> gaps;
-
-	// Whether votes reach a node at one instant unless a tick passes in between, so that the ballot's cooldown drops some
-	bool throttle{ false };
 };
 
 /**

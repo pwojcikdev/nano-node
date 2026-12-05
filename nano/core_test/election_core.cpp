@@ -84,10 +84,10 @@ public:
 		return election.tick (snapshot (), now);
 	}
 
-	// A live vote of a representative without a tier
+	// A vote of a representative
 	nano::election_vote_result vote (nano::election_core & election, nano::account const & representative, uint64_t timestamp, nano::block_hash const & hash, std::chrono::steady_clock::time_point now = epoch) const
 	{
-		return election.vote (representative, timestamp, hash, nano::vote_source::live, nano::rep_tier::none, now);
+		return election.vote (representative, timestamp, hash, now);
 	}
 
 public:
@@ -580,18 +580,16 @@ TEST (election_core, final_quorum_confirms)
 }
 
 /*
- * A vote that does not rank above the representative's recorded one is a replay, and a live vote inside the cooldown is ignored.
- * A cached vote, a vote past the cooldown and a representative's first final vote are counted, and the cooldown follows the tier.
+ * A vote that does not rank above the representative's recorded one is a replay, any vote that does is counted at once, however soon it follows.
+ * A representative's final vote ranks above every vote that is not final.
  */
-TEST (election_core, vote_replay_and_cooldown)
+TEST (election_core, vote_replay)
 {
 	election_fixture fixture;
 	fixture.quorum_delta = 1000;
 	auto const rep = fixture.rep (10);
-	auto const fast_rep = fixture.rep (10);
 	auto election = fixture.election ();
 	auto const hash = fixture.initial->hash ();
-	auto const cooldown = fixture.constants.vote_cooldown;
 
 	// The first vote of a representative is counted
 	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, second_timestamp, hash, epoch).code);
@@ -600,25 +598,17 @@ TEST (election_core, vote_replay_and_cooldown)
 	ASSERT_EQ (nano::vote_code::replay, fixture.vote (election, rep, second_timestamp, hash, epoch).code);
 	ASSERT_EQ (nano::vote_code::replay, fixture.vote (election, rep, first_timestamp, hash, epoch).code);
 
-	// A newer live vote inside the cooldown is ignored
-	ASSERT_EQ (nano::vote_code::ignored, fixture.vote (election, rep, third_timestamp, hash, epoch + cooldown - 1ms).code);
+	// A newer vote is counted, a moment after the recorded one as well
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, third_timestamp, hash, epoch + 1ms).code);
+	ASSERT_EQ (third_timestamp, election.ballot ().find_vote (rep).value ().timestamp);
 
-	// The same vote from the vote cache has waited already and is counted
-	ASSERT_EQ (nano::vote_code::vote, election.vote (rep, third_timestamp, hash, nano::vote_source::cache, nano::rep_tier::none, epoch + cooldown - 1ms).code);
+	// The final vote is counted, once
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, nano::vote::timestamp_final, hash, epoch + 1ms).code);
+	ASSERT_EQ (nano::vote_code::replay, fixture.vote (election, rep, nano::vote::timestamp_final, hash, epoch + 1ms).code);
 
-	// A newer live vote is counted once the cooldown since the recorded one has passed
-	auto const recorded = epoch + cooldown - 1ms;
-	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, third_timestamp + first_timestamp, hash, recorded + cooldown).code);
-
-	// The first final vote of a representative does not wait, a repeated one is a replay
-	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, nano::vote::timestamp_final, hash, recorded + cooldown).code);
-	ASSERT_EQ (nano::vote_code::replay, fixture.vote (election, rep, nano::vote::timestamp_final, hash, recorded + cooldown).code);
-
-	// A representative of the highest tier waits for the shortest cooldown
-	auto const fast_cooldown = fixture.constants.vote_cooldown_tier_3;
-	ASSERT_EQ (nano::vote_code::vote, election.vote (fast_rep, first_timestamp, hash, nano::vote_source::live, nano::rep_tier::tier_3, epoch).code);
-	ASSERT_EQ (nano::vote_code::ignored, election.vote (fast_rep, second_timestamp, hash, nano::vote_source::live, nano::rep_tier::tier_3, epoch + fast_cooldown - 1ms).code);
-	ASSERT_EQ (nano::vote_code::vote, election.vote (fast_rep, second_timestamp, hash, nano::vote_source::live, nano::rep_tier::tier_3, epoch + fast_cooldown).code);
+	// No vote that is not final ranks above it
+	ASSERT_EQ (nano::vote_code::replay, fixture.vote (election, rep, third_timestamp * 2, hash, epoch + 1s).code);
+	ASSERT_EQ (1, election.ballot ().voter_count ());
 }
 
 /*
@@ -1173,8 +1163,7 @@ TEST (election_core, random_walks)
 			{
 				// Most votes go to the initial block and two forks, so that weight gathers and quorum is within reach
 				auto const & hash = blocks[roll (10) < 6 ? roll (3) : roll (blocks.size ())]->hash ();
-				auto const source = roll (4) == 0 ? nano::vote_source::cache : nano::vote_source::live;
-				effects = election.vote (reps[roll (reps.size ())], timestamps[roll (timestamps.size ())], hash, source, nano::rep_tier::tier_3, now).effects;
+				effects = election.vote (reps[roll (reps.size ())], timestamps[roll (timestamps.size ())], hash, now).effects;
 			}
 			else if (kind < 700)
 			{

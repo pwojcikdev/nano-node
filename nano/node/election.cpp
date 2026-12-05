@@ -260,7 +260,7 @@ nano::vote_code nano::election::vote (nano::account const & representative, uint
 	nano::lock_guard<nano::mutex> guard{ mutex };
 	auto const now = std::chrono::steady_clock::now ();
 
-	auto const result = core.vote (representative, timestamp, block_hash, source, tier, now);
+	auto const result = core.vote (representative, timestamp, block_hash, now);
 
 	if (result.code == nano::vote_code::vote)
 	{

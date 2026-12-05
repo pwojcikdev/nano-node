@@ -25,23 +25,6 @@ void report (std::string const & name, nano::test::election_network::findings co
 }
 
 /*
- * Three honest voters of 34, 33 and 33 and a fork, with votes reaching a node at one instant unless a tick passes in between.
- * The ballot's cooldown then drops votes that change block, which no two nodes may answer by confirming different blocks.
- */
-TEST (consensus, three_voters_throttled_agreement)
-{
-	nano::test::election_network network{ scenario{ .weights = { 34, 33, 33 }, .arrivals = three_split, .throttle = true } };
-
-	// Every interleaving
-	auto const result = network.explore (/* limit */ 2'000'000);
-	report ("throttled", result);
-	ASSERT_TRUE (result.complete);
-
-	// No two nodes confirmed different blocks
-	ASSERT_FALSE (result.disagreement.has_value ()) << network.narrate (result.disagreement.value ());
-}
-
-/*
  * The same voters, every node taking its own steps apart: the ledger change after a winner change, casting a vote the election asked for, counting its own vote.
  * Whatever happens in between, no two nodes confirm different blocks.
  */

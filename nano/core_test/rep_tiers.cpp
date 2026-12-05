@@ -9,7 +9,7 @@
 
 /*
  * The tier boundaries sit at 5%, 1% and 0.1% of the online stake and are all exclusive: a rep sitting exactly on a boundary still belongs to the lower tier.
- * This is the single definition of the boundaries shared by rep prioritization and vote cooldown, so these thresholds are load-bearing for both.
+ * This is the single definition of the boundaries rep prioritization rests on, so these thresholds are load-bearing.
  */
 TEST (rep_tiers, calculate_boundaries)
 {

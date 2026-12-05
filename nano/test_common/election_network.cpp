@@ -412,11 +412,8 @@ public: // States and steps
 		auto & node = *fresh;
 		auto const index = taken.node;
 
-		// A tick always lets time pass; anything else does too unless votes are meant to bunch up
-		if (!config.throttle || taken.kind == step_kind::tick)
-		{
-			node.now += constants.vote_broadcast_interval;
-		}
+		// Every step lets time pass
+		node.now += constants.vote_broadcast_interval;
 
 		switch (taken.kind)
 		{
@@ -930,7 +927,7 @@ private: // What a node does
 		auto code = nano::vote_code::indeterminate;
 		if (node.election && (node.routes & mask (block)) != 0)
 		{
-			auto const result = node.election.value ().vote (accounts[voter], timestamp, blocks[block]->hash (), source, tier, node.now);
+			auto const result = node.election.value ().vote (accounts[voter], timestamp, blocks[block]->hash (), node.now);
 			code = result.code;
 			perform (out, node, index, result.effects);
 		}
@@ -1345,8 +1342,6 @@ private: // Helpers
 				{
 					result.add (vote.value ().timestamp);
 					result.add (index_of (vote.value ().hash));
-					// Only bunched up votes can run into the cooldown
-					result.add (config.throttle && vote.value ().arrival == node.now);
 				}
 			}
 
