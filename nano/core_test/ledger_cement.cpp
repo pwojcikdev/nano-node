@@ -9,6 +9,7 @@
 #include <nano/node/nodeconfig.hpp>
 #include <nano/node/online_reps.hpp>
 #include <nano/node/wallet.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -79,7 +80,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (latest1)
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 300)
+				 .balance (node->electorate ().delta + 300)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest1))
 				 .build ();
@@ -87,7 +88,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (send1->hash ())
 				 .destination (key2.pub)
-				 .balance (node->online_reps.delta () + 200)
+				 .balance (node->electorate ().delta + 200)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send1->hash ()))
 				 .build ();
@@ -95,7 +96,7 @@ TEST (ledger_cement, multiple_accounts)
 				 .send ()
 				 .previous (send2->hash ())
 				 .destination (key3.pub)
-				 .balance (node->online_reps.delta () + 100)
+				 .balance (node->electorate ().delta + 100)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send2->hash ()))
 				 .build ();
@@ -250,7 +251,7 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 				 .send ()
 				 .previous (latest)
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 2)
+				 .balance (node->electorate ().delta + 2)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest))
 				 .build ();
@@ -311,7 +312,7 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 				 .send ()
 				 .previous (receive3->hash ())
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta () + 1)
+				 .balance (node->electorate ().delta + 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (receive3->hash ()))
 				 .build ();
@@ -327,7 +328,7 @@ TEST (ledger_cement, send_receive_between_2_accounts)
 				 .send ()
 				 .previous (send5->hash ())
 				 .destination (key2.pub)
-				 .balance (node->online_reps.delta () + 1)
+				 .balance (node->electorate ().delta + 1)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (send5->hash ()))
 				 .build ();
@@ -426,7 +427,7 @@ TEST (ledger_cement, send_receive_self)
 				 .send ()
 				 .previous (receive3->hash ())
 				 .destination (key1.pub)
-				 .balance (node->online_reps.delta ())
+				 .balance (node->electorate ().delta)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (receive3->hash ()))
 				 .build ();

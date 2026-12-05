@@ -26,6 +26,7 @@
 #include <nano/node/unchecked_map.hpp>
 #include <nano/node/vote_processor.hpp>
 #include <nano/node/wallet.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -675,7 +676,7 @@ TEST (confirmation_height, many_accounts_single_confirmation)
 						.send ()
 						.previous (last_open_hash)
 						.destination (key.pub)
-						.balance (node->online_reps.delta ())
+						.balance (node->electorate ().delta)
 						.sign (last_keypair.prv, last_keypair.pub)
 						.work (*system.work.generate (last_open_hash))
 						.build ();
@@ -757,7 +758,7 @@ TEST (confirmation_height, many_accounts_many_confirmations)
 						.send ()
 						.previous (latest_genesis)
 						.destination (key.pub)
-						.balance (node->online_reps.delta ())
+						.balance (node->electorate ().delta)
 						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 						.work (*system.work.generate (latest_genesis))
 						.build ();

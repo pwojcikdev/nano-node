@@ -11,6 +11,7 @@
 #include <nano/node/online_reps.hpp>
 #include <nano/node/repcrawler.hpp>
 #include <nano/node/transport/formatting.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
 #include <nano/secure/vote.hpp>
@@ -170,7 +171,7 @@ void nano::rep_crawler::run ()
 		lock.unlock ();
 
 		auto const current_total_weight = total_weight ();
-		bool const sufficient_weight = current_total_weight > node.online_reps.delta ();
+		bool const sufficient_weight = current_total_weight > node.electorate ().delta;
 
 		// If online weight drops below minimum, reach out to preconfigured peers
 		if (!sufficient_weight)

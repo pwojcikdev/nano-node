@@ -230,7 +230,7 @@ TEST (node, quick_confirm)
 
 	// Wait for online weight to stabilize after wallet insertion
 	ASSERT_TIMELY (5s, node1.online_reps.online () >= genesis_start_balance);
-	auto delta = node1.online_reps.delta ();
+	auto delta = node1.electorate ().delta;
 
 	auto send = nano::send_block_builder ()
 				.previous (previous)
@@ -1756,7 +1756,7 @@ TEST (node, confirm_quorum)
 	auto & node1 = *system.nodes[0];
 	nano::state_block_builder builder;
 	// Move all genesis weight into pending so it drops below quorum and can never confirm an election
-	nano::amount new_balance = node1.online_reps.delta () - nano::Knano_ratio;
+	nano::amount new_balance = node1.electorate ().delta - nano::Knano_ratio;
 	auto send1 = builder.make_block ()
 				 .account (nano::dev::genesis_key.pub)
 				 .previous (nano::dev::genesis->hash ())

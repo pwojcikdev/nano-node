@@ -33,6 +33,7 @@
 #include <nano/node/telemetry.hpp>
 #include <nano/node/unchecked_map.hpp>
 #include <nano/node/wallet.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -2312,11 +2313,13 @@ void nano::json_handler::confirmation_info ()
 
 void nano::json_handler::confirmation_quorum ()
 {
-	response_l.put ("quorum_delta", node.online_reps.delta ().convert_to<std::string> ());
+	// One electorate, so the delta and the two weights it derives from belong together
+	auto const electorate = node.electorate ();
+	response_l.put ("quorum_delta", electorate.delta.convert_to<std::string> ());
 	response_l.put ("online_weight_quorum_percent", std::to_string (node.network_params.election.quorum_percent));
 	response_l.put ("online_weight_minimum", node.config.online_weight_minimum.to_string_dec ());
-	response_l.put ("online_stake_total", node.online_reps.online ().convert_to<std::string> ());
-	response_l.put ("trended_stake_total", node.online_reps.trended ().convert_to<std::string> ());
+	response_l.put ("online_stake_total", electorate.online_weight.convert_to<std::string> ());
+	response_l.put ("trended_stake_total", electorate.trended.convert_to<std::string> ());
 	response_l.put ("peers_stake_total", node.rep_crawler.total_weight ().convert_to<std::string> ());
 	if (request.get<bool> ("peer_details", false))
 	{

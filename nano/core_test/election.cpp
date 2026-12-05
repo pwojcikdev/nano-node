@@ -221,8 +221,8 @@ TEST (election, final_tally_follows_winner_switch)
 	// Split the weight so that only genesis can reach the quorum of two thirds: a minor rep holds a tenth of the supply and genesis keeps the rest
 	auto const minor = nano::test::setup_rep (system, node, nano::dev::constants.genesis_amount / 10);
 	auto const genesis_weight = node.ledger.weight (nano::dev::genesis_key.pub);
-	ASSERT_LT (node.ledger.weight (minor.pub), node.online_reps.delta ());
-	ASSERT_GE (genesis_weight, node.online_reps.delta ());
+	ASSERT_LT (node.ledger.weight (minor.pub), node.electorate ().delta);
+	ASSERT_GE (genesis_weight, node.electorate ().delta);
 
 	// Fork the minor rep's chain so that reprocessing the winning fork never moves genesis weight; send1 enters the ledger, send2 only the election
 	auto const latest = node.latest (minor.pub);
@@ -326,7 +326,7 @@ TEST (election, quorum_minimum_flip_success)
 				 .previous (latest_hash)
 				 .account (nano::dev::genesis_key.pub)
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node1.online_reps.delta ())
+				 .balance (node1.electorate ().delta)
 				 .link (key1.pub)
 				 .work (*system.work.generate (latest_hash))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -337,7 +337,7 @@ TEST (election, quorum_minimum_flip_success)
 				 .previous (latest_hash)
 				 .account (nano::dev::genesis_key.pub)
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node1.online_reps.delta ())
+				 .balance (node1.electorate ().delta)
 				 .link (key2.pub)
 				 .work (*system.work.generate (latest_hash))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -373,7 +373,7 @@ TEST (election, quorum_minimum_flip_fail)
 				 .previous (nano::dev::genesis->hash ())
 				 .account (nano::dev::genesis_key.pub)
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node.online_reps.delta () - 1)
+				 .balance (node.electorate ().delta - 1)
 				 .link (nano::keypair{}.pub)
 				 .work (*system.work.generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -383,7 +383,7 @@ TEST (election, quorum_minimum_flip_fail)
 				 .previous (nano::dev::genesis->hash ())
 				 .account (nano::dev::genesis_key.pub)
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node.online_reps.delta () - 1)
+				 .balance (node.electorate ().delta - 1)
 				 .link (nano::keypair{}.pub)
 				 .work (*system.work.generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -424,7 +424,7 @@ TEST (election, quorum_minimum_confirm_success)
 				 .account (nano::dev::genesis_key.pub)
 				 .previous (nano::dev::genesis->hash ())
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node1.online_reps.delta ()) // Only minimum quorum remains
+				 .balance (node1.electorate ().delta) // Only minimum quorum remains
 				 .link (key1.pub)
 				 .work (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -456,7 +456,7 @@ TEST (election, quorum_minimum_confirm_fail)
 				 .account (nano::dev::genesis_key.pub)
 				 .previous (nano::dev::genesis->hash ())
 				 .representative (nano::dev::genesis_key.pub)
-				 .balance (node1.online_reps.delta () - 1)
+				 .balance (node1.electorate ().delta - 1)
 				 .link (nano::keypair{}.pub)
 				 .work (*system.work.generate (nano::dev::genesis->hash ()))
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
@@ -1090,7 +1090,7 @@ TEST (election, voting_for_final)
 	ASSERT_TRUE (election->transition_active ());
 
 	// Genesis holds enough weight to reach quorum on its own
-	ASSERT_GE (node.ledger.weight (nano::dev::genesis_key.pub), node.online_reps.delta ());
+	ASSERT_GE (node.ledger.weight (nano::dev::genesis_key.pub), node.electorate ().delta);
 
 	// A normal vote from genesis, online as a representative whose vote came through the router is, puts the winner past quorum without confirming the election
 	node.online_reps.observe (nano::dev::genesis_key.pub);

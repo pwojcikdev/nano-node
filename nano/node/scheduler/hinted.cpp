@@ -7,6 +7,7 @@
 #include <nano/node/scheduler/hinted.hpp>
 #include <nano/node/vote_cache.hpp>
 #include <nano/secure/election_behavior.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 
@@ -203,7 +204,7 @@ nano::uint128_t nano::scheduler::hinted::tally_threshold () const
 
 nano::uint128_t nano::scheduler::hinted::final_tally_threshold () const
 {
-	auto quorum = online_reps.delta ();
+	auto quorum = node.electorate ().delta;
 	return quorum;
 }
 

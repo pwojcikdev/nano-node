@@ -17,6 +17,7 @@
 #include <nano/node/wallet.hpp>
 #include <nano/node/websocket.hpp>
 #include <nano/secure/election_status.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/test_common/network.hpp>
 #include <nano/test_common/system.hpp>
 #include <nano/test_common/telemetry.hpp>
@@ -104,7 +105,7 @@ TEST (websocket, confirmation)
 	nano::keypair key;
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	auto balance = nano::dev::constants.genesis_amount;
-	auto send_amount = node1->online_reps.delta () + 1;
+	auto send_amount = node1->electorate ().delta + 1;
 	// Quick-confirm a block, legacy blocks should work without filtering
 	{
 		nano::block_hash previous (node1->latest (nano::dev::genesis_key.pub));
@@ -269,7 +270,7 @@ TEST (websocket, confirmation_options)
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	nano::keypair key;
 	auto balance = nano::dev::constants.genesis_amount;
-	auto send_amount = node1->online_reps.delta () + 1;
+	auto send_amount = node1->electorate ().delta + 1;
 	nano::block_hash previous (node1->latest (nano::dev::genesis_key.pub));
 	{
 		balance -= send_amount;
@@ -819,7 +820,7 @@ TEST (websocket, vote)
 				.account (nano::dev::genesis_key.pub)
 				.previous (previous)
 				.representative (nano::dev::genesis_key.pub)
-				.balance (nano::dev::constants.genesis_amount - (node1->online_reps.delta () + 1))
+				.balance (nano::dev::constants.genesis_amount - (node1->electorate ().delta + 1))
 				.link (key.pub)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				.work (*system.work.generate (previous))
@@ -925,7 +926,7 @@ TEST (websocket, vote_options_representatives)
 	nano::keypair key;
 	auto balance = nano::dev::constants.genesis_amount;
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
-	auto send_amount = node1->online_reps.delta () + 1;
+	auto send_amount = node1->electorate ().delta + 1;
 	auto confirm_block = [&] () {
 		nano::block_hash previous (node1->latest (nano::dev::genesis_key.pub));
 		balance -= send_amount;
@@ -1183,7 +1184,7 @@ TEST (websocket, confirmation_options_independent)
 	nano::state_block_builder builder;
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	auto prev_balance = nano::dev::constants.genesis_amount;
-	auto send_amount = node1->online_reps.delta () + 1;
+	auto send_amount = node1->electorate ().delta + 1;
 	auto new_balance = prev_balance - send_amount;
 	nano::block_hash previous (node1->latest (nano::dev::genesis_key.pub));
 

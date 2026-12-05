@@ -350,13 +350,6 @@ nano::uint128_t nano::online_reps::online () const
 	return cached_online;
 }
 
-nano::uint128_t nano::online_reps::delta () const
-{
-	nano::lock_guard<nano::mutex> lock{ mutex };
-
-	return config.network_params.election.quorum_delta (cached_online, cached_trended, config.online_weight_minimum.number ());
-}
-
 std::vector<nano::account> nano::online_reps::list () const
 {
 	std::vector<nano::account> result;

@@ -51,8 +51,6 @@ public:
 	nano::uint128_t trended () const;
 	/** Returns the current online stake */
 	nano::uint128_t online () const;
-	/** Returns the quorum required for confirmation*/
-	nano::uint128_t delta () const;
 
 	/** Returns the trended online stake and the principal minimum from one reading */
 	nano::online_stake online_stake () const;

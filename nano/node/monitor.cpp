@@ -12,6 +12,7 @@
 #include <nano/node/repcrawler.hpp>
 #include <nano/node/transport/tcp_listener.hpp>
 #include <nano/secure/election_behavior.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/store/ledger_store.hpp>
 
@@ -110,8 +111,9 @@ void nano::monitor::run_one ()
 	node.tcp_listener.connection_count (nano::transport::connection_type::inbound),
 	node.tcp_listener.connection_count (nano::transport::connection_type::outbound));
 
-	auto const quorum = node.online_reps.delta ();
-	auto const stake_online = node.online_reps.online ();
+	auto const electorate = node.electorate ();
+	auto const quorum = electorate.delta;
+	auto const stake_online = electorate.online_weight;
 	auto const stake_peered = node.rep_crawler.total_weight ();
 
 	logger.info (nano::log::type::monitor, "Quorum: {} (stake peered: {} | stake online: {})",
