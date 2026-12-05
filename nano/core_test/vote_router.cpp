@@ -197,12 +197,12 @@ TEST (vote_router, vote_during_election_start)
 	auto started = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 0);
 
 	// Runs while the router votes on the routed hash, after it found no route for the other hash and before it caches the vote
-	// An election reads the quorum delta once it counted a vote, so that read is where the action is placed
+	// An election asks for the route of a hash it does not hold once it counted a vote for it, so that request is where the action is placed
 	auto host = node.active.host;
-	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
+	host.perform = [&, perform = host.perform] (auto const & election, auto const & effects) {
 		EXPECT_TRUE (node.vote_router.connect (starting, started));
 		EXPECT_TRUE (node.vote_cache.find (starting).empty ());
-		return quorum_delta ();
+		perform (election, effects);
 	};
 	auto voting = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));
@@ -222,7 +222,8 @@ TEST (vote_router, vote_during_election_start)
 }
 
 /*
- * A vote matched only by the second lookup observes its representative once, before the election checks quorum.
+ * A vote matched only by the second lookup observes its representative once, before the vote reaches the election.
+ * The election's next tick then tallies it against a snapshot whose online stake counts the representative.
  */
 TEST (vote_router, vote_during_election_start_observes_representative)
 {
@@ -236,13 +237,13 @@ TEST (vote_router, vote_during_election_start_observes_representative)
 	node.vote_router.vote_matched.add ([&] (auto const &) {
 		++matched;
 	});
-	// The election reads the quorum delta once it counted the vote, which is when the representative has to be observed
+	// The election asks for the route of the hash once it counted the vote, by then the representative has to be observed
 	auto host = node.active.host;
-	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
+	host.perform = [&, perform = host.perform] (auto const & election, auto const & effects) {
 		++counted;
 		EXPECT_EQ (1, matched);
 		EXPECT_GT (node.online_reps.online (), 0);
-		return quorum_delta ();
+		perform (election, effects);
 	};
 	auto started = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 
@@ -278,12 +279,12 @@ TEST (vote_router, vote_during_election_start_already_delivered)
 	auto vote = nano::test::make_vote (nano::dev::genesis_key, std::vector<nano::block_hash>{ routed, starting }, 1);
 
 	// Runs while the router votes on the routed hash, the starting election gets the vote the way a vote cache read delivers it
-	// An election reads the quorum delta once it counted a vote, so that read is where the action is placed
+	// An election asks for the route of a hash it does not hold once it counted a vote for it, so that request is where the action is placed
 	auto host = node.active.host;
-	host.queries.quorum_delta_query = [&, quorum_delta = host.queries.quorum_delta_query] () {
+	host.perform = [&, perform = host.perform] (auto const & election, auto const & effects) {
 		EXPECT_TRUE (node.vote_router.connect (starting, started));
 		EXPECT_EQ (nano::vote_code::vote, started->vote (vote->account, vote->timestamp (), starting, nano::vote_source::cache));
-		return quorum_delta ();
+		perform (election, effects);
 	};
 	auto voting = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority, 0);
 	ASSERT_TRUE (node.vote_router.connect (routed, voting));

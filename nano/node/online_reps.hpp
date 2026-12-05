@@ -8,6 +8,7 @@
 #include <nano/node/fwd.hpp>
 #include <nano/secure/common.hpp>
 #include <nano/secure/rep_tiers.hpp>
+#include <nano/secure/rep_weights.hpp>
 
 #include <boost/multi_index/hashed_index.hpp>
 #include <boost/multi_index/member.hpp>
@@ -53,6 +54,8 @@ public:
 	nano::uint128_t online () const;
 	/** Returns the quorum required for confirmation*/
 	nano::uint128_t delta () const;
+	/** Returns the quorum required for confirmation with the online stake summed from the given weights, so both come from one reading */
+	nano::uint128_t delta (nano::rep_weight_map const & weights) const;
 
 	/** Returns the trended online stake and the principal minimum from one reading */
 	nano::online_stake online_stake () const;
@@ -89,6 +92,8 @@ private:
 	};
 	trended_result calculate_trended (nano::store::transaction const &) const;
 	nano::uint128_t calculate_online () const;
+	/** Quorum required for confirmation given the online stake */
+	nano::uint128_t calculate_delta (nano::uint128_t const & online) const;
 
 	bool verify_consistency (nano::store::write_transaction const &, std::chrono::system_clock::time_point now, std::chrono::system_clock::time_point cutoff) const;
 

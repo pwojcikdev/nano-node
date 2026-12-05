@@ -7758,6 +7758,9 @@ TEST (rpc, confirmation_info)
 				.build ();
 	ASSERT_EQ (nano::vote_code::vote, election->vote (rep6.pub, nano::vote::timestamp_final, fork->hash (), nano::vote_source::live));
 
+	// The election reports the weights of its last tally, wait for the tick that weighs the last of the six votes
+	ASSERT_TIMELY (5s, election->get_extended_status ().weights.contains (fork->hash ()) && election->get_extended_status ().weights.at (fork->hash ()).weight > 0);
+
 	// Ask for the election with representatives and blocks as JSON
 	boost::property_tree::ptree request;
 	request.put ("action", "confirmation_info");

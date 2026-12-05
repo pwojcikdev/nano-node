@@ -43,11 +43,7 @@ nano::active_elections::active_elections (nano::node & node_a, nano::ledger_noti
 		.network_params = node_a.network_params,
 		.stats = node_a.stats,
 		.logger = node_a.logger,
-		.queries = {
-		.weight_query = [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> weights) { node.ledger.weights (reps, weights); },
-		.quorum_delta_query = [this] () { return node.online_reps.delta (); },
-		.voting_query = [this] () { return node.is_voting (); },
-		},
+		.queries = { .voting_query = [this] () { return node.is_voting (); } },
 		.cached_tally_query = [this] (nano::block_hash const & hash) { return cached_tally (hash); },
 		.perform = [this] (std::shared_ptr<nano::election> const & election, nano::election_effects const & effects) { perform (election, effects); },
 	},
@@ -566,6 +562,18 @@ void nano::active_elections::perform (std::shared_ptr<nano::election> const & el
 	}
 }
 
+nano::weight_snapshot nano::active_elections::snapshot () const
+{
+	// The time comes first, so a vote that arrived before it had its representative observed as online before the weights below were read
+	auto const time = std::chrono::steady_clock::now ();
+	auto weights = node.ledger.rep_weights_snapshot ();
+
+	// The threshold derives from the same weights the elections count their votes with
+	auto const delta = node.online_reps.delta (weights);
+
+	return { .time = time, .weights = std::move (weights), .delta = delta };
+}
+
 nano::uint128_t nano::active_elections::cached_tally (nano::block_hash const & hash) const
 {
 	std::vector<nano::account> reps;
@@ -585,19 +593,12 @@ nano::uint128_t nano::active_elections::cached_tally (nano::block_hash const & h
 
 bool nano::active_elections::trigger (nano::qualified_root const & root)
 {
-	bool triggered = false;
+	nano::lock_guard<nano::mutex> guard{ mutex };
+	if (auto election = index.election (root))
 	{
-		nano::lock_guard<nano::mutex> guard{ mutex };
-		if (auto election = index.election (root))
-		{
-			triggered = index.trigger (election);
-		}
+		return index.trigger (election);
 	}
-	if (triggered)
-	{
-		condition.notify_all ();
-	}
-	return triggered;
+	return false;
 }
 
 void nano::active_elections::tick_elections (nano::unique_lock<nano::mutex> & lock)
@@ -611,6 +612,9 @@ void nano::active_elections::tick_elections (nano::unique_lock<nano::mutex> & lo
 
 	lock.unlock ();
 
+	// One snapshot serves the whole round, so every election weighs its votes and measures its quorum against the same stake
+	auto const weights = snapshot ();
+
 	auto round = node.vote_solicitor.prepare ();
 
 	// Elections the round planned a message for, by winner hash, their pacing is stamped once the flush reports what went out
@@ -620,7 +624,7 @@ void nano::active_elections::tick_elections (nano::unique_lock<nano::mutex> & lo
 	for (auto const & election : election_list)
 	{
 		// The clock is read per election, so one processed late in the batch is not judged by the time the batch started
-		auto const actions = election->tick (std::chrono::steady_clock::now ());
+		auto const actions = election->tick (weights, std::chrono::steady_clock::now ());
 
 		if (auto const & snapshot = actions.snapshot)
 		{
@@ -682,6 +686,8 @@ void nano::active_elections::run ()
 	nano::unique_lock<nano::mutex> lock{ mutex };
 	while (!stopped)
 	{
+		auto const round_start = std::chrono::steady_clock::now ();
+
 		if (predicate ())
 		{
 			node.stats.inc (nano::stat::type::active, nano::stat::detail::loop);
@@ -690,12 +696,11 @@ void nano::active_elections::run ()
 			debug_assert (!lock.owns_lock ());
 			lock.lock ();
 		}
-		else
-		{
-			condition.wait_for (lock, node.network_params.election.tick_interval / 2, [this] {
-				return stopped || predicate ();
-			});
-		}
+
+		// Rounds start half a tick apart, so one snapshot serves every election that fell due since the last round instead of each taking its own
+		condition.wait_until (lock, round_start + node.network_params.election.tick_interval / 2, [this] {
+			return stopped;
+		});
 	}
 }
 

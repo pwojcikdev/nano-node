@@ -2452,9 +2452,9 @@ TEST (votes, add_one)
 	auto existing1 (votes1.find (nano::dev::genesis_key.pub));
 	ASSERT_NE (votes1.end (), existing1);
 	ASSERT_EQ (send1->hash (), existing1->second.hash);
-	auto winner (*election1->tally ().begin ());
-	ASSERT_EQ (*send1, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 100, election1->tally ().begin ()->first.weight);
+	ASSERT_EQ (*send1, *election1->tally ().begin ()->second);
 }
 
 // Higher timestamps change the vote

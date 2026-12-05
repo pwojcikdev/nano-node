@@ -560,9 +560,9 @@ TEST (node, fork_publish)
 	auto existing1 (votes1.find (nano::dev::genesis_key.pub));
 	ASSERT_NE (votes1.end (), existing1);
 	ASSERT_EQ (send1->hash (), existing1->second.hash);
-	auto winner (*election->tally ().begin ());
-	ASSERT_EQ (*send1, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 100, election->tally ().begin ()->first.weight);
+	ASSERT_EQ (*send1, *election->tally ().begin ()->second);
 }
 
 // In test case there used to be a race condition, it was worked around in:.
@@ -687,9 +687,9 @@ TEST (node, fork_keep)
 	auto transaction0 (node1.ledger.tx_begin_read ());
 	auto transaction1 (node2.ledger.tx_begin_read ());
 	// The vote should be in agreement with what we already have.
-	auto winner (*election1->tally ().begin ());
-	ASSERT_EQ (*send1, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 100, election1->tally ().begin ()->first.weight);
+	ASSERT_EQ (*send1, *election1->tally ().begin ()->second);
 	ASSERT_TRUE (node1.ledger.any.block_exists (transaction0, send1->hash ()));
 	ASSERT_TRUE (node2.ledger.any.block_exists (transaction1, send1->hash ()));
 }
@@ -747,9 +747,9 @@ TEST (node, fork_flip)
 	ASSERT_NE (nullptr, node1.block (publish1.block->hash ()));
 	ASSERT_NE (nullptr, node2.block (publish2.block->hash ()));
 	ASSERT_TIMELY (10s, node2.block_or_pruned_exists (publish1.block->hash ()));
-	auto winner (*election1->tally ().begin ());
-	ASSERT_EQ (*publish1.block, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 100, election1->tally ().begin ()->first.weight);
+	ASSERT_EQ (*publish1.block, *election1->tally ().begin ()->second);
 	ASSERT_TRUE (node1.block_or_pruned_exists (publish1.block->hash ()));
 	ASSERT_TRUE (node2.block_or_pruned_exists (publish1.block->hash ()));
 	ASSERT_FALSE (node2.block_or_pruned_exists (publish2.block->hash ()));
@@ -815,9 +815,9 @@ TEST (node, fork_multi_flip)
 	nano::test::confirm (node1.ledger, send1);
 	ASSERT_TIMELY (10s, node2.block_or_pruned_exists (send1->hash ()));
 	ASSERT_TRUE (nano::test::block_or_pruned_none_exists (node2, { send2, send3 }));
-	auto winner = *election->tally ().begin ();
-	ASSERT_EQ (*send1, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 100, election->tally ().begin ()->first.weight);
+	ASSERT_EQ (*send1, *election->tally ().begin ()->second);
 }
 
 /**
@@ -1043,9 +1043,9 @@ TEST (node, fork_open_flip)
 	// Node2 should eventually settle on open1
 	ASSERT_TIMELY (10s, node2.block (open1->hash ()));
 	ASSERT_TIMELY (5s, node1.block_confirmed (open1->hash ()));
-	auto winner = *election->tally ().begin ();
-	ASSERT_EQ (*open1, *winner.second);
-	ASSERT_EQ (nano::dev::constants.genesis_amount - 1, winner.first.weight);
+	// The election weighs a vote on the tick that follows it
+	ASSERT_TIMELY_EQ (5s, nano::dev::constants.genesis_amount - 1, election->tally ().begin ()->first.weight);
+	ASSERT_EQ (*open1, *election->tally ().begin ()->second);
 
 	// check the correct blocks are in the ledgers
 	auto transaction1 = node1.ledger.tx_begin_read ();
@@ -2666,6 +2666,8 @@ TEST (node, rollback_vote_self)
 		// Vote with key to switch the winner
 		election->vote (key.pub, 0, fork->hash (), nano::vote_source::live);
 		ASSERT_EQ (1, election->votes_with_weight ().size ());
+		// The loop that ticks elections is off, so the test ticks this one to have the vote tallied
+		election->tick (node.active.snapshot (), std::chrono::steady_clock::now ());
 		// The winner changed
 		ASSERT_EQ (election->winner ()->hash (), fork->hash ());
 

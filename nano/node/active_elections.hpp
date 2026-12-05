@@ -87,8 +87,11 @@ public:
 	// Submit a potential fork block to the election for its root, if any; returns whether it was newly admitted
 	bool publish (std::shared_ptr<nano::block> const &);
 
-	// Trigger an immediate election update (e.g. after it is confirmed)
+	// Have the next round tick the election whether or not its tick is due (e.g. after it is confirmed)
 	bool trigger (nano::qualified_root const &);
+
+	// Representative weights and the quorum threshold as of now, what a round of ticks tallies its elections against
+	nano::weight_snapshot snapshot () const;
 
 	/// Is the root of this block in the roots container
 	bool active (nano::block const &) const;

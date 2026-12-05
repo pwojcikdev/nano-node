@@ -30,7 +30,7 @@ uint64_t constexpr first_timestamp{ nano::vote::timestamp_min };
 uint64_t constexpr second_timestamp{ nano::vote::timestamp_min * 2 };
 
 /*
- * One election with everything it reads set by the test: the weight of each representative, the quorum delta and whether the node votes.
+ * One election with everything it reads set by the test: the weight of each representative and the quorum delta its ticks tally with, and whether the node votes.
  * `low` and `high` are forks of one root, named after the order of their hashes.
  */
 class lone_election final
@@ -38,15 +38,6 @@ class lone_election final
 public:
 	lone_election () :
 		queries{
-			.weight_query = [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> result) {
-				for (size_t index = 0; index < reps.size (); ++index)
-				{
-					if (auto existing = weights.find (reps[index]); existing != weights.end ())
-					{
-						result[index] = existing->second;
-					}
-				} },
-			.quorum_delta_query = [this] () { return quorum_delta; },
 			.voting_query = [this] () { return voting; },
 		}
 	{
@@ -72,6 +63,13 @@ public:
 	nano::election_core start (std::shared_ptr<nano::block> const & initial, std::chrono::steady_clock::time_point now = epoch) const
 	{
 		return nano::election_core{ initial, nano::election_behavior::priority, constants, queries, now };
+	}
+
+	// A tick that tallies with the weights and the quorum delta as they are now
+	nano::election_tick_result tick (nano::election_core & election, std::chrono::steady_clock::time_point now) const
+	{
+		nano::weight_snapshot const snapshot{ .time = now, .weights = weights, .delta = quorum_delta };
+		return election.tick (snapshot, now);
 	}
 
 	// A live vote of a representative of the highest tier
@@ -170,7 +168,7 @@ TEST (consensus, three_voters_agreement)
 	nano::test::election_network network{ scenario{ .weights = { 34, 33, 33 } } };
 
 	// Every interleaving
-	auto const result = network.explore (/* limit */ 400'000);
+	auto const result = network.explore (/* limit */ 800'000);
 	ASSERT_TRUE (result.complete) << result.states;
 
 	// No two nodes confirmed different blocks
@@ -445,7 +443,7 @@ TEST (consensus, byzantine_33_agreement)
 	} };
 
 	// Every interleaving
-	auto const result = network.explore (/* limit */ 400'000);
+	auto const result = network.explore (/* limit */ 500'000);
 	ASSERT_TRUE (result.complete) << result.states;
 
 	// No two nodes confirmed different blocks
@@ -660,7 +658,7 @@ TEST (consensus, separate_steps_agreement)
 	nano::test::election_network network{ scenario{ .weights = { 34, 33, 33 }, .arrivals = { { block_b, block_a }, { block_a, block_b }, { block_a, block_b } }, .gaps = { 0 } } };
 
 	// Every interleaving
-	auto const result = network.explore (/* limit */ 200'000);
+	auto const result = network.explore (/* limit */ 450'000);
 	ASSERT_TRUE (result.complete) << result.states;
 
 	// The nodes agree and each asked for final votes for one block at most
@@ -729,13 +727,14 @@ TEST (consensus, tick_confirms_final_quorum)
 	// Two final votes that fall short of the delta
 	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep1, nano::vote::timestamp_final, fixture.low, epoch).code);
 	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep2, nano::vote::timestamp_final, fixture.low, epoch).code);
+	fixture.tick (election, epoch);
 	ASSERT_FALSE (election.confirmed ());
 
 	// The delta drops to the weight of those votes, both representatives have voted and send nothing new
 	fixture.quorum_delta = 60;
 
 	// The next tick sees a winner with all the final votes it needs
-	election.tick (epoch + 1s);
+	fixture.tick (election, epoch + 1s);
 	ASSERT_TRUE (election.confirmed ());
 }
 
@@ -755,7 +754,8 @@ TEST (consensus, final_vote_asked_for_one_block)
 
 	// Two representatives back the low block, which leads by the delta with nothing against it
 	fixture.vote (election, rep1, first_timestamp, fixture.low, epoch);
-	auto const quorum = fixture.vote (election, rep2, first_timestamp, fixture.low, epoch);
+	fixture.vote (election, rep2, first_timestamp, fixture.low, epoch);
+	auto const quorum = fixture.tick (election, epoch);
 	nano::vote_intent const asked{ fixture.low->qualified_root (), fixture.low->hash (), nano::vote_type::final };
 	ASSERT_EQ (asked, quorum.effects.vote.value ());
 
@@ -764,10 +764,10 @@ TEST (consensus, final_vote_asked_for_one_block)
 	fixture.vote (election, rep3, first_timestamp, fixture.high, later);
 	fixture.vote (election, rep1, second_timestamp, fixture.high, later);
 	fixture.vote (election, rep2, second_timestamp, fixture.high, later);
-	ASSERT_EQ (fixture.high->hash (), election.ballot ().winner ()->hash ());
 
 	// The node's next vote is not a final vote for the fork
-	auto const tick = election.tick (later);
+	auto const tick = fixture.tick (election, later);
+	ASSERT_EQ (fixture.high->hash (), election.ballot ().winner ()->hash ());
 	ASSERT_TRUE (tick.effects.vote.has_value ());
 	bool const second_final = tick.effects.vote.value ().type == nano::vote_type::final && tick.effects.vote.value ().hash == fixture.high->hash ();
 	ASSERT_FALSE (second_final);
@@ -776,7 +776,7 @@ TEST (consensus, final_vote_asked_for_one_block)
 /*
  * A node caches the votes it sees for a root without an election. When the election starts it gets the cached votes of its own block first, the ones of a fork after.
  * Two representatives voted for the low block and then moved to the high one, and the node cached both rounds.
- * The votes for the low block are superseded by votes the node already holds, so they do not make the election ask for the node's final vote.
+ * The votes for the low block are superseded by votes the node already holds, so they do not make the election ask for the node's final vote for that block.
  */
 TEST (consensus, cached_votes_stale_quorum)
 {
@@ -787,19 +787,21 @@ TEST (consensus, cached_votes_stale_quorum)
 	auto election = fixture.start (fixture.low);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fixture.high, /* cached tally */ 0, epoch).outcome.value ());
 
-	// The cached votes for the election's own block come first and bring it to the delta with nothing against it
+	// The cached votes for the election's own block come first, enough to reach the delta with nothing against it
 	auto const first = election.vote (rep1, first_timestamp, fixture.low->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
 	auto const second = election.vote (rep2, first_timestamp, fixture.low->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
 	ASSERT_EQ (nano::vote_code::vote, first.code);
 	ASSERT_EQ (nano::vote_code::vote, second.code);
 
-	// The newer cached votes of the same representatives follow and move the winner
+	// The newer cached votes of the same representatives follow before the election is ticked
 	election.vote (rep1, second_timestamp, fixture.high->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
 	election.vote (rep2, second_timestamp, fixture.high->hash (), nano::vote_source::cache, nano::rep_tier::tier_3, epoch);
-	ASSERT_EQ (fixture.high->hash (), election.ballot ().winner ()->hash ());
 
-	// No final vote was asked for the block both had left
-	ASSERT_FALSE (second.effects.vote.has_value ());
+	// The tick tallies what the representatives vote for now: the winner moves and no final vote is asked for the block both had left
+	auto const tick = fixture.tick (election, epoch);
+	ASSERT_EQ (fixture.high->hash (), election.ballot ().winner ()->hash ());
+	bool const stale_final = tick.effects.vote.has_value () && tick.effects.vote.value ().type == nano::vote_type::final && tick.effects.vote.value ().hash == fixture.low->hash ();
+	ASSERT_FALSE (stale_final);
 }
 
 /*
@@ -879,6 +881,9 @@ TEST (consensus, returning_weight_any_order)
 			}
 			auto const block = reps[index] == bound ? fixture.high : fixture.low;
 			fixture.vote (election, reps[index], nano::vote::timestamp_final, block, epoch);
+
+			// Each vote is tallied before the next one arrives
+			fixture.tick (election, epoch);
 		}
 
 		// 70 of final votes for the low block

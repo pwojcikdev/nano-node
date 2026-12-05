@@ -28,7 +28,7 @@ uint64_t constexpr second_timestamp{ nano::vote::timestamp_min * 2 };
 uint64_t constexpr third_timestamp{ nano::vote::timestamp_min * 3 };
 
 /*
- * Everything an election under test reads from outside itself, all of it set by the test: representative weights, the quorum delta and whether the node votes.
+ * Everything an election under test reads from outside itself, all of it set by the test: the representative weights and the quorum delta its ticks tally with, and whether the node votes.
  * Also makes the blocks of one root, the initial block and forks of it.
  * Representatives and blocks are numbered instead of random, so a test meets the same accounts and hashes on every run.
  */
@@ -37,15 +37,6 @@ class election_fixture final
 public:
 	election_fixture () :
 		queries{
-			.weight_query = [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> result) {
-				for (size_t index = 0; index < reps.size (); ++index)
-				{
-					if (auto existing = weights.find (reps[index]); existing != weights.end ())
-					{
-						result[index] = existing->second;
-					}
-				} },
-			.quorum_delta_query = [this] () { return quorum_delta; },
 			.voting_query = [this] () { return voting; },
 		}
 	{
@@ -79,6 +70,18 @@ public:
 	nano::election_core election (nano::election_behavior behavior = nano::election_behavior::priority, std::chrono::steady_clock::time_point now = epoch) const
 	{
 		return nano::election_core{ initial, behavior, constants, queries, now };
+	}
+
+	// The weights and the quorum delta as they are now, taken at the given time or late enough to count every recorded vote
+	nano::weight_snapshot snapshot (std::chrono::steady_clock::time_point time = std::chrono::steady_clock::time_point::max ()) const
+	{
+		return { .time = time, .weights = weights, .delta = quorum_delta };
+	}
+
+	// A tick that tallies with the weights and the quorum delta as they are now
+	nano::election_tick_result tick (nano::election_core & election, std::chrono::steady_clock::time_point now = epoch) const
+	{
+		return election.tick (snapshot (), now);
 	}
 
 	// A live vote of a representative without a tier
@@ -196,7 +199,7 @@ TEST (election_core, tick_leaves_passive)
 	auto election = fixture.election ();
 
 	// Reaching the passive time is not enough, it has to be exceeded
-	auto const reached = election.tick (epoch + fixture.constants.passive_duration);
+	auto const reached = fixture.tick (election, epoch + fixture.constants.passive_duration);
 	ASSERT_EQ (nano::election_state::passive, election.state ());
 	ASSERT_TRUE (reached.effects.empty ());
 	ASSERT_FALSE (reached.actions.flood_block);
@@ -207,7 +210,7 @@ TEST (election_core, tick_leaves_passive)
 
 	// The tick that leaves the passive state reports the change and nothing else
 	auto const now = epoch + fixture.constants.passive_duration + 1ms;
-	auto const leaving = election.tick (now);
+	auto const leaving = fixture.tick (election, now);
 	ASSERT_EQ (nano::election_state::active, election.state ());
 	ASSERT_EQ (now, election.state_start ());
 	ASSERT_TRUE (leaving.effects.changed);
@@ -216,7 +219,7 @@ TEST (election_core, tick_leaves_passive)
 	ASSERT_FALSE (leaving.actions.request_votes);
 
 	// An active election votes, floods its winner and requests votes
-	auto const acting = election.tick (now);
+	auto const acting = fixture.tick (election, now);
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), fixture.initial->hash (), nano::vote_type::normal };
 	ASSERT_EQ (expected, acting.effects.vote.value ());
 	ASSERT_FALSE (acting.effects.changed);
@@ -263,23 +266,23 @@ TEST (election_core, expires_after_time_to_live)
 
 	// Past the hinted time to live only the hinted election expires
 	auto const hinted_end = epoch + fixture.constants.time_to_live_hinted + 1ms;
-	auto const hinted_result = hinted.tick (hinted_end);
+	auto const hinted_result = fixture.tick (hinted, hinted_end);
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, hinted.state ());
 	ASSERT_TRUE (hinted.failed ());
 	ASSERT_TRUE (hinted.sealed ());
 	ASSERT_FALSE (hinted.confirmed ());
 	ASSERT_TRUE (hinted_result.actions.cleanup);
 	ASSERT_TRUE (hinted_result.effects.changed);
-	priority.tick (hinted_end);
+	fixture.tick (priority, hinted_end);
 	ASSERT_EQ (nano::election_state::active, priority.state ());
 
 	// Reaching the time to live is not enough, it has to be exceeded
-	auto const reached = priority.tick (epoch + fixture.constants.time_to_live);
+	auto const reached = fixture.tick (priority, epoch + fixture.constants.time_to_live);
 	ASSERT_EQ (nano::election_state::active, priority.state ());
 	ASSERT_FALSE (reached.actions.cleanup);
 
 	// Past its own time to live the priority election expires too
-	auto const expired = priority.tick (epoch + fixture.constants.time_to_live + 1ms);
+	auto const expired = fixture.tick (priority, epoch + fixture.constants.time_to_live + 1ms);
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, priority.state ());
 	ASSERT_TRUE (expired.actions.cleanup);
 	ASSERT_TRUE (expired.effects.changed);
@@ -288,7 +291,7 @@ TEST (election_core, expires_after_time_to_live)
 	ASSERT_FALSE (priority.voting_for ().has_value ());
 
 	// Ticked again it only asks for the cleanup once more
-	auto const again = priority.tick (epoch + fixture.constants.time_to_live + 2ms);
+	auto const again = fixture.tick (priority, epoch + fixture.constants.time_to_live + 2ms);
 	ASSERT_TRUE (again.actions.cleanup);
 	ASSERT_FALSE (again.actions.snapshot.has_value ());
 	ASSERT_TRUE (again.effects.empty ());
@@ -317,7 +320,7 @@ TEST (election_core, transition_priority)
 	ASSERT_TRUE (hinted.broadcast_vote (epoch).vote.has_value ());
 
 	// It now outlives the hinted time to live
-	hinted.tick (epoch + fixture.constants.time_to_live_hinted + 1ms);
+	fixture.tick (hinted, epoch + fixture.constants.time_to_live_hinted + 1ms);
 	ASSERT_EQ (nano::election_state::active, hinted.state ());
 
 	// An election that is priority or manual already has nothing to take
@@ -359,7 +362,7 @@ TEST (election_core, cancel_seals)
 	// No vote is cast and a tick only asks for the cleanup
 	ASSERT_FALSE (election.voting_for ().has_value ());
 	ASSERT_TRUE (election.broadcast_vote (epoch + 1ms).empty ());
-	auto const tick = election.tick (epoch + 1ms);
+	auto const tick = fixture.tick (election, epoch + 1ms);
 	ASSERT_TRUE (tick.actions.cleanup);
 	ASSERT_FALSE (tick.actions.snapshot.has_value ());
 	ASSERT_TRUE (tick.effects.empty ());
@@ -404,7 +407,7 @@ TEST (election_core, confirm_seals)
 	ASSERT_EQ (expected, election.voting_for ().value ());
 
 	// The next tick floods the winner once more and asks for the cleanup, the election stays as it is
-	auto const tick = election.tick (epoch + 4s);
+	auto const tick = fixture.tick (election, epoch + 4s);
 	ASSERT_TRUE (tick.actions.cleanup);
 	ASSERT_TRUE (tick.actions.flood_block);
 	ASSERT_FALSE (tick.actions.request_votes);
@@ -418,7 +421,8 @@ TEST (election_core, confirm_seals)
 }
 
 /*
- * A vote short of quorum is counted and shows in the tally, and the election asks for nothing.
+ * A vote is only recorded when it arrives: it asks for nothing and weighs nothing until the next tick tallies it.
+ * Short of quorum that tick asks for nothing either, and the status then carries the weight.
  */
 TEST (election_core, vote_without_quorum)
 {
@@ -430,8 +434,14 @@ TEST (election_core, vote_without_quorum)
 	auto const vote = fixture.vote (election, rep, first_timestamp, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::vote, vote.code);
 
-	// It names a held block and decides nothing, so there is nothing to do
+	// It names a held block, so there is nothing to do, and it is not tallied yet
 	ASSERT_TRUE (vote.effects.empty ());
+	ASSERT_EQ (1, election.status ().voter_count);
+	ASSERT_EQ (nano::uint128_t{ 0 }, election.status ().tally.number ());
+
+	// The tick tallies it and decides nothing
+	auto const tick = fixture.tick (election, epoch);
+	ASSERT_TRUE (tick.effects.empty ());
 	ASSERT_EQ (nano::election_state::passive, election.state ());
 
 	// The status carries it
@@ -442,7 +452,7 @@ TEST (election_core, vote_without_quorum)
 }
 
 /*
- * The vote that brings the winner to quorum makes the election ask for this node's final vote at once, and only that vote does.
+ * The tick that finds the winner at quorum makes the election ask for this node's final vote at once, and only that tick does.
  * Normal votes alone do not confirm.
  */
 TEST (election_core, quorum_casts_final_vote_once)
@@ -455,22 +465,27 @@ TEST (election_core, quorum_casts_final_vote_once)
 	auto const hash = fixture.initial->hash ();
 
 	// Below the quorum delta no vote is asked for
-	auto const first = fixture.vote (election, rep1, first_timestamp, hash);
-	ASSERT_TRUE (first.effects.empty ());
+	ASSERT_TRUE (fixture.vote (election, rep1, first_timestamp, hash).effects.empty ());
+	auto const below = fixture.tick (election, epoch);
+	ASSERT_TRUE (below.effects.empty ());
 	ASSERT_EQ (nano::vote_type::normal, election.voting_for ().value ().type);
 
-	// The vote that reaches it asks for the final vote of this node and for nothing else
-	auto const second = fixture.vote (election, rep2, first_timestamp, hash);
-	nano::vote_intent const expected{ fixture.initial->qualified_root (), hash, nano::vote_type::final };
-	ASSERT_EQ (expected, second.effects.vote.value ());
-	ASSERT_FALSE (second.effects.confirmed.has_value ());
-	ASSERT_EQ (nullptr, second.effects.process);
-	ASSERT_FALSE (second.effects.changed);
+	// The vote that reaches it asks for nothing itself
+	ASSERT_TRUE (fixture.vote (election, rep2, first_timestamp, hash).effects.empty ());
+	ASSERT_EQ (nano::vote_type::normal, election.voting_for ().value ().type);
 
-	// Further votes do not ask for it again
-	auto const third = fixture.vote (election, rep3, first_timestamp, hash);
-	ASSERT_EQ (nano::vote_code::vote, third.code);
-	ASSERT_TRUE (third.effects.empty ());
+	// The tick that tallies it asks for the final vote of this node and for nothing else
+	auto const reached = fixture.tick (election, epoch);
+	nano::vote_intent const expected{ fixture.initial->qualified_root (), hash, nano::vote_type::final };
+	ASSERT_EQ (expected, reached.effects.vote.value ());
+	ASSERT_FALSE (reached.effects.confirmed.has_value ());
+	ASSERT_EQ (nullptr, reached.effects.process);
+	ASSERT_FALSE (reached.effects.changed);
+
+	// Further votes and ticks do not ask for it again
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep3, first_timestamp, hash).code);
+	auto const again = fixture.tick (election, epoch);
+	ASSERT_TRUE (again.effects.empty ());
 
 	// The election is still open and counted one vote of this node
 	ASSERT_FALSE (election.sealed ());
@@ -479,7 +494,7 @@ TEST (election_core, quorum_casts_final_vote_once)
 }
 
 /*
- * A node without a voting representative is asked for no vote, neither on quorum nor on a tick.
+ * A node without a voting representative is asked for no vote, neither when a tick finds quorum nor when its paced vote would be due.
  */
 TEST (election_core, not_voting_casts_nothing)
 {
@@ -491,18 +506,19 @@ TEST (election_core, not_voting_casts_nothing)
 	// Quorum is reached without a vote being asked for
 	auto const vote = fixture.vote (election, rep, first_timestamp, fixture.initial->hash ());
 	ASSERT_EQ (nano::vote_code::vote, vote.code);
-	ASSERT_TRUE (vote.effects.empty ());
+	auto const quorum = fixture.tick (election, epoch);
+	ASSERT_TRUE (quorum.effects.empty ());
 
 	// An active election ticks without asking for one either
 	election.transition_active (epoch);
-	auto const tick = election.tick (epoch);
+	auto const tick = fixture.tick (election, epoch);
 	ASSERT_FALSE (tick.effects.vote.has_value ());
 	ASSERT_TRUE (election.broadcast_vote (epoch).empty ());
 	ASSERT_EQ (0, election.status ().vote_broadcast_count);
 }
 
 /*
- * Final votes worth the quorum delta confirm the election in the event that brings them together.
+ * Final votes worth the quorum delta confirm the election in the tick that tallies them.
  * The confirmation comes with the final vote of this node, the winner to process again and the status the election ended with.
  */
 TEST (election_core, final_quorum_confirms)
@@ -515,24 +531,33 @@ TEST (election_core, final_quorum_confirms)
 	auto const hash = fixture.initial->hash ();
 
 	// One final vote below the delta decides nothing
-	auto const first = fixture.vote (election, rep1, nano::vote::timestamp_final, hash, epoch + 1s);
-	ASSERT_TRUE (first.effects.empty ());
+	ASSERT_TRUE (fixture.vote (election, rep1, nano::vote::timestamp_final, hash, epoch + 1s).effects.empty ());
+	ASSERT_TRUE (fixture.tick (election, epoch + 1s).effects.empty ());
 
-	// The second one confirms
+	// The second one is recorded like any other vote
 	auto const second = fixture.vote (election, rep2, nano::vote::timestamp_final, hash, epoch + 2s);
 	ASSERT_EQ (nano::vote_code::vote, second.code);
+	ASSERT_TRUE (second.effects.empty ());
+	ASSERT_EQ (nano::election_state::passive, election.state ());
+
+	// The tick that tallies it confirms
+	auto const tick = fixture.tick (election, epoch + 2s);
 	ASSERT_EQ (nano::election_state::confirmed, election.state ());
 	ASSERT_EQ (epoch + 2s, election.state_start ());
 
 	// It asks for the final vote, for the winner to be processed again and for the election to be ticked
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), hash, nano::vote_type::final };
-	ASSERT_EQ (expected, second.effects.vote.value ());
-	ASSERT_NE (nullptr, second.effects.process);
-	ASSERT_EQ (hash, second.effects.process->hash ());
-	ASSERT_TRUE (second.effects.changed);
+	ASSERT_EQ (expected, tick.effects.vote.value ());
+	ASSERT_NE (nullptr, tick.effects.process);
+	ASSERT_EQ (hash, tick.effects.process->hash ());
+	ASSERT_TRUE (tick.effects.changed);
+
+	// A confirmed election floods its winner once more and asks to be cleaned up, all in the same tick
+	ASSERT_TRUE (tick.actions.flood_block);
+	ASSERT_TRUE (tick.actions.cleanup);
 
 	// The reported status is the one the election ended with
-	auto const & status = second.effects.confirmed.value ();
+	auto const & status = tick.effects.confirmed.value ();
 	ASSERT_EQ (hash, status.winner->hash ());
 	ASSERT_EQ (nano::uint128_t{ 70 }, status.tally.number ());
 	ASSERT_EQ (nano::uint128_t{ 70 }, status.final_tally.number ());
@@ -547,6 +572,11 @@ TEST (election_core, final_quorum_confirms)
 	ASSERT_TRUE (third.effects.empty ());
 	ASSERT_EQ (2, election.status ().voter_count);
 	ASSERT_EQ (nano::uint128_t{ 70 }, election.status ().final_tally.number ());
+
+	// Later ticks ask for nothing but the cleanup
+	auto const later = fixture.tick (election, epoch + 3s);
+	ASSERT_TRUE (later.effects.empty ());
+	ASSERT_TRUE (later.actions.cleanup);
 }
 
 /*
@@ -717,6 +747,9 @@ TEST (election_core, publish_evicts_voted_fork)
 	}
 	auto const weakest = forks.front ();
 
+	// A full ballot compares the weights of the last tally
+	fixture.tick (election, epoch);
+
 	// A fork with more cached weight than the weakest one evicts it
 	auto const extra = fixture.block ();
 	auto const replaced = election.publish (extra, /* cached tally */ 2, epoch);
@@ -732,7 +765,7 @@ TEST (election_core, publish_evicts_voted_fork)
 
 /*
  * Votes can arrive before the block they name. Once that block is published the weight already behind it counts:
- * the winner moves to it, and with enough final votes the election confirms in the publish itself.
+ * the next tick moves the winner to it, and with enough final votes confirms the election.
  */
 TEST (election_core, publish_decides)
 {
@@ -744,33 +777,37 @@ TEST (election_core, publish_decides)
 
 	// Final votes for the unheld fork are counted and routed, but an unheld block cannot win
 	ASSERT_EQ (fork->hash (), fixture.vote (election, rep1, nano::vote::timestamp_final, fork->hash ()).effects.connect.value ());
-	auto const second = fixture.vote (election, rep2, nano::vote::timestamp_final, fork->hash ());
-	ASSERT_FALSE (second.effects.switched.has_value ());
-	ASSERT_FALSE (second.effects.confirmed.has_value ());
+	fixture.vote (election, rep2, nano::vote::timestamp_final, fork->hash ());
+	auto const unheld = fixture.tick (election, epoch);
+	ASSERT_FALSE (unheld.effects.switched.has_value ());
+	ASSERT_FALSE (unheld.effects.confirmed.has_value ());
 	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
 
-	// Publishing the fork admits it with that weight
+	// Publishing the fork admits it and decides nothing yet
 	auto const published = election.publish (fork, /* cached tally */ 0, epoch + 1s);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, published.outcome.value ());
 	ASSERT_EQ (fork->hash (), published.effects.connect.value ());
+	ASSERT_FALSE (published.effects.switched.has_value ());
+	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
 
-	// The winner moves to it
-	ASSERT_EQ (fixture.initial->hash (), published.effects.switched.value ().previous);
-	ASSERT_EQ (fork->hash (), published.effects.switched.value ().winner->hash ());
+	// The next tick moves the winner to it
+	auto const tick = fixture.tick (election, epoch + 1s);
+	ASSERT_EQ (fixture.initial->hash (), tick.effects.switched.value ().previous);
+	ASSERT_EQ (fork->hash (), tick.effects.switched.value ().winner->hash ());
 
-	// And the election confirms it at once
+	// And confirms it at once
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), fork->hash (), nano::vote_type::final };
-	ASSERT_EQ (expected, published.effects.vote.value ());
-	ASSERT_NE (nullptr, published.effects.process);
-	ASSERT_EQ (fork->hash (), published.effects.process->hash ());
-	ASSERT_EQ (fork->hash (), published.effects.confirmed.value ().winner->hash ());
-	ASSERT_EQ (nano::uint128_t{ 70 }, published.effects.confirmed.value ().final_tally.number ());
-	ASSERT_TRUE (published.effects.changed);
+	ASSERT_EQ (expected, tick.effects.vote.value ());
+	ASSERT_NE (nullptr, tick.effects.process);
+	ASSERT_EQ (fork->hash (), tick.effects.process->hash ());
+	ASSERT_EQ (fork->hash (), tick.effects.confirmed.value ().winner->hash ());
+	ASSERT_EQ (nano::uint128_t{ 70 }, tick.effects.confirmed.value ().final_tally.number ());
+	ASSERT_TRUE (tick.effects.changed);
 	ASSERT_EQ (nano::election_state::confirmed, election.state ());
 }
 
 /*
- * When a fork outweighs the winner the election reports the change with both blocks, and its own vote follows the new winner.
+ * When a fork outweighs the winner the tick that tallies it reports the change with both blocks, and the election's own vote follows the new winner.
  */
 TEST (election_core, winner_change)
 {
@@ -785,10 +822,15 @@ TEST (election_core, winner_change)
 	// The initial block leads once enough weight has voted
 	ASSERT_TRUE (fixture.vote (election, rep1, first_timestamp, fixture.initial->hash ()).effects.empty ());
 	ASSERT_TRUE (fixture.vote (election, rep2, first_timestamp, fork->hash ()).effects.empty ());
+	ASSERT_TRUE (fixture.tick (election, epoch).effects.empty ());
 	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
 
-	// The vote that puts the fork ahead reports the change, short of quorum it asks for nothing else
-	auto const deciding = fixture.vote (election, rep3, first_timestamp, fork->hash ());
+	// The vote that puts the fork ahead moves nothing by itself
+	ASSERT_TRUE (fixture.vote (election, rep3, first_timestamp, fork->hash ()).effects.empty ());
+	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
+
+	// The tick that tallies it reports the change, short of quorum it asks for nothing else
+	auto const deciding = fixture.tick (election, epoch);
 	ASSERT_EQ (fixture.initial->hash (), deciding.effects.switched.value ().previous);
 	ASSERT_EQ (fork->hash (), deciding.effects.switched.value ().winner->hash ());
 	ASSERT_FALSE (deciding.effects.vote.has_value ());
@@ -811,25 +853,25 @@ TEST (election_core, tick_paces_vote)
 	auto const interval = fixture.constants.vote_broadcast_interval;
 
 	// The first tick asks for a vote
-	ASSERT_TRUE (election.tick (epoch).effects.vote.has_value ());
+	ASSERT_TRUE (fixture.tick (election, epoch).effects.vote.has_value ());
 
 	// Until the interval has passed neither a tick nor a direct request asks again
-	ASSERT_FALSE (election.tick (epoch + interval - 1ms).effects.vote.has_value ());
+	ASSERT_FALSE (fixture.tick (election, epoch + interval - 1ms).effects.vote.has_value ());
 	ASSERT_TRUE (election.broadcast_vote (epoch + interval - 1ms).empty ());
 
 	// After it a direct request does, which again holds back the next tick
 	ASSERT_TRUE (election.broadcast_vote (epoch + interval).vote.has_value ());
-	ASSERT_FALSE (election.tick (epoch + interval).effects.vote.has_value ());
+	ASSERT_FALSE (fixture.tick (election, epoch + interval).effects.vote.has_value ());
 
 	// Every vote asked for is counted
 	ASSERT_EQ (2, election.status ().vote_broadcast_count);
 }
 
 /*
- * The paced vote re-tallies first, so a weight that moved since the last vote changes the winner there and the vote names the new one.
- * A node that does not vote has no paced vote and therefore does not re-tally on a tick.
+ * Every tick tallies with the weights of its snapshot, so a weight that moved without any new vote changes the winner there, on a node that votes and on one that does not.
+ * The paced vote of the same tick names the new winner.
  */
-TEST (election_core, tick_retallies_for_its_vote)
+TEST (election_core, tick_tallies_moved_weight)
 {
 	election_fixture fixture;
 	auto const rep1 = fixture.rep (40);
@@ -842,22 +884,23 @@ TEST (election_core, tick_retallies_for_its_vote)
 	// The initial block leads with the weights as they are
 	fixture.vote (election, rep1, first_timestamp, fixture.initial->hash ());
 	fixture.vote (election, rep2, first_timestamp, fork->hash ());
+	fixture.tick (election, epoch);
 	ASSERT_EQ (fixture.initial->hash (), election.ballot ().winner ()->hash ());
 
 	// The weight behind the fork grows without any new vote
 	fixture.weights[rep2] = 60;
 
-	// A copy of the election on a node that does not vote ticks without noticing
+	// A copy of the election on a node that does not vote notices on its next tick and casts no vote
 	auto silent = election;
 	fixture.voting = false;
-	auto const unnoticed = silent.tick (epoch);
-	ASSERT_FALSE (unnoticed.effects.switched.has_value ());
-	ASSERT_FALSE (unnoticed.effects.vote.has_value ());
-	ASSERT_EQ (fixture.initial->hash (), silent.ballot ().winner ()->hash ());
+	auto const quiet = fixture.tick (silent, epoch);
+	ASSERT_EQ (fork->hash (), quiet.effects.switched.value ().winner->hash ());
+	ASSERT_FALSE (quiet.effects.vote.has_value ());
+	ASSERT_EQ (fork->hash (), silent.ballot ().winner ()->hash ());
 
-	// On a voting node the tick re-tallies, reports the new winner and votes for it
+	// On a voting node the tick reports the new winner and its paced vote names it
 	fixture.voting = true;
-	auto const noticed = election.tick (epoch);
+	auto const noticed = fixture.tick (election, epoch + fixture.constants.vote_broadcast_interval);
 	ASSERT_EQ (fixture.initial->hash (), noticed.effects.switched.value ().previous);
 	ASSERT_EQ (fork->hash (), noticed.effects.switched.value ().winner->hash ());
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), fork->hash (), nano::vote_type::normal };
@@ -865,41 +908,30 @@ TEST (election_core, tick_retallies_for_its_vote)
 }
 
 /*
- * A tick never confirms. When the quorum delta drops below the final votes already recorded, the tick only turns this node's vote final;
- * the election confirms with the next vote that is counted.
+ * A tick decides with whatever its snapshot holds, a new vote is not needed.
+ * When the quorum delta drops to the final votes already recorded, the next tick casts this node's final vote and confirms.
  */
-TEST (election_core, tick_leaves_confirming_to_votes)
+TEST (election_core, tick_confirms_when_delta_drops)
 {
 	election_fixture fixture;
-	auto const rep1 = fixture.rep (40);
-	auto const rep2 = fixture.rep (10);
+	auto const rep = fixture.rep (40);
 	auto election = fixture.election ();
 	auto const hash = fixture.initial->hash ();
-	election.transition_active (epoch);
 
-	// One final vote below the quorum delta
-	ASSERT_TRUE (fixture.vote (election, rep1, nano::vote::timestamp_final, hash).effects.empty ());
+	// One final vote below the quorum delta decides nothing
+	ASSERT_TRUE (fixture.vote (election, rep, nano::vote::timestamp_final, hash).effects.empty ());
+	ASSERT_TRUE (fixture.tick (election, epoch).effects.empty ());
+	ASSERT_EQ (nano::election_state::passive, election.state ());
 
 	// The delta drops to the weight of that vote
 	fixture.quorum_delta = 40;
 
-	// The tick sees quorum and asks for a final vote, but does not confirm
-	auto const tick = election.tick (epoch);
+	// The next tick sees quorum and final quorum: it asks for the final vote and confirms
+	auto const tick = fixture.tick (election, epoch + 1s);
 	nano::vote_intent const expected{ fixture.initial->qualified_root (), hash, nano::vote_type::final };
 	ASSERT_EQ (expected, tick.effects.vote.value ());
-	ASSERT_FALSE (tick.effects.confirmed.has_value ());
-	ASSERT_EQ (nano::election_state::active, election.state ());
-
-	// A repeat of the recorded vote is a replay and does not confirm either
-	auto const replay = fixture.vote (election, rep1, nano::vote::timestamp_final, hash);
-	ASSERT_EQ (nano::vote_code::replay, replay.code);
-	ASSERT_EQ (nano::election_state::active, election.state ());
-
-	// The next counted vote does, whatever its own weight
-	auto const next = fixture.vote (election, rep2, first_timestamp, hash);
-	ASSERT_EQ (nano::vote_code::vote, next.code);
-	ASSERT_EQ (hash, next.effects.confirmed.value ().winner->hash ());
-	ASSERT_EQ (nano::uint128_t{ 40 }, next.effects.confirmed.value ().final_tally.number ());
+	ASSERT_EQ (hash, tick.effects.confirmed.value ().winner->hash ());
+	ASSERT_EQ (nano::uint128_t{ 40 }, tick.effects.confirmed.value ().final_tally.number ());
 	ASSERT_EQ (nano::election_state::confirmed, election.state ());
 }
 
@@ -916,7 +948,7 @@ TEST (election_core, records_what_went_out)
 	election.transition_active (epoch);
 
 	// A vote request and a flood are due, the directed broadcast is not
-	auto const before = election.tick (epoch);
+	auto const before = fixture.tick (election, epoch);
 	ASSERT_TRUE (before.actions.request_votes);
 	ASSERT_TRUE (before.actions.flood_block);
 	ASSERT_FALSE (before.actions.broadcast_block);
@@ -927,20 +959,20 @@ TEST (election_core, records_what_went_out)
 	election.flood_sent (hash, epoch);
 	ASSERT_FALSE (election.first_flood ());
 	ASSERT_EQ (1, election.status ().confirmation_request_count);
-	auto const after = election.tick (epoch);
+	auto const after = fixture.tick (election, epoch);
 	ASSERT_FALSE (after.actions.request_votes);
 	ASSERT_FALSE (after.actions.flood_block);
 	ASSERT_FALSE (after.actions.snapshot.has_value ());
 
 	// The directed broadcast follows the flood after its delay, until it is recorded too
 	auto const delayed = epoch + fixture.constants.block_broadcast_delay;
-	ASSERT_TRUE (election.tick (delayed).actions.broadcast_block);
+	ASSERT_TRUE (fixture.tick (election, delayed).actions.broadcast_block);
 	election.broadcast_sent (hash, delayed);
-	ASSERT_FALSE (election.tick (delayed).actions.broadcast_block);
+	ASSERT_FALSE (fixture.tick (election, delayed).actions.broadcast_block);
 }
 
 /*
- * Three final votes and a cancellation in every order: the election confirms exactly when the votes that reach the quorum delta come before the cancellation.
+ * Three final votes, each followed by a tick, and a cancellation in every order: the election confirms exactly when the votes that reach the quorum delta come before the cancellation.
  * Whichever seals it first, it confirms at most once and asks for nothing afterwards.
  */
 TEST (election_core, any_order_confirms_once)
@@ -968,7 +1000,9 @@ TEST (election_core, any_order_confirms_once)
 			}
 			else
 			{
-				effects = fixture.vote (election, reps[event], nano::vote::timestamp_final, hash).effects;
+				// A vote is only recorded, the tick that follows tallies it
+				ASSERT_TRUE (fixture.vote (election, reps[event], nano::vote::timestamp_final, hash).effects.empty ());
+				effects = fixture.tick (election, epoch).effects;
 				if (!was_sealed)
 				{
 					voted += weights[event];
@@ -1063,10 +1097,10 @@ TEST (election_core, any_order_routes_follow_ballot)
  * After every event the walk checks what must hold in any order:
  * - the effects match what changed: a winner change, a confirmation and a state or behavior change are each reported exactly when they happen
  * - a vote the election asks for is the vote it reports as its own, and it never asks for one on a node that does not vote
- * - votes and blocks ask for this node's vote once, when quorum is first reached
+ * - a vote and a block are only recorded: neither moves the winner, confirms the election nor asks for this node's vote
  * - the routes asked for are the held blocks plus the unheld hashes that current votes name
  * - a sealed election keeps its votes, its blocks and its winner, confirms at most once and asks for nothing but a vote or a tick
- * - an election past its time to live expires in the first event that would tally, with its record as it was
+ * - an election past its time to live expires in the first vote, block, tick or vote broadcast that finds it so, with its record as it was
  */
 TEST (election_core, random_walks)
 {
@@ -1111,7 +1145,6 @@ TEST (election_core, random_walks)
 		auto election = fixture.election (behaviors[roll (behaviors.size ())], now);
 		std::set<nano::block_hash> routes{ fixture.initial->hash () };
 		size_t confirmations{ 0 };
-		size_t quorum_votes{ 0 };
 
 		for (size_t step = 0; step < events && !testing::Test::HasFailure (); ++step)
 		{
@@ -1162,7 +1195,7 @@ TEST (election_core, random_walks)
 			}
 			else if (kind < 840)
 			{
-				auto const ticked = election.tick (now);
+				auto const ticked = fixture.tick (election, now);
 				effects = ticked.effects;
 				actions = ticked.actions;
 			}
@@ -1224,9 +1257,9 @@ TEST (election_core, random_walks)
 				++confirmations;
 				ASSERT_EQ (winner_after, effects.confirmed.value ().winner->hash ());
 			}
-			// A vote or a block that confirms asks for the winner to be processed again, a forced confirmation does not
-			bool const vote_or_block = kind < 700;
-			ASSERT_EQ (vote_or_block && effects.confirmed.has_value (), effects.process != nullptr);
+			// A tick that confirms asks for the winner to be processed again, a forced confirmation does not
+			bool const ticked = kind >= 700 && kind < 840;
+			ASSERT_EQ (ticked && effects.confirmed.has_value (), effects.process != nullptr);
 			if (effects.process)
 			{
 				ASSERT_EQ (winner_after, effects.process->hash ());
@@ -1234,12 +1267,14 @@ TEST (election_core, random_walks)
 			}
 			ASSERT_LE (confirmations, size_t{ 1 });
 
-			// A vote or a block asks for this node's vote only when quorum is first reached, once per election
-			if (vote_or_block && effects.vote)
+			// A vote and a block are only recorded, the tick decides what they amount to
+			bool const recorded = kind < 700;
+			if (recorded)
 			{
-				++quorum_votes;
+				ASSERT_FALSE (effects.switched.has_value ());
+				ASSERT_FALSE (effects.confirmed.has_value ());
+				ASSERT_FALSE (effects.vote.has_value ());
 			}
-			ASSERT_LE (quorum_votes, size_t{ 1 });
 
 			// A change is reported exactly when the state or the behavior moved
 			ASSERT_EQ (state_before != election.state () || behavior_before != election.behavior (), effects.changed);
@@ -1256,8 +1291,8 @@ TEST (election_core, random_walks)
 			ASSERT_EQ (expired_now, effects.expired);
 
 			// A vote, a block, a tick and a vote broadcast find an overdue election first: it expires with its record as it was
-			bool const tallies = kind < 870;
-			if (overdue && !sealed_before && tallies)
+			bool const expiring = kind < 870;
+			if (overdue && !sealed_before && expiring)
 			{
 				ASSERT_TRUE (effects.expired);
 				ASSERT_EQ (votes_before, recorded_votes (election));
@@ -1322,38 +1357,35 @@ TEST (election_core, random_walks)
 }
 
 /*
- * An event reads whether the node votes once. The wallets refresh their representatives on their own thread, so the answer can change while the paced vote re-tallies.
- * The vote the event set out to cast is asked for all the same, and the next event finds a node that does not vote.
+ * A tick reads whether the node votes once. The wallets refresh their representatives on their own thread, so the answer can change from one tick to the next.
+ * A tick that finds a voting node asks for its vote, one that finds none asks for nothing however long it waited, and the vote is due at once when voting resumes.
  */
-TEST (election_core, voting_stops_during_retally)
+TEST (election_core, voting_stops_between_ticks)
 {
 	election_fixture fixture;
-
-	// Every tally reads the quorum delta, so with the switch on the next tally turns voting off
-	bool stop_voting_in_tally{ false };
-	fixture.queries.quorum_delta_query = [&fixture, &stop_voting_in_tally] () {
-		if (stop_voting_in_tally)
-		{
-			fixture.voting = false;
-		}
-		return fixture.quorum_delta;
-	};
 	auto election = fixture.election ();
 	election.transition_active (epoch);
+	auto const interval = fixture.constants.vote_broadcast_interval;
 
-	// The node votes when the broadcast checks and no longer once the re-tally has run, the vote is asked for all the same
-	stop_voting_in_tally = true;
-	auto const effects = election.broadcast_vote (epoch);
-	ASSERT_FALSE (fixture.voting);
-	ASSERT_TRUE (effects.vote.has_value ());
-	ASSERT_EQ (fixture.initial->hash (), effects.vote.value ().hash);
-	ASSERT_EQ (nano::vote_type::normal, effects.vote.value ().type);
+	// A voting node is asked for its vote
+	auto const first = fixture.tick (election, epoch);
+	ASSERT_TRUE (first.effects.vote.has_value ());
+	ASSERT_EQ (fixture.initial->hash (), first.effects.vote.value ().hash);
+	ASSERT_EQ (nano::vote_type::normal, first.effects.vote.value ().type);
 	ASSERT_EQ (1, election.status ().vote_broadcast_count);
 
-	// The next broadcast finds a node that does not vote and asks for nothing, however long it waited
-	ASSERT_TRUE (election.broadcast_vote (epoch + fixture.constants.vote_broadcast_interval).empty ());
+	// The node stops voting: the next tick asks for nothing, however long it waited
+	fixture.voting = false;
+	auto const silent = fixture.tick (election, epoch + interval);
+	ASSERT_FALSE (silent.effects.vote.has_value ());
 	ASSERT_FALSE (election.voting_for ().has_value ());
 	ASSERT_EQ (1, election.status ().vote_broadcast_count);
+
+	// Voting resumes: the vote that was held back is due at once
+	fixture.voting = true;
+	auto const resumed = fixture.tick (election, epoch + interval + 1ms);
+	ASSERT_TRUE (resumed.effects.vote.has_value ());
+	ASSERT_EQ (2, election.status ().vote_broadcast_count);
 }
 
 /*
@@ -1382,7 +1414,7 @@ TEST (election_core, overdue_expires_before_tally)
 	ASSERT_EQ (0, by_vote.ballot ().voter_count ());
 
 	// The tick that follows reports no second expiry and only asks for the cleanup
-	auto const later = by_vote.tick (overdue);
+	auto const later = fixture.tick (by_vote, overdue);
 	ASSERT_TRUE (later.actions.cleanup);
 	ASSERT_TRUE (later.effects.empty ());
 
@@ -1408,7 +1440,7 @@ TEST (election_core, overdue_expires_before_tally)
 	// A tick finds the election overdue: it expires without voting or sending anything and asks for the cleanup
 	auto by_tick = fixture.election ();
 	by_tick.transition_active (epoch);
-	auto const tick = by_tick.tick (overdue);
+	auto const tick = fixture.tick (by_tick, overdue);
 	ASSERT_TRUE (tick.effects.expired);
 	ASSERT_FALSE (tick.effects.vote.has_value ());
 	ASSERT_FALSE (tick.actions.flood_block);
@@ -1417,11 +1449,21 @@ TEST (election_core, overdue_expires_before_tally)
 	ASSERT_TRUE (tick.actions.cleanup);
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, by_tick.state ());
 
-	// At its time to live exactly an election still counts the vote and confirms
+	// A vote recorded in time does not save an election whose tick comes too late: it expires without tallying the vote
+	auto untallied = fixture.election ();
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (untallied, rep, nano::vote::timestamp_final, hash, epoch + fixture.constants.time_to_live).code);
+	auto const missed = fixture.tick (untallied, overdue);
+	ASSERT_TRUE (missed.effects.expired);
+	ASSERT_FALSE (missed.effects.confirmed.has_value ());
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, untallied.state ());
+
+	// At its time to live exactly an election still counts the vote and its tick confirms
 	auto current = fixture.election ();
 	auto const counted = fixture.vote (current, rep, nano::vote::timestamp_final, hash, epoch + fixture.constants.time_to_live);
 	ASSERT_EQ (nano::vote_code::vote, counted.code);
 	ASSERT_FALSE (counted.effects.expired);
+	auto const deciding = fixture.tick (current, epoch + fixture.constants.time_to_live);
+	ASSERT_FALSE (deciding.effects.expired);
 	ASSERT_EQ (nano::election_state::confirmed, current.state ());
 
 	// A confirmed election does not expire, however late an event reaches it
@@ -1429,4 +1471,36 @@ TEST (election_core, overdue_expires_before_tally)
 	ASSERT_EQ (nano::vote_code::late, late.code);
 	ASSERT_TRUE (late.effects.empty ());
 	ASSERT_EQ (nano::election_state::confirmed, current.state ());
+}
+
+/*
+ * A vote is tallied by the first snapshot taken after it arrived. Its representative is observed as online before the vote reaches the election,
+ * so only such a snapshot is sure to count the representative in the online stake its quorum delta derives from.
+ * A representative that was counted before stays counted, whichever block its newest vote names.
+ */
+TEST (election_core, vote_waits_for_newer_snapshot)
+{
+	election_fixture fixture;
+	fixture.quorum_delta = 1000;
+	auto const rep = fixture.rep (40);
+	auto election = fixture.election ();
+	auto const hash = fixture.initial->hash ();
+	auto const fork = fixture.block ();
+	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fork, /* cached tally */ 0, epoch).outcome.value ());
+
+	// The vote arrives after the snapshot of the running round was taken, that round leaves it out
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, first_timestamp, hash, epoch + 1s).code);
+	election.tick (fixture.snapshot (epoch), epoch + 1s);
+	ASSERT_EQ (nano::uint128_t{ 0 }, election.status ().tally.number ());
+
+	// A snapshot taken at its arrival or later counts it
+	election.tick (fixture.snapshot (epoch + 1s), epoch + 1s);
+	ASSERT_EQ (nano::uint128_t{ 40 }, election.status ().tally.number ());
+
+	// The representative moves to the fork after the next snapshot was taken: it stays counted, now behind the fork
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, second_timestamp, fork->hash (), epoch + 30s).code);
+	election.tick (fixture.snapshot (epoch + 20s), epoch + 30s);
+	auto const weights = election.ballot ().weights ();
+	ASSERT_EQ (nano::uint128_t{ 0 }, weights.at (hash).weight);
+	ASSERT_EQ (nano::uint128_t{ 40 }, weights.at (fork->hash ()).weight);
 }

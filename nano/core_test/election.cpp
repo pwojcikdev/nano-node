@@ -31,6 +31,15 @@
 
 using namespace std::chrono_literals;
 
+namespace
+{
+// Ticks an election that no loop ticks, with the weights the node's ledger holds now, so that it tallies what it recorded
+nano::election_actions tick (nano::node & node, std::shared_ptr<nano::election> const & election)
+{
+	return election->tick (node.active.snapshot (), std::chrono::steady_clock::now ());
+}
+}
+
 TEST (election, construction)
 {
 	nano::test::system system (1);
@@ -47,10 +56,10 @@ TEST (election, tick_broadcast_vote)
 	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	ASSERT_TRUE (election->transition_active ());
 	auto const now = std::chrono::steady_clock::now ();
-	election->tick (now);
+	election->tick (node.active.snapshot (), now);
 	ASSERT_EQ (1, node.stats.count (nano::stat::type::election, nano::stat::detail::broadcast_vote_normal));
 	// Vote broadcasts are paced, an immediate second tick does not vote again
-	election->tick (now);
+	election->tick (node.active.snapshot (), now);
 	ASSERT_EQ (1, node.stats.count (nano::stat::type::election, nano::stat::detail::broadcast_vote_normal));
 }
 
@@ -107,7 +116,7 @@ TEST (election, sealed_after_expiry)
 	auto & node = *system.nodes[0];
 	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
 	// Tick past the time to live so the election expires
-	auto const actions = election->tick (std::chrono::steady_clock::now () + 10min);
+	auto const actions = election->tick (node.active.snapshot (), std::chrono::steady_clock::now () + 10min);
 	ASSERT_TRUE (actions.cleanup);
 	ASSERT_TRUE (election->failed ());
 	ASSERT_EQ (nano::vote_code::indeterminate, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
@@ -133,13 +142,13 @@ TEST (election, sealed_state_transitions)
 	ASSERT_EQ (nano::election_state::confirmed, transition.previous);
 	ASSERT_EQ (nano::election_state::confirmed, transition.current);
 	ASSERT_FALSE (confirmed->transition_active ());
-	ASSERT_TRUE (confirmed->tick (std::chrono::steady_clock::now ()).cleanup);
+	ASSERT_TRUE (confirmed->tick (node.active.snapshot (), std::chrono::steady_clock::now ()).cleanup);
 	ASSERT_EQ (nano::election_state::confirmed, confirmed->state ());
 	ASSERT_TRUE (confirmed->confirmed ());
 
 	// Expired unconfirmed stays expired
 	auto expired = make_election ();
-	ASSERT_TRUE (expired->tick (std::chrono::steady_clock::now () + 10min).cleanup);
+	ASSERT_TRUE (expired->tick (node.active.snapshot (), std::chrono::steady_clock::now () + 10min).cleanup);
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, expired->state ());
 	transition = expired->cancel ();
 	ASSERT_EQ (nano::election_state::expired_unconfirmed, transition.previous);
@@ -180,8 +189,10 @@ TEST (election, sealed_round_frozen)
 	nano::test::system system (1);
 	auto & node = *system.nodes[0];
 	auto election = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, 42);
-	// A final vote carrying the full genesis weight reaches final quorum and confirms on the spot
+	// A final vote carrying the full genesis weight reaches final quorum, the tick that tallies it confirms
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
+	ASSERT_FALSE (election->confirmed ());
+	tick (node, election);
 	ASSERT_TRUE (election->confirmed ());
 	auto const status = election->get_status ();
 	ASSERT_EQ (nano::dev::genesis->hash (), status.winner->hash ());
@@ -242,6 +253,7 @@ TEST (election, final_tally_follows_winner_switch)
 
 	// The minor rep commits to send1 with a final vote: send1 stays the winner with that final weight behind it, short of final quorum
 	ASSERT_EQ (nano::vote_code::vote, election->vote (minor.pub, nano::vote::timestamp_final, send1->hash (), nano::vote_source::live));
+	tick (node, election);
 	auto status = election->get_status ();
 	ASSERT_EQ (send1->hash (), status.winner->hash ());
 	ASSERT_EQ (minor_weight, status.tally.number ());
@@ -250,6 +262,7 @@ TEST (election, final_tally_follows_winner_switch)
 
 	// A normal vote from genesis moves the winner to send2, which has no final votes: the final tally must not keep the minor rep's weight
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_min, send2->hash (), nano::vote_source::live));
+	tick (node, election);
 	status = election->get_status ();
 	ASSERT_EQ (send2->hash (), status.winner->hash ());
 	ASSERT_EQ (genesis_weight, status.tally.number ());
@@ -258,6 +271,7 @@ TEST (election, final_tally_follows_winner_switch)
 
 	// Genesis finalizes send2: the election confirms on genesis weight alone and the frozen record reports only that, not the minor rep's final vote for send1
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_final, send2->hash (), nano::vote_source::live));
+	tick (node, election);
 	ASSERT_TRUE (election->confirmed ());
 	status = election->get_status ();
 	ASSERT_EQ (send2->hash (), status.winner->hash ());
@@ -653,6 +667,9 @@ eviction_fixture setup_evicted_fork (nano::test::system & system, nano::node & n
 	publish (fixture.fork_new);
 	EXPECT_TIMELY (5s, fixture.election->contains_block (fixture.fork_new->hash ()));
 
+	// The cached vote follows the fork into the election, a full ballot weighs it from the next tick on
+	EXPECT_TIMELY (5s, fixture.election->tally ().begin ()->first.weight > 0);
+
 	// Exactly one of the original forks was evicted to make room, never the winner
 	auto const held = fixture.election->blocks ();
 	for (auto const & fork : fixture.forks)
@@ -1002,9 +1019,9 @@ TEST (election, confirm_sufficient_pos)
 	nano::messages::confirm_ack const message{ nano::dev::network_params.network, nano::test::make_final_vote (nano::dev::genesis_key, { block }) };
 	node.inbound (message, std::make_shared<nano::transport::inproc::channel> (node, node));
 
-	// Counted and enough to confirm
+	// Counted and enough to confirm once the election is ticked
 	ASSERT_TIMELY_EQ (5s, 1, election->votes ().size ());
-	ASSERT_TRUE (election->confirmed ());
+	ASSERT_TIMELY (5s, election->confirmed ());
 }
 
 /*
@@ -1023,16 +1040,16 @@ TEST (election, passive_duration)
 	ASSERT_EQ (nano::election_state::passive, election->state ());
 
 	// No time has passed yet, so it keeps listening without requesting votes
-	ASSERT_FALSE (election->tick (before).request_votes);
+	ASSERT_FALSE (election->tick (node.active.snapshot (), before).request_votes);
 	ASSERT_EQ (nano::election_state::passive, election->state ());
 
 	// Past the passive duration it turns active
 	auto const later = after + passive_duration * 2;
-	ASSERT_FALSE (election->tick (later).request_votes);
+	ASSERT_FALSE (election->tick (node.active.snapshot (), later).request_votes);
 	ASSERT_EQ (nano::election_state::active, election->state ());
 
 	// The first tick as an active election requests votes
-	ASSERT_TRUE (election->tick (later).request_votes);
+	ASSERT_TRUE (election->tick (node.active.snapshot (), later).request_votes);
 }
 
 /*
@@ -1052,8 +1069,8 @@ TEST (election, voting_for_normal)
 }
 
 /*
- * The vote turns final once the winner reaches quorum, before final votes confirm the election, and stays final after confirmation.
- * Reaching quorum also queues that final vote at once, through the same intent.
+ * The vote turns final once a tick finds the winner at quorum, before final votes confirm the election, and stays final after confirmation.
+ * That tick also queues the final vote at once, through the same intent.
  */
 TEST (election, voting_for_final)
 {
@@ -1068,6 +1085,7 @@ TEST (election, voting_for_final)
 
 	// A normal vote from genesis puts the winner past quorum without confirming the election
 	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::dev::genesis_key.pub, nano::vote::timestamp_min, nano::dev::genesis->hash (), nano::vote_source::live));
+	tick (node, election);
 	ASSERT_FALSE (election->confirmed ());
 	nano::vote_intent const expected{ nano::dev::genesis->qualified_root (), nano::dev::genesis->hash (), nano::vote_type::final };
 	ASSERT_EQ (expected, election->voting_for ().value ());
@@ -1121,7 +1139,7 @@ TEST (election, voting_for_sealed_without_decision)
 
 	// An election ticked past its time to live expires
 	auto expired = std::make_shared<nano::election> (node.active.host, nano::dev::genesis, nano::election_behavior::priority, /* bucket */ 0);
-	ASSERT_TRUE (expired->tick (std::chrono::steady_clock::now () + 10min).cleanup);
+	ASSERT_TRUE (expired->tick (node.active.snapshot (), std::chrono::steady_clock::now () + 10min).cleanup);
 	ASSERT_TRUE (expired->failed ());
 	ASSERT_FALSE (expired->voting_for ());
 }
@@ -1144,12 +1162,12 @@ std::shared_ptr<nano::block> make_unchecked_fork ()
 }
 
 /*
- * An election needs no node, only a host. This one runs on a host of the test's own where a single final vote reaches quorum.
+ * An election needs no node, only a host and the weights it is ticked with. This one runs on a host of the test's own, with weights where a single final vote reaches quorum.
  * The host receives the confirmation as the core reported it, and the election adds the wall-clock time of its end to the status it reports itself.
  */
 TEST (election, host_receives_confirmation)
 {
-	// A host where every representative weighs more than the quorum delta, recording what the election asks for
+	// A host of a voting node that records what the election asks for
 	nano::logger logger;
 	nano::stats stats{ logger };
 	std::deque<nano::election_effects> performed;
@@ -1158,8 +1176,6 @@ TEST (election, host_receives_confirmation)
 		.stats = stats,
 		.logger = logger,
 		.queries = {
-		.weight_query = [] (std::span<nano::account const>, std::span<nano::uint128_t> weights) { std::ranges::fill (weights, nano::uint128_t{ 100 }); },
-		.quorum_delta_query = [] () { return nano::uint128_t{ 67 }; },
 		.voting_query = [] () { return true; },
 		},
 		.cached_tally_query = [] (nano::block_hash const &) { return nano::uint128_t{ 0 }; },
@@ -1167,9 +1183,16 @@ TEST (election, host_receives_confirmation)
 	};
 	auto election = std::make_shared<nano::election> (host, nano::dev::genesis, nano::election_behavior::priority);
 
-	// One final vote confirms
+	// One final vote is recorded, which asks for nothing yet
 	auto const before = std::chrono::system_clock::now ();
-	ASSERT_EQ (nano::vote_code::vote, election->vote (nano::keypair{}.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
+	nano::keypair representative;
+	ASSERT_EQ (nano::vote_code::vote, election->vote (representative.pub, nano::vote::timestamp_final, nano::dev::genesis->hash (), nano::vote_source::live));
+	ASSERT_FALSE (election->confirmed ());
+	ASSERT_TRUE (performed.empty ());
+
+	// A tick with weights where that representative outweighs the quorum delta confirms
+	nano::weight_snapshot const weights{ .time = std::chrono::steady_clock::now (), .weights = { { representative.pub, 100 } }, .delta = 67 };
+	election->tick (weights, std::chrono::steady_clock::now ());
 	ASSERT_TRUE (election->confirmed ());
 
 	// The host got one set of effects: the final vote of this node, the winner to process and the confirmation
@@ -1208,8 +1231,6 @@ TEST (election, publish_cancelled_during_cached_tally_lookup)
 		.stats = stats,
 		.logger = logger,
 		.queries = {
-		.weight_query = [] (std::span<nano::account const>, std::span<nano::uint128_t>) {},
-		.quorum_delta_query = [] () { return nano::uint128_t{ 67 }; },
 		.voting_query = [] () { return false; },
 		},
 		.cached_tally_query = [&] (nano::block_hash const &) {

@@ -112,8 +112,6 @@ struct node_state final
 	bool quorum_seen{ false };
 	// Blocks the node's elections asked a final vote for, one bit per block
 	uint32_t asked_final{ 0 };
-	// Re-evaluations so far, each needs a timestamp of its own
-	uint64_t refreshes{ 0 };
 	// Times the node restarted its election because the network was stuck
 	unsigned restarts{ 0 };
 
@@ -197,17 +195,11 @@ public:
 		// Elections end only through the expire step
 		constants.time_to_live = std::chrono::hours{ 24 * 365 };
 
-		// Every election reads the weights of the node that is being stepped
+		// The honest voters vote, the observers only watch
 		queries.reserve (node_count);
 		for (size_t node = 0; node < node_count; ++node)
 		{
 			queries.push_back ({
-			.weight_query = [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> result) {
-				for (size_t index = 0; index < reps.size (); ++index)
-				{
-					result[index] = weight (*current, voter_of (reps[index]));
-				} },
-			.quorum_delta_query = [this] () { return config.quorum_delta; },
 			.voting_query = [this, node] () { return node < honest; },
 			});
 		}
@@ -419,7 +411,6 @@ public: // States and steps
 		auto fresh = std::make_shared<node_state> (*before);
 		auto & node = *fresh;
 		auto const index = taken.node;
-		current = &node;
 
 		// A tick always lets time pass; anything else does too unless votes are meant to bunch up
 		if (!config.throttle || taken.kind == step_kind::tick)
@@ -480,7 +471,6 @@ public: // States and steps
 		}
 
 		node.id = identify (node);
-		current = nullptr;
 		out.node = std::move (fresh);
 
 		return memo.emplace (key, std::move (out)).first->second;
@@ -851,7 +841,7 @@ private: // What a node does
 		});
 		if (!cached)
 		{
-			perform (out, node, index, election.transition_active (node.now), /* counted */ false);
+			perform (out, node, index, election.transition_active (node.now));
 		}
 
 		// Forks seen earlier are published at once
@@ -866,7 +856,7 @@ private: // What a node does
 		}
 
 		// The node's vote is asked for
-		perform (out, node, index, election.broadcast_vote (node.now), /* counted */ false);
+		perform (out, node, index, election.broadcast_vote (node.now));
 
 		// The cached votes follow block by block, in the order the scenario sets
 		if (!config.forks_first)
@@ -903,7 +893,7 @@ private: // What a node does
 		}
 
 		auto const result = election.publish (blocks[block], cached, node.now);
-		perform (out, node, index, result.effects, /* counted */ true);
+		perform (out, node, index, result.effects);
 
 		return result.outcome == nano::election_ballot::insert_outcome::inserted || result.outcome == nano::election_ballot::insert_outcome::replaced;
 	}
@@ -942,7 +932,7 @@ private: // What a node does
 		{
 			auto const result = node.election.value ().vote (accounts[voter], timestamp, blocks[block]->hash (), source, tier, node.now);
 			code = result.code;
-			perform (out, node, index, result.effects, /* counted */ true);
+			perform (out, node, index, result.effects);
 		}
 
 		// Votes of this voter that rank below a counted one would only be replays here
@@ -972,7 +962,7 @@ private: // What a node does
 	}
 
 	// Carries out what the election asked for, the way the node's active elections do
-	void perform (step_result & out, node_state & node, size_t index, nano::election_effects const & effects, bool counted)
+	void perform (step_result & out, node_state & node, size_t index, nano::election_effects const & effects)
 	{
 		if (effects.connect)
 		{
@@ -1000,7 +990,9 @@ private: // What a node does
 			if (final)
 			{
 				node.asked_final |= mask (block);
-				node.quorum_seen = node.quorum_seen || counted;
+
+				// Only a tally that found quorum makes the election's vote final
+				node.quorum_seen = true;
 			}
 
 			// A request the vote generator would only drop is not queued
@@ -1138,15 +1130,16 @@ private: // What a node does
 		cement (node);
 	}
 
-	// Time passes: the election is ticked, and a repeat of some recorded vote reaches it
+	// Time passes: the election is ticked, which tallies the votes and blocks it recorded since the last tick
 	void tick (step_result & out, node_state & node, size_t index)
 	{
 		auto & election = node.election.value ();
+		auto const weights = snapshot (node);
 
 		// A tick that changed the state is followed by another at once
 		for (size_t round = 0; round < 3; ++round)
 		{
-			auto const result = election.tick (node.now);
+			auto const result = election.tick (weights, node.now);
 			auto const winner = election.ballot ().winner ()->hash ();
 			if (result.actions.request_votes)
 			{
@@ -1161,20 +1154,12 @@ private: // What a node does
 			{
 				election.broadcast_sent (winner, node.now);
 			}
-			perform (out, node, index, result.effects, /* counted */ false);
+			perform (out, node, index, result.effects);
 
 			if (!result.effects.changed)
 			{
 				break;
 			}
-		}
-
-		// A voter without weight stands in for the repeated votes that keep reaching a live election: counted, it re-evaluates the quorum and changes no tally
-		if (!election.sealed ())
-		{
-			auto const timestamp = nano::vote::timestamp_min * ++node.refreshes;
-			auto const result = election.vote (nano::account{ accounts.size () + 1 }, timestamp, election.ballot ().winner ()->hash (), nano::vote_source::live, nano::rep_tier::tier_3, node.now);
-			perform (out, node, index, result.effects, /* counted */ true);
 		}
 	}
 
@@ -1274,6 +1259,17 @@ private: // Helpers
 			}
 		}
 		return nano::vote::timestamp_min * rank;
+	}
+
+	// The weights and the quorum threshold a node tallies with, as its ledger has them at this moment
+	nano::weight_snapshot snapshot (node_state const & node) const
+	{
+		nano::weight_snapshot result{ .time = node.now, .delta = config.quorum_delta };
+		for (size_t voter = 0; voter < accounts.size (); ++voter)
+		{
+			result.weights.emplace (accounts[voter], weight (node, voter));
+		}
+		return result;
 	}
 
 	nano::uint128_t weight (node_state const & node, size_t voter) const
@@ -1481,10 +1477,9 @@ private: // Helpers
 		return {};
 	}
 
-	// A node in one line: its ledger block, its election's winner and tally, and its final vote
+	// A node in one line: its ledger block, its election's winner and last tally, and its final vote
 	std::string summary (node_state const & node, size_t index)
 	{
-		current = &node;
 		std::ostringstream out;
 		out << node_name (index) << ": ledger " << block_name (node.ledger);
 
@@ -1514,7 +1509,6 @@ private: // Helpers
 			out << ", final vote for " << block_name (node.final_record) << " on record";
 		}
 
-		current = nullptr;
 		return out.str ();
 	}
 
@@ -1531,8 +1525,6 @@ private:
 	std::vector<nano::election_queries> queries;
 	// Weight of all voters, the stake a voter's tier is measured against
 	nano::uint128_t online{ 0 };
-	// The node a step is being applied to, the one whose weights the elections read
-	node_state const * current{ nullptr };
 	// Steps already worked out, by the node they happened at and the step
 	std::unordered_map<digest, step_result, digest_hash> memo;
 };

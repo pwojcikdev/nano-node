@@ -71,11 +71,12 @@ struct election_scenario final
  * A network of nodes that decide one contested root, built around the real nano::election_core.
  * Around each election sits what a node does with the election's effects, reduced to the rules that matter for consensus:
  * - a vote reaches the election only for a block it is routed for, the others wait in the vote cache until their block joins
+ * - an election only records the votes and blocks that reach it, its next tick tallies them against the weights the node's ledger has at that moment
  * - the vote generator votes only for the block the ledger holds, keeps the node's final vote for good and answers every later request with it
  * - a winner change is forced into the ledger, a cemented block stays
  * - an election starts on the ledger block, hears of the cached forks, asks for the node's vote and then gets the cached votes one by one
  * - a voter that an election asks for its vote answers with the final vote it gave, or with one for the block it cemented
- * Time moves in steps of one vote broadcast interval, so every tick finds the node's vote due and stands in for the repeated votes that keep reaching a live election.
+ * Time moves in steps of one vote broadcast interval, so every tick finds the node's vote due.
  * The network enumerates the steps a state allows and applies them to copies, which lets it visit every interleaving of a scenario or walk random ones.
  */
 class election_network final
@@ -88,7 +89,7 @@ public:
 		normal_vote, // A node's vote generator handles the non-final vote its election asked for
 		final_vote, // A node's vote generator handles the final vote its election asked for
 		force, // A node's block processor puts the winner its election moved to into the ledger
-		tick, // Time passes at a node: its election is ticked and re-evaluated
+		tick, // Time passes at a node: its election is ticked, which tallies what it recorded since the last tick
 		expire, // A node's election ends undecided and starts again
 		outside, // A voter outside the network hands a node one of its votes
 		shift, // A node processes a block that moves weight

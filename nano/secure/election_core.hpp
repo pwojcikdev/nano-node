@@ -100,15 +100,9 @@ enum class election_state
 std::string_view to_string (election_state);
 nano::stat::detail to_stat_detail (election_state);
 
-/** What an election reads from its surroundings while it decides */
+/** What an election reads from its surroundings while it decides; weights and the quorum threshold come with the snapshot of each tick */
 struct election_queries final
 {
-	// Writes the weight of each given representative, all read from one consistent snapshot
-	nano::election_ballot::weight_fn weight_query;
-
-	// Vote weight a winner needs, derived from the online stake
-	std::function<nano::uint128_t ()> quorum_delta_query;
-
 	// Whether this node casts votes
 	std::function<bool ()> voting_query;
 };
@@ -117,7 +111,7 @@ struct election_queries final
 struct election_vote_result final
 {
 	nano::vote_code code; // What became of the vote
-	nano::election_effects effects; // What the election asks for, nothing unless the vote was counted
+	nano::election_effects effects; // What the election asks for, the vote is not tallied before the next tick
 };
 
 /** What a published block led to */
@@ -136,7 +130,8 @@ struct election_tick_result final
 
 /**
  * The state machine of a single election: its lifecycle, its ballot, the pacing of what it sends and the vote this node casts in it.
- * Holds no lock, reads no clock and reaches no other component: time is passed in, weights and the quorum threshold come from the injected queries, and every event returns what the election asks for instead of acting on it.
+ * Holds no lock, reads no clock and reaches no other component: time is passed in, weights and the quorum threshold come with the snapshot of each tick, and every event returns what the election asks for instead of acting on it.
+ * Votes and blocks are only recorded as they arrive; the tick tallies them, so however many votes a round brings the election weighs them once, all against one snapshot.
  * A sequence of events is therefore fully determined by its inputs, so votes, blocks, ticks and transitions can be played against it in any order and at any time.
  * Locking and carrying out the effects are the responsibility of the owning election.
  *
@@ -144,7 +139,7 @@ struct election_tick_result final
  * - A sealed election, one that confirmed, expired or was cancelled, never changes its ballot, its winner or its last round again.
  * - An election confirms at most once, and reports the confirmation in the effects of the event that caused it.
  * - An election sealed without a decision asks for no vote from then on.
- * - An election past its time to live expires in the first event that finds it so, before that event tallies, so no tally counts votes older than that.
+ * - An election past its time to live expires in the first event that finds it so, before a tick tallies, so no tally counts votes older than that.
  */
 class election_core final
 {
@@ -153,16 +148,16 @@ public:
 	election_core (std::shared_ptr<nano::block> const & block, nano::election_behavior, nano::election_constants const &, nano::election_queries const &, std::chrono::steady_clock::time_point now);
 
 public: // Events
-	// Record a representative's vote and re-tally; the cooldown that throttles non-final votes is set by the representative's tier
+	// Record a representative's vote for the next tick to tally; the cooldown that throttles non-final votes is set by the representative's tier
 	// A sealed election records nothing and answers late once confirmed, indeterminate otherwise
 	nano::election_vote_result vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const &, nano::vote_source, nano::rep_tier, std::chrono::steady_clock::time_point now);
 
-	// Submit a competing fork block and re-tally if it was admitted
+	// Submit a competing fork block for the next tick to tally
 	// `cached_tally` is vote weight observed for the block outside the election, which only a full ballot weighs
 	nano::election_publish_result publish (std::shared_ptr<nano::block> const &, nano::uint128_t cached_tally, std::chrono::steady_clock::time_point now);
 
-	// Advance the state machine: leave the passive state, pace the vote and the outbound actions, expire
-	nano::election_tick_result tick (std::chrono::steady_clock::time_point now);
+	// Advance the state machine: expire, tally the recorded votes against the snapshot and decide, leave the passive state, pace the vote and the outbound actions
+	nano::election_tick_result tick (nano::weight_snapshot const &, std::chrono::steady_clock::time_point now);
 
 	// Ask for a vote for the current winner if one is due
 	nano::election_effects broadcast_vote (std::chrono::steady_clock::time_point now);
@@ -218,16 +213,18 @@ private:
 	// Expire a live election that outlived its time to live, called by every event before it tallies
 	void expire_if_overdue (nano::election_effects &, std::chrono::steady_clock::time_point now);
 
-	// Retally the ballot against the current quorum threshold and report a winner switch
-	nano::election_ballot::round evaluate (nano::election_effects &);
-	// Confirm the current winner once final vote quorum is met
-	void confirm_if_quorum (nano::election_effects &, std::chrono::steady_clock::time_point now);
+	// Tally the ballot against the snapshot and report a winner switch
+	nano::election_ballot::round evaluate (nano::weight_snapshot const &, nano::election_effects &);
+	// Tally a live election, cast the final vote at the first quorum and confirm the winner once final vote quorum is met
+	void confirm_if_quorum (nano::weight_snapshot const &, bool voting, nano::election_effects &, std::chrono::steady_clock::time_point now);
 	// Transition into the confirmed state and report the confirmation, a sealed election stays as it is
 	void confirm_once (nano::election_effects &, std::chrono::steady_clock::time_point now);
 	// Ask for a vote for the current winner if one is due, final if reached quorum or already confirmed
-	void vote_if_due (nano::election_effects &, std::chrono::steady_clock::time_point now);
+	void vote_if_due (bool voting, nano::election_effects &, std::chrono::steady_clock::time_point now);
 	// The vote the election stands for whether or not this node votes: its winner, final once it reached quorum or confirmed
 	nano::vote_intent intent () const;
+	// The vote the election casts given whether the node votes, nothing once it ended without a decision
+	std::optional<nano::vote_intent> vote_for (bool voting) const;
 
 	// Snapshot for vote solicitation and winner broadcasts
 	nano::election_snapshot snapshot () const;

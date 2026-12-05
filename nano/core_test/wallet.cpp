@@ -1341,7 +1341,6 @@ TEST (wallet, receive_pruned)
 {
 	nano::test::system system;
 	nano::node_flags node_flags;
-	node_flags.disable_request_loop = true;
 	auto & node1 = *system.add_node (node_flags);
 	node_flags.enable_pruning = true;
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning

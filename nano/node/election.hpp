@@ -48,8 +48,8 @@ class election final : public std::enable_shared_from_this<election>
 	nano::id_t const id{ nano::next_id () }; // Track individual objects when tracing
 
 public: // State transitions
-	// Advance the election state machine and return the outbound actions that are due
-	nano::election_actions tick (std::chrono::steady_clock::time_point now);
+	// Advance the election state machine: tally the recorded votes against the snapshot and return the outbound actions that are due
+	nano::election_actions tick (nano::weight_snapshot const &, std::chrono::steady_clock::time_point now);
 
 	// Broadcast a vote for the current winner via the vote generator, if one is due
 	void broadcast_vote ();
@@ -96,8 +96,7 @@ public: // Interface
 	std::shared_ptr<nano::block> find (nano::block_hash const &) const;
 
 	/*
-	 * Process vote. Internally uses cooldown to throttle non-final votes, set by the representative's tier
-	 * If the election reaches consensus, it will be confirmed
+	 * Record a vote for the next tick to tally. Internally uses cooldown to throttle non-final votes, set by the representative's tier
 	 */
 	nano::vote_code vote (nano::account const & representative, uint64_t timestamp, nano::block_hash const & block_hash, nano::vote_source, nano::rep_tier = nano::rep_tier::none);
 

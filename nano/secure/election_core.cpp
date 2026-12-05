@@ -29,7 +29,7 @@ nano::election_core::election_core (std::shared_ptr<nano::block> const & block_a
 	state_start_m{ now },
 	behavior_m{ behavior_a },
 	pacing{ constants_a },
-	ballot_m{ block_a, queries_a.weight_query },
+	ballot_m{ block_a },
 	last_round{ .winner = block_a }
 {
 }
@@ -79,9 +79,6 @@ nano::election_vote_result nano::election_core::vote (nano::account const & repr
 	{
 		result.effects.disconnect = previous_vote->hash;
 	}
-
-	// Re-evaluate quorum with the newly recorded vote
-	confirm_if_quorum (result.effects, now);
 
 	return result;
 }
@@ -136,20 +133,23 @@ nano::election_publish_result nano::election_core::publish (std::shared_ptr<nano
 		}
 	}
 
-	// The block may be admitted with retained weight already behind it, enough to decide the election, so re-evaluate immediately
-	confirm_if_quorum (result.effects, now);
-
 	return result;
 }
 
-nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock::time_point now)
+nano::election_tick_result nano::election_core::tick (nano::weight_snapshot const & weights, std::chrono::steady_clock::time_point now)
 {
 	nano::election_tick_result result;
 	auto & actions = result.actions;
 	auto & effects = result.effects;
 
+	// Whether the node votes is read once, so every vote this tick asks for rests on the same answer
+	bool const voting = queries.voting_query ();
+
 	// An overdue election ends before it tallies again
 	expire_if_overdue (effects, now);
+
+	// Weigh what the votes and blocks recorded since the last tick amount to
+	confirm_if_quorum (weights, voting, effects, now);
 
 	switch (state_m)
 	{
@@ -163,7 +163,7 @@ nano::election_tick_result nano::election_core::tick (std::chrono::steady_clock:
 		break;
 		case nano::election_state::active:
 		{
-			vote_if_due (effects, now);
+			vote_if_due (voting, effects, now);
 			actions.flood_block = pacing.due_flood (ballot_m.winner ()->hash (), now);
 			actions.broadcast_block = pacing.due_broadcast (ballot_m.winner ()->hash (), now);
 			actions.request_votes = pacing.due_request (now);
@@ -196,10 +196,10 @@ nano::election_effects nano::election_core::broadcast_vote (std::chrono::steady_
 {
 	nano::election_effects effects;
 
-	// An overdue election ends before it tallies again
+	// An overdue election ends before it votes again
 	expire_if_overdue (effects, now);
 
-	vote_if_due (effects, now);
+	vote_if_due (queries.voting_query (), effects, now);
 
 	return effects;
 }
@@ -280,8 +280,13 @@ bool nano::election_core::sealed () const
 
 std::optional<nano::vote_intent> nano::election_core::voting_for () const
 {
+	return vote_for (queries.voting_query ());
+}
+
+std::optional<nano::vote_intent> nano::election_core::vote_for (bool voting) const
+{
 	// Without a voting representative the node casts no vote
-	if (!queries.voting_query ())
+	if (!voting)
 	{
 		return std::nullopt;
 	}
@@ -313,16 +318,13 @@ nano::election_status nano::election_core::status () const
 
 nano::election_extended_status nano::election_core::extended_status () const
 {
-	// Vote and block weights come from one weight query, so a voter breakdown always adds up to its block's weight
-	auto votes = ballot_m.votes_with_weight ();
-	auto weights = ballot_m.weights (votes);
-
+	// Vote and block weights are both those of the last tally, so a voter breakdown always adds up to its block's weight
 	return {
 		.behavior = behavior_m,
 		.status = status (),
-		.votes = std::move (votes),
+		.votes = ballot_m.votes_with_weight (),
 		.blocks = ballot_m.blocks (),
-		.weights = std::move (weights),
+		.weights = ballot_m.weights (),
 	};
 }
 
@@ -392,17 +394,11 @@ void nano::election_core::expire_if_overdue (nano::election_effects & effects, s
 	}
 }
 
-nano::election_ballot::round nano::election_core::evaluate (nano::election_effects & effects)
+nano::election_ballot::round nano::election_core::evaluate (nano::weight_snapshot const & weights, nano::election_effects & effects)
 {
-	// The record of a sealed election is final: report the last evaluated round without re-tallying, the winner never moves once sealed
-	if (sealed ())
-	{
-		return last_round;
-	}
-
 	auto const previous = ballot_m.winner ()->hash ();
 
-	last_round = ballot_m.evaluate (queries.quorum_delta_query ());
+	last_round = ballot_m.evaluate (weights);
 
 	if (last_round.winner->hash () != previous)
 	{
@@ -412,16 +408,22 @@ nano::election_ballot::round nano::election_core::evaluate (nano::election_effec
 	return last_round;
 }
 
-void nano::election_core::confirm_if_quorum (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
+void nano::election_core::confirm_if_quorum (nano::weight_snapshot const & weights, bool voting, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
 {
-	auto const round = evaluate (effects);
+	// The record of a sealed election is final: it is not tallied again, so its last round and its winner stay as they were
+	if (sealed ())
+	{
+		return;
+	}
+
+	auto const round = evaluate (weights, effects);
 	if (round.quorum)
 	{
 		// The first quorum casts this node's final vote at once instead of at the next paced broadcast
 		if (!is_quorum)
 		{
 			is_quorum = true;
-			if (auto const vote = voting_for ())
+			if (auto const vote = vote_for (voting))
 			{
 				++vote_broadcast_count;
 				effects.vote = vote;
@@ -446,10 +448,11 @@ void nano::election_core::confirm_once (nano::election_effects & effects, std::c
 	effects.confirmed = status ();
 }
 
-void nano::election_core::vote_if_due (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
+void nano::election_core::vote_if_due (bool voting, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
 {
 	// Nothing to broadcast while the node does not vote or once the election ended without a decision
-	if (!voting_for ())
+	auto const vote = vote_for (voting);
+	if (!vote)
 	{
 		return;
 	}
@@ -458,14 +461,16 @@ void nano::election_core::vote_if_due (nano::election_effects & effects, std::ch
 		return;
 	}
 
-	// Re-tally a live election so the outgoing vote references the current winner
-	evaluate (effects);
-
 	pacing.vote_sent (now);
 
-	// Whether the node votes was read once, above, so the vote goes out with the winner the re-tally found
+	// A vote the tally of this tick already asked for is the one that was due
+	if (effects.vote)
+	{
+		return;
+	}
+
 	++vote_broadcast_count;
-	effects.vote = intent ();
+	effects.vote = vote;
 }
 
 nano::vote_intent nano::election_core::intent () const

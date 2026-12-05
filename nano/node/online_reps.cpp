@@ -353,9 +353,32 @@ nano::uint128_t nano::online_reps::online () const
 nano::uint128_t nano::online_reps::delta () const
 {
 	nano::lock_guard<nano::mutex> lock{ mutex };
+	return calculate_delta (cached_online);
+}
+
+nano::uint128_t nano::online_reps::delta (nano::rep_weight_map const & weights) const
+{
+	nano::lock_guard<nano::mutex> lock{ mutex };
+
+	// Every online rep is weighed by the given snapshot, a rep it does not hold weighs nothing
+	nano::uint128_t online{ 0 };
+	for (auto const & info : reps)
+	{
+		if (auto const existing = weights.find (info.account); existing != weights.end ())
+		{
+			online += existing->second;
+		}
+	}
+
+	return calculate_delta (online);
+}
+
+nano::uint128_t nano::online_reps::calculate_delta (nano::uint128_t const & online) const
+{
+	debug_assert (!mutex.try_lock ());
 
 	// Using a larger container to ensure maximum precision
-	auto weight = static_cast<nano::uint256_t> (std::max ({ cached_online, cached_trended, config.online_weight_minimum.number () }));
+	auto weight = static_cast<nano::uint256_t> (std::max ({ online, cached_trended, config.online_weight_minimum.number () }));
 	auto const quorum = config.network_params.election.quorum_percent;
 	auto delta = ((weight * quorum) / 100).convert_to<nano::uint128_t> ();
 	release_assert (delta >= config.online_weight_minimum.number () / 100 * quorum);

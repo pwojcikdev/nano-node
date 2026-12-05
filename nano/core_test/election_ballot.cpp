@@ -11,7 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
-#include <span>
+#include <limits>
 #include <unordered_map>
 #include <vector>
 
@@ -21,28 +21,15 @@ namespace
 {
 std::chrono::steady_clock::time_point constexpr epoch{};
 
-// Representative weights for one test, injected into the ballot as its weight query
-// Records every query so tests can check that a tally reads all its reps with a single call
+// Representative weights for one test, handed to the ballot as the snapshot of an evaluation
 struct test_reps
 {
 	nano::rep_weight_map weights;
-	size_t queries{ 0 }; // Number of weight queries made so far
-	std::vector<nano::account> last_query; // Reps requested by the latest query
 
-	// Reps without a registered weight leave their slot alone, exercising the ballot's missing-rep handling
-	nano::election_ballot::weight_fn query ()
+	// The weights with the given quorum threshold, taken late enough to count every vote recorded so far
+	nano::weight_snapshot snapshot (nano::uint128_t delta) const
 	{
-		return [this] (std::span<nano::account const> reps, std::span<nano::uint128_t> result) {
-			++queries;
-			last_query.assign (reps.begin (), reps.end ());
-			for (size_t index = 0; index < reps.size (); ++index)
-			{
-				if (auto existing = weights.find (reps[index]); existing != weights.end ())
-				{
-					result[index] = existing->second;
-				}
-			}
-		};
+		return { .time = std::chrono::steady_clock::time_point::max (), .weights = weights, .delta = delta };
 	}
 
 	nano::account rep (nano::uint128_t weight)
@@ -52,6 +39,12 @@ struct test_reps
 		return key.pub;
 	}
 };
+
+// Weighs the recorded votes and leaves the winner and the leader where they are, no participation reaches this threshold
+void weigh (nano::election_ballot & ballot, test_reps const & reps)
+{
+	(void)ballot.evaluate (reps.snapshot (std::numeric_limits<nano::uint128_t>::max ()));
+}
 
 std::shared_ptr<nano::block> create_block ()
 {
@@ -204,24 +197,19 @@ TEST (calculate_vote_cooldown, tiers)
 TEST (election_ballot_DeathTest, construction_null_initial)
 {
 	test_reps reps;
-	ASSERT_DEATH_IF_SUPPORTED (nano::election_ballot (nullptr, reps.query ()), "initial != nullptr");
-}
-
-TEST (election_ballot_DeathTest, construction_empty_weight_query)
-{
-	ASSERT_DEATH_IF_SUPPORTED (nano::election_ballot (create_block (), nullptr), "weight_query != nullptr");
+	ASSERT_DEATH_IF_SUPPORTED (nano::election_ballot (nullptr), "initial != nullptr");
 }
 
 TEST (election_ballot_DeathTest, construction_zero_capacity)
 {
 	test_reps reps;
-	ASSERT_DEATH_IF_SUPPORTED (nano::election_ballot (create_block (), reps.query (), 0), "max_blocks > 0");
+	ASSERT_DEATH_IF_SUPPORTED (nano::election_ballot (create_block (), 0), "max_blocks > 0");
 }
 
 TEST (election_ballot_DeathTest, insert_null_block)
 {
 	test_reps reps;
-	nano::election_ballot ballot{ create_block (), reps.query () };
+	nano::election_ballot ballot{ create_block () };
 	ASSERT_DEATH_IF_SUPPORTED (ballot.insert (nullptr), "block != nullptr");
 }
 
@@ -233,7 +221,7 @@ TEST (election_ballot, construction)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// The initial block is immediately the winner and retrievable through the block queries
 	ASSERT_EQ (initial, ballot.winner ());
@@ -258,10 +246,10 @@ TEST (election_ballot, evaluate_no_votes)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// The threshold value is irrelevant, without votes nothing can reach it
-	auto round = ballot.evaluate (10);
+	auto round = ballot.evaluate (reps.snapshot (10));
 	ASSERT_TRUE (ballot.tally ().empty ());
 	ASSERT_EQ (initial, round.winner);
 	ASSERT_EQ (0, round.winner_weight);
@@ -279,7 +267,7 @@ TEST (election_ballot, vote_recorded)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// A vote with the minimum timestamp arrives at epoch + 1s
@@ -302,7 +290,7 @@ TEST (election_ballot, vote_replay_lower_timestamp)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// Record timestamp 2 first, then replay the older timestamp 1
@@ -326,7 +314,7 @@ TEST (election_ballot, vote_equal_timestamp_tiebreak_by_hash)
 	auto & low = blocks[0];
 	auto & mid = blocks[1];
 	auto & high = blocks[2];
-	nano::election_ballot ballot{ mid, reps.query () };
+	nano::election_ballot ballot{ mid };
 	auto rep = reps.rep (10);
 
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep, nano::vote::timestamp_min, mid->hash (), 0s, epoch));
@@ -346,7 +334,7 @@ TEST (election_ballot, vote_cooldown_window)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// The first vote at epoch opens a 10s cooldown window
@@ -369,7 +357,7 @@ TEST (election_ballot, vote_cooldown_zero_disables_throttling)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// Three votes at the same instant, each advancing only the timestamp
@@ -386,7 +374,7 @@ TEST (election_ballot, vote_first_final_bypasses_cooldown)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// A normal vote opens a 10s cooldown window
@@ -408,7 +396,7 @@ TEST (election_ballot, vote_final_replacing_final_respects_cooldown)
 	auto blocks = create_blocks_hash_ordered (2);
 	auto & low = blocks[0];
 	auto & high = blocks[1];
-	nano::election_ballot ballot{ low, reps.query () };
+	nano::election_ballot ballot{ low };
 	auto rep = reps.rep (10);
 
 	// The rep final-votes the lower-hash block first, opening a 10s cooldown window
@@ -432,7 +420,7 @@ TEST (election_ballot, vote_unheld_hash_recorded_not_tallied)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 	auto unheld = nano::test::random_hash ();
 
@@ -442,12 +430,12 @@ TEST (election_ballot, vote_unheld_hash_recorded_not_tallied)
 	ASSERT_TRUE (ballot.tally ().empty ());
 
 	// Total recorded vote weight 10 is below threshold 15, so neither slot moves
-	auto round_gated = ballot.evaluate (15);
+	auto round_gated = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (initial, round_gated.winner);
 	ASSERT_EQ (initial->hash (), ballot.leader ());
 
 	// Lowering the threshold to 5 lets the unheld weight take the leader slot, while the winner has no held rival to move to
-	auto round = ballot.evaluate (5);
+	auto round = ballot.evaluate (reps.snapshot (5));
 	ASSERT_EQ (0, total_weight (ballot));
 	ASSERT_EQ (initial, round.winner);
 	ASSERT_EQ (unheld, ballot.leader ());
@@ -466,7 +454,7 @@ TEST (election_ballot, vote_before_block)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto rep = reps.rep (10);
 
 	// The vote arrives before its block, while the hash is unheld the weight stays out of the tally
@@ -475,7 +463,7 @@ TEST (election_ballot, vote_before_block)
 
 	// Inserting the block makes the parked weight count: 10 passes the threshold of 5 and flips the winner
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
-	auto round = ballot.evaluate (5);
+	auto round = ballot.evaluate (reps.snapshot (5));
 	ASSERT_EQ (10, total_weight (ballot));
 	ASSERT_EQ (fork, round.winner);
 }
@@ -505,7 +493,7 @@ TEST (election_ballot, insert_updates_existing_block)
 	ASSERT_EQ (initial->hash (), duplicate->hash ());
 	ASSERT_NE (initial, duplicate);
 
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	auto result = ballot.insert (duplicate);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::updated, result.outcome);
 	ASSERT_EQ (nullptr, result.evicted);
@@ -524,7 +512,7 @@ TEST (election_ballot, insert_rejected_when_full)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 3 };
+	nano::election_ballot ballot{ initial, 3 };
 
 	// Capacity 3: the initial block plus two forks fill the ballot
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (create_block ()).outcome);
@@ -550,13 +538,14 @@ TEST (election_ballot, insert_replaces_weakest)
 	auto initial = create_block ();
 	auto fork_strong = create_block ();
 	auto fork_weak = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 3 };
+	nano::election_ballot ballot{ initial, 3 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork_strong).outcome);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork_weak).outcome);
 
 	// Tallied weights: fork_strong 5, fork_weak 3, the winner remains unvoted
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork_strong->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (3), nano::vote::timestamp_min, fork_weak->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Cached weight 4 beats the weakest fork (3) and takes exactly its place, the stronger fork (5) is untouched
 	auto incoming = create_block ();
@@ -577,11 +566,12 @@ TEST (election_ballot, insert_replace_requires_strictly_more_weight)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 
 	// The sole non-winner fork holds 5 tallied weight
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Equal backing weight is not enough, only strictly more evicts
 	ASSERT_EQ (nano::election_ballot::insert_outcome::rejected, ballot.insert (create_block (), 5).outcome);
@@ -599,9 +589,10 @@ TEST (election_ballot, insert_never_evicts_winner)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Cached weight 100 dwarfs everything held, yet the unvoted winner survives and the 5-weight fork goes
 	auto result = ballot.insert (create_block (), 100);
@@ -619,7 +610,7 @@ TEST (election_ballot, insert_rejected_when_only_winner_held)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 1 };
+	nano::election_ballot ballot{ initial, 1 };
 
 	// With the winner as the only held block there is nothing that may be evicted
 	ASSERT_EQ (nano::election_ballot::insert_outcome::rejected, ballot.insert (create_block (), 100).outcome);
@@ -637,7 +628,7 @@ TEST (election_ballot, insert_eviction_tie_broken_by_lower_hash)
 	auto forks = create_blocks_hash_ordered (2);
 
 	// Capacity 3 fills up with the winner and two unvoted forks of known hash order
-	nano::election_ballot ballot{ initial, reps.query (), 3 };
+	nano::election_ballot ballot{ initial, 3 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (forks[0]).outcome);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (forks[1]).outcome);
 
@@ -657,12 +648,13 @@ TEST (election_ballot, eviction_keeps_votes)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// The rep backs the only non-winner fork with weight 5 at timestamp 2
 	auto rep = reps.rep (5);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep, nano::vote::timestamp_min * 2, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Cached weight 6 outweighs the fork's 5 and evicts it
 	auto result = ballot.insert (create_block (), 6);
@@ -690,11 +682,12 @@ TEST (election_ballot, insert_readmission_backed_by_retained_votes)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 
 	// The rep backs the only non-winner fork with weight 5
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Cached weight 6 evicts the fork; the eviction leaves the newcomer held without a single recorded vote
 	auto newcomer = create_block ();
@@ -718,14 +711,16 @@ TEST (election_ballot, insert_readmission_requires_strictly_more_weight)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// The newcomer evicts the fork, then gathers the same 5 tallied weight the fork retains
 	auto newcomer = create_block ();
 	ASSERT_EQ (nano::election_ballot::insert_outcome::replaced, ballot.insert (newcomer, 6).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, newcomer->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Retained 5 against held 5: equal weight favors the incumbent
 	ASSERT_EQ (nano::election_ballot::insert_outcome::rejected, ballot.insert (fork).outcome);
@@ -741,14 +736,16 @@ TEST (election_ballot, insert_backing_sources_do_not_add)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// The newcomer evicts the fork and then gathers 9 tallied weight of its own
 	auto newcomer = create_block ();
 	ASSERT_EQ (nano::election_ballot::insert_outcome::replaced, ballot.insert (newcomer, 6).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (9), nano::vote::timestamp_min, newcomer->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Cached 5 plus retained 5 would sum past the 9, but the stronger single source is 5 and the readmission is rejected
 	ASSERT_EQ (nano::election_ballot::insert_outcome::rejected, ballot.insert (fork, 5).outcome);
@@ -765,17 +762,18 @@ TEST (election_ballot, insert_leader_admitted_on_equal_weight)
 	auto & low = blocks[0];
 	auto & mid = blocks[1];
 	auto & high = blocks[2];
-	nano::election_ballot ballot{ low, reps.query (), 2 };
+	nano::election_ballot ballot{ low, 2 };
 
 	// The highest-hash fork gathers 5 weight and is evicted by a 6-backed newcomer
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (high).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, high->hash (), 0s, epoch));
+	weigh (ballot, reps);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::replaced, ballot.insert (mid, 6).outcome);
 
 	// Every candidate carries 5: the evicted fork leads by the hash tie-break, mid takes the winner slot among the held
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, mid->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, low->hash (), 0s, epoch));
-	auto round = ballot.evaluate (15);
+	auto round = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (high->hash (), ballot.leader ());
 	ASSERT_EQ (mid, round.winner);
 
@@ -802,7 +800,7 @@ TEST (election_ballot, has_vote_for)
 	auto hash2 = create_block ()->hash ();
 	auto rep1 = reps.rep (5);
 	auto rep2 = reps.rep (3);
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	ASSERT_FALSE (ballot.has_vote_for (hash1));
 
@@ -835,14 +833,14 @@ TEST (election_ballot, evaluate_winner_gate)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// At threshold 15 one 10-weight vote cannot update either slot, while two such votes can
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (10), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
 
 	// The fork leads the tally, but with too little participation the winner does not move
-	auto round1 = ballot.evaluate (15);
+	auto round1 = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (initial, round1.winner);
 	ASSERT_EQ (initial, ballot.winner ());
 	ASSERT_EQ (0, round1.winner_weight); // The winner itself has no votes
@@ -851,13 +849,13 @@ TEST (election_ballot, evaluate_winner_gate)
 
 	// Enough participation lets the front of the tally take over as winner
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (10), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	auto round2 = ballot.evaluate (15);
+	auto round2 = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (fork, round2.winner);
 	ASSERT_EQ (fork, ballot.winner ());
 	ASSERT_EQ (20, round2.winner_weight);
 
 	// The winner stays with the front of the tally on subsequent evaluations
-	auto round3 = ballot.evaluate (15);
+	auto round3 = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (fork, round3.winner);
 }
 
@@ -870,7 +868,7 @@ TEST (election_ballot, evaluate_gate_counts_all_votes)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// 10 weight backs the held fork and another 10 backs an unknown hash, both participate
@@ -878,7 +876,7 @@ TEST (election_ballot, evaluate_gate_counts_all_votes)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (10), nano::vote::timestamp_min, nano::test::random_hash (), 0s, epoch));
 
 	// The combined participation of 20 passes the threshold of 15 and the held fork takes over as winner
-	auto round = ballot.evaluate (15);
+	auto round = ballot.evaluate (reps.snapshot (15));
 	ASSERT_EQ (10, total_weight (ballot)); // Only the held weight is tallied
 	ASSERT_EQ (fork, round.winner);
 }
@@ -893,18 +891,18 @@ TEST (election_ballot, evaluate_quorum_margin)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// A single 30-weight vote reaches the threshold of 10 and leads unopposed by its full weight
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (30), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	auto round1 = ballot.evaluate (10);
+	auto round1 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round1.winner);
 	ASSERT_TRUE (round1.quorum); // Unopposed winner with weight above the threshold
 
 	// A 25-weight runner-up shrinks the lead to 5, below the threshold of 10, cancelling quorum
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (25), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
-	auto round2 = ballot.evaluate (10);
+	auto round2 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (30, round2.winner_weight);
 	ASSERT_EQ (55, total_weight (ballot));
 	ASSERT_FALSE (round2.quorum);
@@ -918,14 +916,14 @@ TEST (election_ballot, evaluate_quorum_blocked_by_unheld_rival)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// 30 weight backs the held winner, 25 backs a hash this ballot does not hold
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (30), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (25), nano::vote::timestamp_min, nano::test::random_hash (), 0s, epoch));
 
 	// The winner's lead over the unheld rival is 5, below the threshold of 10
-	auto round = ballot.evaluate (10);
+	auto round = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (initial, round.winner);
 	ASSERT_EQ (30, round.winner_weight);
 	ASSERT_FALSE (round.quorum);
@@ -940,25 +938,26 @@ TEST (election_ballot, evaluate_leader_follows_unheld_weight)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query (), 2 };
+	nano::election_ballot ballot{ initial, 2 };
 	ASSERT_EQ (initial->hash (), ballot.leader ()); // Seeded with the initial block, like the winner
 
 	// The fork gathers 5 weight, is evicted by a 6-backed newcomer, then gathers 20 more on top of its retained 5
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+	weigh (ballot, reps);
 	auto newcomer = create_block ();
 	ASSERT_EQ (nano::election_ballot::insert_outcome::replaced, ballot.insert (newcomer, 6).outcome);
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (20), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
 
 	// The evicted fork's 25 leads everything held: the leader diverges to it while the winner stays held
-	auto round1 = ballot.evaluate (10);
+	auto round1 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork->hash (), ballot.leader ());
 	ASSERT_NE (fork->hash (), round1.winner->hash ());
 	ASSERT_FALSE (round1.quorum); // The unheld leader is the heaviest rival, so the held winner cannot have quorum
 
 	// Readmitting the leading block converges winner and leader on it
 	ASSERT_EQ (nano::election_ballot::insert_outcome::replaced, ballot.insert (fork).outcome);
-	auto round2 = ballot.evaluate (10);
+	auto round2 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round2.winner);
 	ASSERT_EQ (fork->hash (), ballot.leader ());
 	ASSERT_EQ (25, round2.winner_weight);
@@ -974,7 +973,7 @@ TEST (election_ballot, evaluate_equal_forks_block_quorum)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// 20 vs 20: the total of 40 reaches the threshold, but the lead between the forks is zero
@@ -982,7 +981,7 @@ TEST (election_ballot, evaluate_equal_forks_block_quorum)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (20), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
 
 	// Both forks stay distinct in the tally and a tie can never reach quorum
-	auto round = ballot.evaluate (10);
+	auto round = ballot.evaluate (reps.snapshot (10));
 	auto tally = ballot.tally ();
 	ASSERT_EQ (2, tally.size ());
 	ASSERT_EQ (40, total_weight (ballot));
@@ -1003,14 +1002,14 @@ TEST (election_ballot, evaluate_final_quorum)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// 8 normal plus 7 final weight back the winner
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (8), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (7), nano::vote::timestamp_final, initial->hash (), 0s, epoch));
 
 	// Winner weight 15 reaches quorum, but the final weight of 7 alone misses the threshold of 10
-	auto round1 = ballot.evaluate (10);
+	auto round1 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (15, round1.winner_weight);
 	ASSERT_EQ (7, round1.final_winner_weight);
 	ASSERT_TRUE (round1.quorum);
@@ -1018,7 +1017,7 @@ TEST (election_ballot, evaluate_final_quorum)
 
 	// 5 more final weight brings the final total to 12, above the threshold
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_final, initial->hash (), 0s, epoch));
-	auto round2 = ballot.evaluate (10);
+	auto round2 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (12, round2.final_winner_weight);
 	ASSERT_TRUE (round2.final_quorum);
 }
@@ -1032,7 +1031,7 @@ TEST (election_ballot, evaluate_final_weight_follows_winner)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// 20 normal weight keeps the initial block winning while 5 final weight sits on the losing fork
@@ -1040,7 +1039,7 @@ TEST (election_ballot, evaluate_final_weight_follows_winner)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_final, fork->hash (), 0s, epoch));
 
 	// Final votes behind a losing fork do not count towards the winner's final weight
-	auto round = ballot.evaluate (10);
+	auto round = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (initial, round.winner);
 	ASSERT_EQ (20, round.winner_weight);
 	ASSERT_EQ (0, round.final_winner_weight);
@@ -1056,19 +1055,19 @@ TEST (election_ballot, evaluate_final_weight_resets_on_winner_switch)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// 7 final weight backs the initial winner, short of the threshold of 10
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (7), nano::vote::timestamp_final, initial->hash (), 0s, epoch));
-	auto round1 = ballot.evaluate (10);
+	auto round1 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (initial, round1.winner);
 	ASSERT_EQ (7, round1.final_winner_weight);
 	ASSERT_FALSE (round1.final_quorum);
 
 	// 20 normal weight moves the winner to the fork, which has no final votes of its own
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (20), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	auto round2 = ballot.evaluate (10);
+	auto round2 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round2.winner);
 	ASSERT_EQ (20, round2.winner_weight);
 	ASSERT_EQ (0, round2.final_winner_weight); // Not the 7 left behind on the initial block
@@ -1076,14 +1075,14 @@ TEST (election_ballot, evaluate_final_weight_resets_on_winner_switch)
 
 	// Final weight the fork collects is counted on its own, not pooled with the 7 behind the initial block
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (5), nano::vote::timestamp_final, fork->hash (), 0s, epoch));
-	auto round3 = ballot.evaluate (10);
+	auto round3 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round3.winner);
 	ASSERT_EQ (5, round3.final_winner_weight);
 	ASSERT_FALSE (round3.final_quorum); // 5 alone is below the threshold, while 5 + 7 would reach it
 
 	// Only the fork's own final weight reaching the threshold confirms it
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (6), nano::vote::timestamp_final, fork->hash (), 0s, epoch));
-	auto round4 = ballot.evaluate (10);
+	auto round4 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round4.winner);
 	ASSERT_EQ (11, round4.final_winner_weight);
 	ASSERT_TRUE (round4.final_quorum);
@@ -1098,19 +1097,19 @@ TEST (election_ballot, evaluate_final_quorum_follows_winner_switch)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// 12 final weight gives the initial block final quorum at a threshold of 10
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (12), nano::vote::timestamp_final, initial->hash (), 0s, epoch));
-	auto round1 = ballot.evaluate (10);
+	auto round1 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (initial, round1.winner);
 	ASSERT_EQ (12, round1.final_winner_weight);
 	ASSERT_TRUE (round1.final_quorum);
 
 	// 20 normal weight moves the winner to the fork; final quorum stays with the displaced block, not with the slot
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (20), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	auto round2 = ballot.evaluate (10);
+	auto round2 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (fork, round2.winner);
 	ASSERT_EQ (20, round2.winner_weight);
 	ASSERT_EQ (0, round2.final_winner_weight);
@@ -1118,7 +1117,7 @@ TEST (election_ballot, evaluate_final_quorum_follows_winner_switch)
 
 	// 10 more normal weight brings the initial block to 22 and the winner slot back with it, so its retained final votes count again
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (10), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
-	auto round3 = ballot.evaluate (10);
+	auto round3 = ballot.evaluate (reps.snapshot (10));
 	ASSERT_EQ (initial, round3.winner);
 	ASSERT_EQ (22, round3.winner_weight);
 	ASSERT_EQ (12, round3.final_winner_weight);
@@ -1134,7 +1133,7 @@ TEST (election_ballot, tally_does_not_advance_winner)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// The fork gathers enough weight to win, but no evaluation has run yet
@@ -1147,7 +1146,7 @@ TEST (election_ballot, tally_does_not_advance_winner)
 	ASSERT_EQ (initial, ballot.winner ());
 
 	// The pending switch happens on the next evaluation
-	ASSERT_EQ (fork, ballot.evaluate (10).winner);
+	ASSERT_EQ (fork, ballot.evaluate (reps.snapshot (10)).winner);
 	ASSERT_EQ (fork, ballot.winner ());
 }
 
@@ -1160,7 +1159,7 @@ TEST (election_ballot, votes_with_weight_ordering)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// Weights 1, 10, 5 and 5 registered and voted in shuffled order
 	auto rep_small = reps.rep (1);
@@ -1172,6 +1171,7 @@ TEST (election_ballot, votes_with_weight_ordering)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep_large, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep_medium, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep_equal1, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
+	weigh (ballot, reps);
 
 	// Expected order: weight 10 first, the two 5-weight reps by account, weight 1 last
 	auto votes = ballot.votes_with_weight ();
@@ -1187,57 +1187,8 @@ TEST (election_ballot, votes_with_weight_ordering)
 }
 
 /*
- * Every tally reads the weights of all voting reps with exactly one weight query, so a tally is one consistent snapshot of the rep weights.
- * Vote recording and insertion into a ballot with room do not consult weights at all; only a full ballot's eviction decision needs a tally.
- */
-TEST (election_ballot, weight_query_single_call_per_tally)
-{
-	test_reps reps;
-	auto blocks = create_blocks_hash_ordered (2);
-	auto initial = blocks[0];
-	auto fork = blocks[1];
-	nano::election_ballot ballot{ initial, reps.query (), 1 };
-
-	auto rep1 = reps.rep (1);
-	auto rep2 = reps.rep (2);
-	auto rep3 = reps.rep (3);
-
-	// Recording votes never queries weights
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep1, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep2, nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep3, nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-	ASSERT_EQ (0, reps.queries);
-
-	// One evaluation is one query naming every voting rep exactly once
-	auto round = ballot.evaluate (100);
-	ASSERT_EQ (1, reps.queries);
-	ASSERT_EQ (3, reps.last_query.size ());
-	std::vector<nano::account> expected{ rep1, rep2, rep3 };
-	std::sort (expected.begin (), expected.end ());
-	std::sort (reps.last_query.begin (), reps.last_query.end ());
-	ASSERT_EQ (expected, reps.last_query);
-	ASSERT_EQ (1, round.winner_weight);
-
-	// The other tally entry points behave the same
-	ASSERT_EQ (1, ballot.tally ().size ());
-	ASSERT_EQ (2, reps.queries);
-	ASSERT_EQ (3, ballot.votes_with_weight ().size ());
-	ASSERT_EQ (3, reps.queries);
-
-	// A full ballot tallies once to pick the eviction candidate and compare the incoming block against it
-	ASSERT_EQ (nano::election_ballot::insert_outcome::rejected, ballot.insert (fork).outcome);
-	ASSERT_EQ (4, reps.queries);
-
-	// Inserting into a ballot with room does not tally
-	nano::election_ballot roomy{ initial, reps.query () };
-	reps.queries = 0;
-	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, roomy.insert (fork).outcome);
-	ASSERT_EQ (0, reps.queries);
-}
-
-/*
  * A tally handles more voters and more voted-for hashes than its scratch space holds on the stack.
- * Every rep votes on one of several forks, still with a single weight query and with every vote counted once.
+ * Every rep votes on one of several forks and every vote is counted once.
  */
 TEST (election_ballot, tally_many_voters_and_hashes)
 {
@@ -1246,7 +1197,7 @@ TEST (election_ballot, tally_many_voters_and_hashes)
 
 	test_reps reps;
 	auto blocks = create_blocks_hash_ordered (fork_count);
-	nano::election_ballot ballot{ blocks[0], reps.query () };
+	nano::election_ballot ballot{ blocks[0] };
 	for (size_t i = 1; i < fork_count; ++i)
 	{
 		ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (blocks[i]).outcome);
@@ -1261,10 +1212,8 @@ TEST (election_ballot, tally_many_voters_and_hashes)
 		expected[n % fork_count] += weight;
 	}
 
-	reps.queries = 0;
+	weigh (ballot, reps);
 	auto const tally = ballot.tally ();
-	ASSERT_EQ (1, reps.queries);
-	ASSERT_EQ (voter_count, reps.last_query.size ());
 	ASSERT_EQ (fork_count, tally.size ());
 	for (auto const & [key, block] : tally)
 	{
@@ -1274,81 +1223,21 @@ TEST (election_ballot, tally_many_voters_and_hashes)
 
 	// The heaviest fork wins once enough weight took part
 	auto const heaviest = std::max_element (expected.begin (), expected.end ()) - expected.begin ();
-	auto const round = ballot.evaluate (1);
+	auto const round = ballot.evaluate (reps.snapshot (1));
 	ASSERT_EQ (blocks[heaviest], round.winner);
 	ASSERT_EQ (expected[heaviest], round.winner_weight);
 	ASSERT_EQ (voter_count, ballot.votes ().size ());
 }
 
 /*
- * A tally is a snapshot: weights read for one tally all come from the same query, so a concurrent weight change is seen fully or not at all.
- * The query below moves the whole weight from one rep to another after every call, simulating a change of representative racing with the tally.
- * Whichever side of the change a tally lands on, the total weight it sees is the same, whereas reading each rep separately could count the moved weight twice or not at all.
- */
-TEST (election_ballot, weight_query_snapshot)
-{
-	nano::keypair rep_source;
-	nano::keypair rep_destination;
-	nano::uint128_t const amount{ 100 };
-
-	bool moved{ false };
-	size_t queries{ 0 };
-	auto query = [&] (std::span<nano::account const> reps, std::span<nano::uint128_t> result) {
-		++queries;
-		for (size_t index = 0; index < reps.size (); ++index)
-		{
-			if (reps[index] == rep_source.pub)
-			{
-				result[index] = moved ? 0 : amount;
-			}
-			if (reps[index] == rep_destination.pub)
-			{
-				result[index] = moved ? amount : 0;
-			}
-		}
-		moved = !moved;
-	};
-
-	auto blocks = create_blocks_hash_ordered (2);
-	auto initial = blocks[0];
-	auto fork = blocks[1];
-	nano::election_ballot ballot{ initial, query };
-	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
-
-	// The two reps back different forks, so a mixed read would show up as a change in the total or in the winner margin
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep_source.pub, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (rep_destination.pub, nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-
-	// Every tally sees the whole weight exactly once, on one side of the move or the other, and the backed fork alternates with it
-	for (size_t i = 0; i < 4; ++i)
-	{
-		auto tally = ballot.tally ();
-		ASSERT_EQ (2, tally.size ());
-		ASSERT_EQ (amount, tally.begin ()->first.weight);
-		ASSERT_EQ (0, std::next (tally.begin ())->first.weight);
-		auto const expected_hash = i % 2 == 0 ? initial->hash () : fork->hash ();
-		ASSERT_EQ (expected_hash, tally.begin ()->first.hash);
-	}
-
-	// The quorum margin reflects one side of the move, never both: the leading fork has the full weight and its rival none
-	auto round = ballot.evaluate (amount);
-	ASSERT_EQ (initial->hash (), round.winner->hash ());
-	ASSERT_EQ (amount, round.winner_weight);
-	ASSERT_TRUE (round.quorum);
-
-	// A per-rep read would have taken two queries per tally; the ballot issued exactly one per tally and one for the evaluation
-	ASSERT_EQ (5, queries);
-}
-
-/*
- * A rep missing from the weight query result counts as zero weight, the same as a rep the ledger does not know.
+ * A rep the snapshot holds no weight for counts as zero weight, the same as a rep the ledger does not know.
  * Its vote is still recorded and still anchors replay and cooldown checks; it just carries no tally weight.
  */
-TEST (election_ballot, weight_query_missing_rep_is_zero)
+TEST (election_ballot, snapshot_missing_rep_is_zero)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	nano::keypair unknown;
 	auto known = reps.rep (5);
@@ -1356,9 +1245,8 @@ TEST (election_ballot, weight_query_missing_rep_is_zero)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (unknown.pub, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (known, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 
-	// The unknown rep was asked for but not answered, and contributes nothing
-	auto round = ballot.evaluate (0);
-	ASSERT_EQ (2, reps.last_query.size ());
+	// The unknown rep contributes nothing
+	auto round = ballot.evaluate (reps.snapshot (0));
 	ASSERT_EQ (5, round.winner_weight);
 	ASSERT_EQ (5, total_weight (ballot));
 
@@ -1375,28 +1263,6 @@ TEST (election_ballot, weight_query_missing_rep_is_zero)
 }
 
 /*
- * Weights are matched to votes by position, which is only sound while the recorded votes stay exactly as they were when the weight query was issued.
- * A query that records a vote on the ballot it is answering breaks that, and the tally must abort rather than count a rep with another rep's weight or read past the weights it asked for.
- */
-TEST (election_ballot_DeathTest, weight_query_records_vote)
-{
-	auto initial = create_block ();
-	nano::keypair voter;
-	nano::keypair intruder;
-
-	nano::election_ballot * target{ nullptr };
-	auto query = [&] (std::span<nano::account const>, std::span<nano::uint128_t>) {
-		target->vote (intruder.pub, nano::vote::timestamp_min, initial->hash (), 0s, epoch);
-	};
-
-	nano::election_ballot ballot{ initial, query };
-	target = &ballot;
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (voter.pub, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
-
-	ASSERT_DEATH_IF_SUPPORTED (ballot.tally (), "votes changed during the weight query");
-}
-
-/*
  * Tally sums are unsigned and would wrap silently, turning the heaviest block into a weightless one.
  * All reps together can never weigh more than the supply, which fits the weight type, so a sum that wraps means the weights are not one snapshot and the ballot aborts instead of deciding on them.
  */
@@ -1404,14 +1270,14 @@ TEST (election_ballot_DeathTest, tally_block_weight_overflow)
 {
 	test_reps reps;
 	auto initial = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 
 	// Two reps of half the weight range each wrap the weight behind the block to exactly zero
 	auto const half = nano::uint128_t{ 1 } << 127;
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (half), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (half), nano::vote::timestamp_min, initial->hash (), 0s, epoch));
 
-	ASSERT_DEATH_IF_SUPPORTED (ballot.tally (), "vote weight behind a block overflowed");
+	ASSERT_DEATH_IF_SUPPORTED (weigh (ballot, reps), "vote weight behind a block overflowed");
 }
 
 /*
@@ -1423,7 +1289,7 @@ TEST (election_ballot_DeathTest, evaluate_total_weight_overflow)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// Half the weight range behind each fork: both block weights are valid, only their sum wraps
@@ -1432,7 +1298,7 @@ TEST (election_ballot_DeathTest, evaluate_total_weight_overflow)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (half), nano::vote::timestamp_min, fork->hash (), 0s, epoch));
 	ASSERT_EQ (2, ballot.tally ().size ());
 
-	ASSERT_DEATH_IF_SUPPORTED ((void)ballot.evaluate (1), "total vote weight overflowed");
+	ASSERT_DEATH_IF_SUPPORTED ((void)ballot.evaluate (reps.snapshot (1)), "total vote weight overflowed");
 }
 
 /*
@@ -1443,7 +1309,7 @@ TEST (election_ballot, block_queries)
 	test_reps reps;
 	auto initial = create_block ();
 	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
+	nano::election_ballot ballot{ initial };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
 
 	// Both held blocks are visible through every block query
@@ -1473,7 +1339,7 @@ TEST (election_ballot, final_votes_follow_tie_broken_winner)
 	auto blocks = create_blocks_hash_ordered (2);
 	auto & low = blocks[0];
 	auto & high = blocks[1];
-	nano::election_ballot ballot{ low, reps.query () };
+	nano::election_ballot ballot{ low };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (high).outcome);
 
 	// Two equal reps commit final votes to opposite forks
@@ -1483,7 +1349,7 @@ TEST (election_ballot, final_votes_follow_tie_broken_winner)
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (on_high, nano::vote::timestamp_final, high->hash (), 0s, epoch));
 
 	// The tie resolves to the higher hash and neither quorum is reached
-	auto round1 = ballot.evaluate (30);
+	auto round1 = ballot.evaluate (reps.snapshot (30));
 	ASSERT_EQ (high, round1.winner);
 	ASSERT_FALSE (round1.quorum);
 	ASSERT_FALSE (round1.final_quorum);
@@ -1493,14 +1359,14 @@ TEST (election_ballot, final_votes_follow_tie_broken_winner)
 	ASSERT_EQ (nano::election_ballot::vote_result::replay, ballot.vote (on_high, nano::vote::timestamp_final, low->hash (), 0s, epoch));
 
 	// With both reps on the winner the election can confirm
-	auto round2 = ballot.evaluate (30);
+	auto round2 = ballot.evaluate (reps.snapshot (30));
 	ASSERT_EQ (high, round2.winner);
 	ASSERT_EQ (40, round2.final_winner_weight);
 	ASSERT_TRUE (round2.final_quorum);
 }
 
 /*
- * weights () reports every held block and every voted-for hash with the total and the final-only weight behind it, all read in one weight query.
+ * weights () reports every held block and every voted-for hash with the total and the final-only weight behind it, as the last evaluation weighed them.
  * A final vote counts into both, a normal vote only into the total, a held block without votes reports zero, and a hash the ballot does not hold is listed with the weight of its votes.
  */
 TEST (election_ballot, weights_per_hash)
@@ -1510,7 +1376,7 @@ TEST (election_ballot, weights_per_hash)
 	auto heavier = create_block ();
 	auto idle = create_block ();
 	auto unheld = create_block ();
-	nano::election_ballot ballot{ lighter, reps.query () };
+	nano::election_ballot ballot{ lighter };
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (heavier).outcome);
 	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (idle).outcome);
 
@@ -1523,10 +1389,9 @@ TEST (election_ballot, weights_per_hash)
 	// A final vote for a block the ballot does not hold
 	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (reps.rep (50), nano::vote::timestamp_final, unheld->hash (), 0s, epoch));
 
-	// One weight query fills both weights of the three held blocks and the unheld hash
-	reps.queries = 0;
+	// One evaluation fills both weights of the three held blocks and the unheld hash
+	weigh (ballot, reps);
 	auto const weights = ballot.weights ();
-	ASSERT_EQ (1, reps.queries);
 	ASSERT_EQ (4, weights.size ());
 
 	// The total counts both kinds of vote, the final weight only the final ones
@@ -1544,55 +1409,9 @@ TEST (election_ballot, weights_per_hash)
 	ASSERT_EQ (50, weights.at (unheld->hash ()).final_weight);
 
 	// The winner is the heaviest held block, despite the heavier unheld hash, with the final weight an evaluation reports
-	auto const round = ballot.evaluate (1);
+	auto const round = ballot.evaluate (reps.snapshot (1));
 	ASSERT_EQ (heavier, round.winner);
 	ASSERT_EQ (weights.at (heavier->hash ()).final_weight, round.final_winner_weight);
-}
-
-/*
- * weights (votes) sums votes that votes_with_weight () already weighed, without another weight query, so a voter breakdown and the block weights built from it always agree.
- * A rep's weight changing after the votes were weighed, as a delegation would, shows up in a fresh weights () but not in the sum of the earlier votes.
- */
-TEST (election_ballot, weights_from_weighed_votes)
-{
-	test_reps reps;
-	auto initial = create_block ();
-	auto fork = create_block ();
-	nano::election_ballot ballot{ initial, reps.query () };
-	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
-
-	// A final vote on the initial block and a normal one on the fork
-	auto const final_rep = reps.rep (10);
-	auto const normal_rep = reps.rep (20);
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (final_rep, nano::vote::timestamp_final, initial->hash (), 0s, epoch));
-	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (normal_rep, nano::vote::timestamp_min, fork->hash (), 0s, epoch));
-
-	// Weigh the votes once, heaviest rep first, each marked final or not
-	auto const votes = ballot.votes_with_weight ();
-	ASSERT_EQ (2, votes.size ());
-	ASSERT_EQ (normal_rep, votes[0].representative);
-	ASSERT_EQ (20, votes[0].weight);
-	ASSERT_FALSE (votes[0].is_final ());
-	ASSERT_EQ (final_rep, votes[1].representative);
-	ASSERT_EQ (10, votes[1].weight);
-	ASSERT_TRUE (votes[1].is_final ());
-
-	// Weight moves to the final voter after the votes were weighed
-	reps.weights[final_rep] = 100;
-
-	// Summing the weighed votes needs no weight query and keeps the weights they were read with
-	reps.queries = 0;
-	auto const summed = ballot.weights (votes);
-	ASSERT_EQ (0, reps.queries);
-	ASSERT_EQ (10, summed.at (initial->hash ()).weight);
-	ASSERT_EQ (10, summed.at (initial->hash ()).final_weight);
-	ASSERT_EQ (20, summed.at (fork->hash ()).weight);
-	ASSERT_EQ (0, summed.at (fork->hash ()).final_weight);
-
-	// A fresh read sees the moved weight
-	auto const fresh = ballot.weights ();
-	ASSERT_EQ (100, fresh.at (initial->hash ()).weight);
-	ASSERT_EQ (100, fresh.at (initial->hash ()).final_weight);
 }
 
 /*
@@ -1656,4 +1475,99 @@ TEST (vote_key, order)
 	nano::vote_key const latest_ordinary{ nano::vote::timestamp_max, nano::block_hash{ 9 } };
 	ASSERT_GT (final_low, latest_ordinary);
 	ASSERT_GT (final_high, final_low);
+}
+
+/*
+ * Weights enter a ballot through evaluate () alone, all of them from the snapshot it is given.
+ * A weight that moves from one rep to another between two snapshots is therefore seen fully or not at all by a tally, never twice and never dropped.
+ * Whatever is read in between, the tally, the per-hash weights and the voter breakdown, shows the last evaluation and agrees with itself.
+ */
+TEST (election_ballot, evaluate_weighs_from_snapshot)
+{
+	test_reps reps;
+	auto blocks = create_blocks_hash_ordered (2);
+	auto initial = blocks[0];
+	auto fork = blocks[1];
+	nano::election_ballot ballot{ initial };
+	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
+
+	// Two reps back different forks, the first one holds all the weight
+	nano::uint128_t const amount{ 100 };
+	auto const source = reps.rep (amount);
+	auto const destination = reps.rep (0);
+	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (source, nano::vote::timestamp_min, initial->hash (), 0s, epoch));
+	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (destination, nano::vote::timestamp_min, fork->hash (), 0s, epoch));
+
+	// Nothing is weighed before the first evaluation
+	ASSERT_EQ (0, total_weight (ballot));
+
+	// The evaluation sees the whole weight behind the initial block
+	auto const before = ballot.evaluate (reps.snapshot (amount));
+	ASSERT_EQ (initial, before.winner);
+	ASSERT_EQ (amount, before.winner_weight);
+	ASSERT_TRUE (before.quorum);
+
+	// The weight moves to the other rep: every report still shows the last evaluation
+	reps.weights[source] = 0;
+	reps.weights[destination] = amount;
+	ASSERT_EQ (amount, ballot.weights ().at (initial->hash ()).weight);
+	ASSERT_EQ (0, ballot.weights ().at (fork->hash ()).weight);
+	ASSERT_EQ (amount, ballot.tally ().begin ()->first.weight);
+	ASSERT_EQ (initial->hash (), ballot.tally ().begin ()->first.hash);
+	auto const votes = ballot.votes_with_weight ();
+	ASSERT_EQ (source, votes[0].representative);
+	ASSERT_EQ (amount, votes[0].weight);
+	ASSERT_EQ (0, votes[1].weight);
+
+	// The next evaluation sees the whole weight behind the fork and nothing left behind the initial block
+	auto const after = ballot.evaluate (reps.snapshot (amount));
+	ASSERT_EQ (fork, after.winner);
+	ASSERT_EQ (amount, after.winner_weight);
+	ASSERT_TRUE (after.quorum);
+	ASSERT_EQ (amount, total_weight (ballot));
+}
+
+/*
+ * A vote is counted by the first snapshot taken after it arrived, an older snapshot leaves it out.
+ * The rep of a vote is observed as online before the vote is recorded, so only a snapshot taken afterwards is sure to count that rep in the stake its threshold derives from.
+ * A rep that was counted before stays counted when its newer vote arrives after the snapshot was taken, with the weight of that snapshot and for the block the newer vote names.
+ */
+TEST (election_ballot, vote_waits_for_newer_snapshot)
+{
+	test_reps reps;
+	auto blocks = create_blocks_hash_ordered (2);
+	auto initial = blocks[0];
+	auto fork = blocks[1];
+	nano::election_ballot ballot{ initial };
+	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, ballot.insert (fork).outcome);
+	auto const early = reps.rep (10);
+	auto const late = reps.rep (20);
+	nano::uint128_t const threshold{ 1000 };
+
+	// One vote arrives before the snapshot is taken and one after
+	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (early, nano::vote::timestamp_min, initial->hash (), 0s, epoch + 1s));
+	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (late, nano::vote::timestamp_min, initial->hash (), 0s, epoch + 3s));
+
+	// The snapshot in between counts only the first
+	nano::weight_snapshot const between{ .time = epoch + 2s, .weights = reps.weights, .delta = threshold };
+	ASSERT_EQ (10, ballot.evaluate (between).winner_weight);
+	ASSERT_EQ (0, ballot.find_vote (late).value ().weight);
+
+	// A snapshot taken at the arrival of the second vote counts both
+	nano::weight_snapshot const at_arrival{ .time = epoch + 3s, .weights = reps.weights, .delta = threshold };
+	ASSERT_EQ (30, ballot.evaluate (at_arrival).winner_weight);
+
+	// The first rep moves to the fork and its weight changes, both after the next snapshot was taken at the time of the last one
+	ASSERT_EQ (nano::election_ballot::vote_result::accepted, ballot.vote (early, nano::vote::timestamp_min * 2, fork->hash (), 0s, epoch + 4s));
+	reps.weights[early] = 15;
+
+	// Until the next evaluation the rep counts for the fork with the weight it was last tallied with
+	ASSERT_EQ (10, ballot.weights ().at (fork->hash ()).weight);
+	ASSERT_EQ (20, ballot.weights ().at (initial->hash ()).weight);
+
+	// A snapshot older than that vote still counts the rep, it was part of the tally before, and weighs it anew
+	nano::weight_snapshot const older{ .time = epoch + 3s, .weights = reps.weights, .delta = threshold };
+	auto const round = ballot.evaluate (older);
+	ASSERT_EQ (20, round.winner_weight);
+	ASSERT_EQ (15, ballot.weights ().at (fork->hash ()).weight);
 }

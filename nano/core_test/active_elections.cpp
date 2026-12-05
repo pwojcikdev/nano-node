@@ -1306,7 +1306,7 @@ TEST (active_elections, confirm_new)
 	ASSERT_TIMELY (5s, node2.ledger.cemented_count () == 2);
 }
 
-// Ensures votes are tallied on election::publish even if no vote is inserted through inactive_votes_cache
+// Ensures votes cached for a fork are tallied once election::publish admitted the fork, here by a tick of the test since the loop that ticks elections is off
 TEST (active_elections, conflicting_block_vote_existing_election)
 {
 	nano::test::system system;
@@ -1344,9 +1344,14 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 	// Block now gets processed
 	ASSERT_EQ (nano::block_status::fork, node.process_local (fork).value ());
 
-	// Election must be confirmed
+	// The fork joins the election and brings its cached vote along
 	auto election (node.active.election (fork->qualified_root ()));
 	ASSERT_NE (nullptr, election);
+	ASSERT_TIMELY (5s, election->contains_block (fork->hash ()));
+	ASSERT_TIMELY_EQ (5s, 1, election->voter_count ());
+
+	// Election must be confirmed by the tick that tallies that vote
+	election->tick (node.active.snapshot (), std::chrono::steady_clock::now ());
 	ASSERT_TIMELY (5s, election->confirmed ());
 }
 
@@ -1602,6 +1607,8 @@ TEST (active_elections, limit_vote_hinted_elections)
 	config.optimistic_scheduler->enable = false;
 	config.active_elections->size = aec_limit;
 	config.active_elections->hinted_limit_percentage = 10; // Should give us a limit of 1 hinted election
+	// Pins the trended weight to the whole supply, so the hinting threshold stays where it is once genesis starts voting
+	config.online_weight_minimum = nano::dev::constants.genesis_amount;
 	auto & node = *system.add_node (config);
 
 	// Setup representatives
