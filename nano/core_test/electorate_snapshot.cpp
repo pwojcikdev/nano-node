@@ -1,5 +1,6 @@
 #include <nano/lib/numbers.hpp>
 #include <nano/secure/electorate_snapshot.hpp>
+#include <nano/secure/network_params.hpp>
 
 #include <gtest/gtest.h>
 
@@ -8,7 +9,12 @@
 
 namespace
 {
-unsigned constexpr quorum_percent{ 67 };
+// A quorum of 67 percent, whatever the constants of a network say
+nano::election_constants const constants{ .quorum_percent = 67 };
+
+// Neither a trended weight nor a minimum, so the quorum derives from the online weight
+nano::uint128_t const no_trend{ 0 };
+nano::uint128_t const no_minimum{ 0 };
 }
 
 /*
@@ -23,7 +29,7 @@ TEST (electorate_snapshot, make_derives_from_copy)
 	nano::rep_weight_map const weights{ { first, 40 }, { second, 30 }, { offline, 20 } };
 	std::vector<nano::account> const online{ first, second };
 
-	auto const electorate = nano::electorate_snapshot::make (weights, online, 0, 0, quorum_percent);
+	auto const electorate = nano::electorate_snapshot::make (weights, online, no_trend, no_minimum, constants);
 
 	// Every weight is kept, online or not
 	ASSERT_EQ (3, electorate.weights.size ());
@@ -41,7 +47,7 @@ TEST (electorate_snapshot, make_derives_from_copy)
 }
 
 /*
- * The quorum derives from the largest of the online weight, the trended weight and the minimum, so a node that sees few representatives online does not confirm on their weight alone.
+ * The quorum of an electorate is the one the constants give for its online weight, the trended weight and the minimum it was made with, whichever of the three is the largest.
  */
 TEST (electorate_snapshot, make_quorum_floors)
 {
@@ -50,20 +56,32 @@ TEST (electorate_snapshot, make_quorum_floors)
 	std::vector<nano::account> const online{ representative };
 
 	// The online weight is the largest
-	auto const by_online = nano::electorate_snapshot::make (weights, online, 50, 10, quorum_percent);
-	ASSERT_EQ (70, by_online.online_weight);
-	ASSERT_EQ (50, by_online.trended);
-	ASSERT_EQ (46, by_online.delta);
+	{
+		nano::uint128_t const trended{ 50 };
+		nano::uint128_t const minimum{ 10 };
+		auto const electorate = nano::electorate_snapshot::make (weights, online, trended, minimum, constants);
+		ASSERT_EQ (70, electorate.online_weight);
+		ASSERT_EQ (50, electorate.trended);
+		ASSERT_EQ (46, electorate.delta);
+	}
 
 	// The trended weight is the largest
-	auto const by_trended = nano::electorate_snapshot::make (weights, online, 100, 10, quorum_percent);
-	ASSERT_EQ (70, by_trended.online_weight);
-	ASSERT_EQ (100, by_trended.trended);
-	ASSERT_EQ (67, by_trended.delta);
+	{
+		nano::uint128_t const trended{ 100 };
+		nano::uint128_t const minimum{ 10 };
+		auto const electorate = nano::electorate_snapshot::make (weights, online, trended, minimum, constants);
+		ASSERT_EQ (70, electorate.online_weight);
+		ASSERT_EQ (100, electorate.trended);
+		ASSERT_EQ (67, electorate.delta);
+	}
 
 	// The minimum is the largest
-	auto const by_minimum = nano::electorate_snapshot::make (weights, online, 100, 200, quorum_percent);
-	ASSERT_EQ (134, by_minimum.delta);
+	{
+		nano::uint128_t const trended{ 100 };
+		nano::uint128_t const minimum{ 200 };
+		auto const electorate = nano::electorate_snapshot::make (weights, online, trended, minimum, constants);
+		ASSERT_EQ (134, electorate.delta);
+	}
 }
 
 /*
@@ -75,7 +93,7 @@ TEST (electorate_snapshot, make_online_counted_once)
 	nano::rep_weight_map const weights{ { representative, 100 } };
 	std::vector<nano::account> const online{ representative, representative };
 
-	auto const electorate = nano::electorate_snapshot::make (weights, online, 0, 0, quorum_percent);
+	auto const electorate = nano::electorate_snapshot::make (weights, online, no_trend, no_minimum, constants);
 
 	ASSERT_EQ (1, electorate.online.size ());
 	ASSERT_EQ (100, electorate.online_weight);
@@ -92,7 +110,7 @@ TEST (electorate_snapshot, make_online_without_weight)
 	nano::rep_weight_map const weights{ { weighted, 100 } };
 	std::vector<nano::account> const online{ weighted, weightless };
 
-	auto const electorate = nano::electorate_snapshot::make (weights, online, 0, 0, quorum_percent);
+	auto const electorate = nano::electorate_snapshot::make (weights, online, no_trend, no_minimum, constants);
 
 	ASSERT_TRUE (electorate.contains (weightless));
 	ASSERT_EQ (0, electorate.weight (weightless));
@@ -100,7 +118,7 @@ TEST (electorate_snapshot, make_online_without_weight)
 }
 
 /*
- * The share is taken with more room than a weight has, so the largest possible weight does not wrap around on the way.
+ * The online weight and the quorum hold up at the largest weight there is.
  */
 TEST (electorate_snapshot, make_largest_weight)
 {
@@ -109,11 +127,11 @@ TEST (electorate_snapshot, make_largest_weight)
 	nano::rep_weight_map const weights{ { representative, largest } };
 	std::vector<nano::account> const online{ representative };
 
-	auto const electorate = nano::electorate_snapshot::make (weights, online, 0, 0, quorum_percent);
+	auto const electorate = nano::electorate_snapshot::make (weights, online, no_trend, no_minimum, constants);
 
-	// A weight this large divided first loses at most 99 to the rounding, which the multiplication cannot make up for
+	// The whole weight counts as online and the quorum is the share of it
 	ASSERT_EQ (largest, electorate.online_weight);
-	ASSERT_GE (electorate.delta, largest / 100 * quorum_percent);
+	ASSERT_EQ (constants.quorum_delta (largest, no_trend, no_minimum), electorate.delta);
 	ASSERT_LT (electorate.delta, largest);
 }
 
@@ -130,7 +148,7 @@ TEST (electorate_snapshot, covers)
 	nano::rep_weight_map const weights{ { online_weighted, 60 }, { offline_weighted, 40 } };
 	std::vector<nano::account> const online{ online_weighted, online_weightless };
 
-	auto const electorate = nano::electorate_snapshot::make (weights, online, 0, 0, quorum_percent);
+	auto const electorate = nano::electorate_snapshot::make (weights, online, no_trend, no_minimum, constants);
 
 	ASSERT_TRUE (electorate.covers (online_weighted));
 	ASSERT_TRUE (electorate.covers (online_weightless));

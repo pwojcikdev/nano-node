@@ -116,6 +116,9 @@ struct election_constants final
 	std::chrono::milliseconds time_to_live_hinted{ 30s }; // Longest a hinted or optimistic election runs without confirming
 	std::chrono::milliseconds online_rep_cutoff{ std::max (time_to_live, time_to_live_hinted) * 2 }; // How long a representative counts as online after a vote of it reached an election, twice the longest election
 	unsigned quorum_percent{ 67 }; // Percent of the online weight that confirms a block
+
+	// Vote weight that confirms a block: the quorum percent, rounded down, of the largest of the online weight, the trended weight and the configured minimum
+	nano::uint128_t quorum_delta (nano::uint128_t const & online, nano::uint128_t const & trended, nano::uint128_t const & minimum) const;
 };
 
 nano::work_thresholds work_thresholds_for_network (nano::network_type);

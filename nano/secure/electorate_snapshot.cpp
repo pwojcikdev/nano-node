@@ -1,9 +1,7 @@
-#include <nano/lib/assert.hpp>
 #include <nano/secure/electorate_snapshot.hpp>
+#include <nano/secure/network_params.hpp>
 
-#include <algorithm>
-
-nano::electorate_snapshot nano::electorate_snapshot::make (nano::rep_weight_map weights, std::span<nano::account const> online, nano::uint128_t const & trended, nano::uint128_t const & minimum, unsigned quorum_percent)
+nano::electorate_snapshot nano::electorate_snapshot::make (nano::rep_weight_map weights, std::span<nano::account const> online, nano::uint128_t const & trended, nano::uint128_t const & minimum, nano::election_constants const & constants)
 {
 	nano::electorate_snapshot result{ .weights = std::move (weights), .trended = trended };
 
@@ -16,10 +14,7 @@ nano::electorate_snapshot nano::electorate_snapshot::make (nano::rep_weight_map 
 		}
 	}
 
-	// Using a larger container to ensure maximum precision
-	auto const weight = static_cast<nano::uint256_t> (std::max ({ result.online_weight, trended, minimum }));
-	result.delta = ((weight * quorum_percent) / 100).convert_to<nano::uint128_t> ();
-	release_assert (result.delta >= minimum / 100 * quorum_percent);
+	result.delta = constants.quorum_delta (result.online_weight, trended, minimum);
 
 	return result;
 }

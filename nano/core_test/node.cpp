@@ -3852,10 +3852,9 @@ TEST (node, electorate)
 	flags.disable_rep_crawler = true; // Nothing but the test marks a representative online
 	auto & node = *system.add_node (flags);
 
-	// The quorum the node should arrive at for an electorate: the configured share of the largest of its online weight, its trended weight and the configured minimum
+	// The quorum the node should arrive at for an electorate: the one its online weight, its trended weight and the configured minimum give
 	auto const expected_delta = [&node] (nano::electorate_snapshot const & electorate) {
-		auto const weight = std::max ({ electorate.online_weight, electorate.trended, node.config.online_weight_minimum.number () });
-		return ((nano::uint256_t{ weight } * node.network_params.election.quorum_percent) / 100).convert_to<nano::uint128_t> ();
+		return node.network_params.election.quorum_delta (electorate.online_weight, electorate.trended, node.config.online_weight_minimum.number ());
 	};
 
 	// Nobody is online: the copy holds the weight of genesis all the same, and no weight counts as online

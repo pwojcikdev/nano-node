@@ -877,7 +877,7 @@ nano::electorate_snapshot nano::node::electorate () const
 	auto const online = online_reps.list ();
 	auto const trended = online_reps.trended ();
 
-	return nano::electorate_snapshot::make (std::move (weights), online, trended, config.online_weight_minimum.number (), network_params.election.quorum_percent);
+	return nano::electorate_snapshot::make (std::move (weights), online, trended, config.online_weight_minimum.number (), network_params.election);
 }
 
 bool nano::node::is_voting () const

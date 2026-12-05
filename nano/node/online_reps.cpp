@@ -354,12 +354,7 @@ nano::uint128_t nano::online_reps::delta () const
 {
 	nano::lock_guard<nano::mutex> lock{ mutex };
 
-	// Using a larger container to ensure maximum precision
-	auto weight = static_cast<nano::uint256_t> (std::max ({ cached_online, cached_trended, config.online_weight_minimum.number () }));
-	auto const quorum = config.network_params.election.quorum_percent;
-	auto delta = ((weight * quorum) / 100).convert_to<nano::uint128_t> ();
-	release_assert (delta >= config.online_weight_minimum.number () / 100 * quorum);
-	return delta;
+	return config.network_params.election.quorum_delta (cached_online, cached_trended, config.online_weight_minimum.number ());
 }
 
 std::vector<nano::account> nano::online_reps::list () const

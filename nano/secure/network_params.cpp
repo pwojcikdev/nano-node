@@ -287,3 +287,18 @@ nano::bootstrap_constants::bootstrap_constants (nano::network_constants const & 
 	gap_cache_bootstrap_start_interval = network_constants.is_dev_network () ? std::chrono::milliseconds (5) : std::chrono::milliseconds (30 * 1000);
 	default_frontiers_age_seconds = network_constants.is_dev_network () ? 1 : 24 * 60 * 60; // 1 second for dev network, 24 hours for live/beta
 }
+
+/*
+ * election_constants
+ */
+
+nano::uint128_t nano::election_constants::quorum_delta (nano::uint128_t const & online, nano::uint128_t const & trended, nano::uint128_t const & minimum) const
+{
+	release_assert (quorum_percent <= 100, "quorum percent above 100");
+
+	// Votes are measured against the largest of the three, so a node that sees little weight online does not confirm on that weight alone
+	auto const weight = std::max ({ online, trended, minimum });
+
+	// Multiplying first keeps the share exact, which takes more room than a weight has
+	return ((static_cast<nano::uint256_t> (weight) * quorum_percent) / 100).convert_to<nano::uint128_t> ();
+}

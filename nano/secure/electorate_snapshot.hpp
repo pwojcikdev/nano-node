@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nano/lib/numbers.hpp>
+#include <nano/secure/fwd.hpp>
 #include <nano/secure/rep_weights.hpp>
 
 #include <boost/unordered/unordered_flat_set.hpp>
@@ -23,7 +24,7 @@ struct electorate_snapshot final
 	nano::uint128_t delta{ 0 }; // Vote weight a block needs for quorum
 
 	// Derives the online weight and the quorum from the given copy of all weights; `minimum` is the least weight the quorum may derive from
-	static nano::electorate_snapshot make (nano::rep_weight_map weights, std::span<nano::account const> online, nano::uint128_t const & trended, nano::uint128_t const & minimum, unsigned quorum_percent);
+	static nano::electorate_snapshot make (nano::rep_weight_map weights, std::span<nano::account const> online, nano::uint128_t const & trended, nano::uint128_t const & minimum, nano::election_constants const &);
 
 	// Whether the representative is part of the electorate, which only an online one is
 	bool contains (nano::account const &) const;
