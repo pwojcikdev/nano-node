@@ -1131,12 +1131,12 @@ private: // What a node does
 	void tick (step_result & out, node_state & node, size_t index)
 	{
 		auto & election = node.election.value ();
-		auto const weights = snapshot (node);
+		auto const electorate = snapshot (node);
 
 		// A tick that changed the state is followed by another at once
 		for (size_t round = 0; round < 3; ++round)
 		{
-			auto const result = election.tick (weights, node.now);
+			auto const result = election.tick (electorate, node.now);
 			auto const winner = election.ballot ().winner ()->hash ();
 			if (result.actions.request_votes)
 			{
@@ -1258,13 +1258,16 @@ private: // Helpers
 		return nano::vote::timestamp_min * rank;
 	}
 
-	// The weights and the quorum threshold a node tallies with, as its ledger has them at this moment
-	nano::weight_snapshot snapshot (node_state const & node) const
+	// The electorate a node tallies with: every voter counts as online, with the weight the node's ledger gives it at this moment
+	nano::electorate_snapshot snapshot (node_state const & node) const
 	{
-		nano::weight_snapshot result{ .time = node.now, .delta = config.quorum_delta };
+		nano::electorate_snapshot result{ .delta = config.quorum_delta };
 		for (size_t voter = 0; voter < accounts.size (); ++voter)
 		{
-			result.weights.emplace (accounts[voter], weight (node, voter));
+			auto const amount = weight (node, voter);
+			result.weights.emplace (accounts[voter], amount);
+			result.online.insert (accounts[voter]);
+			result.online_weight += amount;
 		}
 		return result;
 	}

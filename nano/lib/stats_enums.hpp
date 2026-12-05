@@ -356,6 +356,7 @@ enum class detail
 	confirm_once,
 	confirm_once_failed,
 	confirmation_request,
+	tally_deferred,
 
 	// election types
 	manual,

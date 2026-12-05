@@ -562,18 +562,6 @@ void nano::active_elections::perform (std::shared_ptr<nano::election> const & el
 	}
 }
 
-nano::weight_snapshot nano::active_elections::snapshot () const
-{
-	// The time comes first, so a vote that arrived before it had its representative observed as online before the weights below were read
-	auto const time = std::chrono::steady_clock::now ();
-	auto weights = node.ledger.rep_weights_snapshot ();
-
-	// The threshold derives from the same weights the elections count their votes with
-	auto const delta = node.online_reps.delta (weights);
-
-	return { .time = time, .weights = std::move (weights), .delta = delta };
-}
-
 nano::uint128_t nano::active_elections::cached_tally (nano::block_hash const & hash) const
 {
 	std::vector<nano::account> reps;
@@ -612,8 +600,8 @@ void nano::active_elections::tick (nano::unique_lock<nano::mutex> & lock)
 
 	lock.unlock ();
 
-	// One snapshot serves the whole round, so every election weighs its votes and measures its quorum against the same stake
-	auto const weights = snapshot ();
+	// One electorate serves the whole round: every election counts the same representatives with the same weights against the same quorum
+	auto const electorate = node.electorate ();
 
 	auto round = node.vote_solicitor.prepare ();
 
@@ -624,7 +612,7 @@ void nano::active_elections::tick (nano::unique_lock<nano::mutex> & lock)
 	for (auto const & election : election_list)
 	{
 		// The clock is read per election, so one processed late in the batch is not judged by the time the batch started
-		auto const actions = election->tick (weights, std::chrono::steady_clock::now ());
+		auto const actions = election->tick (electorate, std::chrono::steady_clock::now ());
 
 		if (auto const & snapshot = actions.snapshot)
 		{

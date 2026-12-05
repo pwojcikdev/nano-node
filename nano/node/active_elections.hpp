@@ -90,9 +90,6 @@ public:
 	// Have the next round tick the election whether or not its tick is due (e.g. after it is confirmed)
 	bool trigger (nano::qualified_root const &);
 
-	// Representative weights and the quorum threshold as of now, what a round of ticks tallies its elections against
-	nano::weight_snapshot snapshot () const;
-
 	/// Is the root of this block in the roots container
 	bool active (nano::block const &) const;
 	bool active (nano::qualified_root const &) const;
@@ -131,7 +128,7 @@ private:
 	bool predicate () const;
 	void run ();
 	void run_checkup ();
-	// One round of the loop: ticks every election whose tick is due and sends what they ask for
+	// One round of the loop: ticks every election whose tick is due against one electorate and sends what they ask for
 	void tick (nano::unique_lock<nano::mutex> &);
 	void checkup_elections (nano::unique_lock<nano::mutex> &);
 

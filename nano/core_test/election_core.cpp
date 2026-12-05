@@ -72,13 +72,19 @@ public:
 		return nano::election_core{ initial, behavior, constants, queries, now };
 	}
 
-	// The weights and the quorum delta as they are now, taken at the given time or late enough to count every recorded vote
-	nano::weight_snapshot snapshot (std::chrono::steady_clock::time_point time = std::chrono::steady_clock::time_point::max ()) const
+	// A snapshot with every representative of the fixture online, at the weights and the quorum delta as they are now
+	nano::electorate_snapshot snapshot () const
 	{
-		return { .time = time, .weights = weights, .delta = quorum_delta };
+		nano::electorate_snapshot result{ .weights = weights, .delta = quorum_delta };
+		for (auto const & [representative, weight] : weights)
+		{
+			result.online.insert (representative);
+			result.online_weight += weight;
+		}
+		return result;
 	}
 
-	// A tick that tallies with the weights and the quorum delta as they are now
+	// A tick that tallies with that snapshot
 	nano::election_tick_result tick (nano::election_core & election, std::chrono::steady_clock::time_point now = epoch) const
 	{
 		return election.tick (snapshot (), now);
@@ -1463,33 +1469,88 @@ TEST (election_core, overdue_expires_before_tally)
 }
 
 /*
- * A vote is tallied by the first snapshot taken after it arrived. Its representative is observed as online before the vote reaches the election,
- * so only such a snapshot is sure to count the representative in the online stake its quorum delta derives from.
- * A representative that was counted before stays counted, whichever block its newest vote names.
+ * A representative that was offline starts to vote after the round's electorate was read, before the election is ticked with it.
+ * That electorate's quorum delta was derived without the representative's weight: counted against it, a final vote of 60 would confirm at a delta of 27 although two thirds of the stake that is really online are 67.
+ * The tick does nothing with such an electorate: it tallies nothing, asks for nothing, sends nothing and reports that it deferred.
+ * The next electorate holds the representative and comes with a delta that accounts for it.
  */
-TEST (election_core, vote_waits_for_newer_snapshot)
+TEST (election_core, tick_waits_for_electorate)
 {
 	election_fixture fixture;
-	fixture.quorum_delta = 1000;
-	auto const rep = fixture.rep (40);
+	auto const online = fixture.rep (40);
+	auto const returning = fixture.rep (60);
 	auto election = fixture.election ();
 	auto const hash = fixture.initial->hash ();
-	auto const fork = fixture.block ();
-	ASSERT_EQ (nano::election_ballot::insert_outcome::inserted, election.publish (fork, /* cached tally */ 0, epoch).outcome.value ());
 
-	// The vote arrives after the snapshot of the running round was taken, that round leaves it out
-	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, first_timestamp, hash, epoch + 1s).code);
-	election.tick (fixture.snapshot (epoch), epoch + 1s);
-	ASSERT_EQ (nano::uint128_t{ 0 }, election.status ().tally.number ());
+	// The electorate of the running round was read while only one representative was online
+	nano::electorate_snapshot const stale{ .weights = fixture.weights, .online = { online }, .online_weight = 40, .delta = 27 };
 
-	// A snapshot taken at its arrival or later counts it
-	election.tick (fixture.snapshot (epoch + 1s), epoch + 1s);
+	// The online representative's vote is tallied against it
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, online, first_timestamp, hash, epoch).code);
+	auto const tallied = election.tick (stale, epoch);
+	ASSERT_FALSE (tallied.deferred);
 	ASSERT_EQ (nano::uint128_t{ 40 }, election.status ().tally.number ());
 
-	// The representative moves to the fork after the next snapshot was taken: it stays counted, now behind the fork
-	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, rep, second_timestamp, fork->hash (), epoch + 30s).code);
-	election.tick (fixture.snapshot (epoch + 20s), epoch + 30s);
-	auto const weights = election.ballot ().weights ();
-	ASSERT_EQ (nano::uint128_t{ 0 }, weights.at (hash).weight);
-	ASSERT_EQ (nano::uint128_t{ 40 }, weights.at (fork->hash ()).weight);
+	// The returning representative's final vote arrives before the round ticks this election again
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, returning, nano::vote::timestamp_final, hash, epoch).code);
+
+	// Long enough into the election a tick has a vote to cast and blocks and requests to send
+	auto const later = epoch + fixture.constants.passive_duration + 1s;
+	auto const deferred = election.tick (stale, later);
+
+	// The tick defers instead: the election stays as the last tally left it and nothing leaves it
+	ASSERT_TRUE (deferred.deferred);
+	ASSERT_TRUE (deferred.effects.empty ());
+	ASSERT_FALSE (deferred.actions.snapshot.has_value ());
+	ASSERT_FALSE (deferred.actions.cleanup);
+	ASSERT_EQ (nano::election_state::passive, election.state ());
+	ASSERT_EQ (nano::uint128_t{ 40 }, election.status ().tally.number ());
+	ASSERT_EQ (nano::uint128_t{ 0 }, election.status ().final_tally.number ());
+	ASSERT_FALSE (election.confirmed ());
+
+	// The next round's electorate holds both representatives and derives its delta from both
+	fixture.quorum_delta = 67;
+	auto const second = fixture.tick (election, later + 50ms);
+	ASSERT_FALSE (second.deferred);
+	ASSERT_EQ (nano::uint128_t{ 100 }, election.status ().tally.number ());
+	ASSERT_EQ (nano::uint128_t{ 60 }, election.status ().final_tally.number ());
+
+	// 60 final are short of that delta, so the election still stays open
+	ASSERT_FALSE (second.effects.confirmed.has_value ());
+	ASSERT_FALSE (election.confirmed ());
+
+	// With the other representative's final vote the quorum is real
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, online, nano::vote::timestamp_final, hash, later + 50ms).code);
+	auto const third = fixture.tick (election, later + 100ms);
+	ASSERT_EQ (nano::uint128_t{ 100 }, third.effects.confirmed.value ().final_tally.number ());
+	ASSERT_TRUE (election.confirmed ());
+}
+
+/*
+ * An election that is deferred tick after tick still ends: a tick past its time to live expires it before it looks at the electorate,
+ * so a representative that never reaches an electorate cannot keep an election alive.
+ */
+TEST (election_core, deferred_election_expires)
+{
+	election_fixture fixture;
+	auto const online = fixture.rep (40);
+	auto const absent = fixture.rep (60);
+	auto election = fixture.election ();
+	auto const hash = fixture.initial->hash ();
+
+	// No electorate ever holds the second representative
+	nano::electorate_snapshot const electorate{ .weights = fixture.weights, .online = { online }, .online_weight = 40, .delta = 27 };
+	ASSERT_EQ (nano::vote_code::vote, fixture.vote (election, absent, first_timestamp, hash, epoch).code);
+
+	// Every tick within the time to live defers
+	ASSERT_TRUE (election.tick (electorate, epoch).deferred);
+	ASSERT_TRUE (election.tick (electorate, epoch + fixture.constants.time_to_live).deferred);
+	ASSERT_EQ (nano::election_state::passive, election.state ());
+
+	// The first tick past it expires the election and asks for its cleanup
+	auto const expired = election.tick (electorate, epoch + fixture.constants.time_to_live + 1ms);
+	ASSERT_FALSE (expired.deferred);
+	ASSERT_TRUE (expired.effects.expired);
+	ASSERT_TRUE (expired.actions.cleanup);
+	ASSERT_EQ (nano::election_state::expired_unconfirmed, election.state ());
 }

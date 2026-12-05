@@ -17,6 +17,8 @@ add_library(
   election_pacing.cpp
   election_status.hpp
   election_status.cpp
+  electorate_snapshot.hpp
+  electorate_snapshot.cpp
   endpoint_key.hpp
   endpoint_key.cpp
   fwd.hpp

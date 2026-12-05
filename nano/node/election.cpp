@@ -232,11 +232,15 @@ nano::election_status nano::election::get_status () const
 	return status_locked ();
 }
 
-nano::election_actions nano::election::tick (nano::weight_snapshot const & weights, std::chrono::steady_clock::time_point now)
+nano::election_actions nano::election::tick (nano::electorate_snapshot const & electorate, std::chrono::steady_clock::time_point now)
 {
 	nano::lock_guard<nano::mutex> guard{ mutex };
 
-	auto const result = core.tick (weights, now);
+	auto const result = core.tick (electorate, now);
+	if (result.deferred)
+	{
+		host.stats.inc (nano::stat::type::election, nano::stat::detail::tally_deferred);
+	}
 
 	perform (result.effects, now);
 

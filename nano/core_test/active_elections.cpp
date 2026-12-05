@@ -1351,7 +1351,7 @@ TEST (active_elections, conflicting_block_vote_existing_election)
 	ASSERT_TIMELY_EQ (5s, 1, election->voter_count ());
 
 	// Election must be confirmed by the tick that tallies that vote
-	election->tick (node.active.snapshot (), std::chrono::steady_clock::now ());
+	election->tick (node.electorate (), std::chrono::steady_clock::now ());
 	ASSERT_TIMELY (5s, election->confirmed ());
 }
 

@@ -65,11 +65,16 @@ public:
 		return nano::election_core{ initial, nano::election_behavior::priority, constants, queries, now };
 	}
 
-	// A tick that tallies with the weights and the quorum delta as they are now
+	// A tick that tallies with every representative online, at the weights and the quorum delta as they are now
 	nano::election_tick_result tick (nano::election_core & election, std::chrono::steady_clock::time_point now) const
 	{
-		nano::weight_snapshot const snapshot{ .time = now, .weights = weights, .delta = quorum_delta };
-		return election.tick (snapshot, now);
+		nano::electorate_snapshot electorate{ .weights = weights, .delta = quorum_delta };
+		for (auto const & [representative, weight] : weights)
+		{
+			electorate.online.insert (representative);
+			electorate.online_weight += weight;
+		}
+		return election.tick (electorate, now);
 	}
 
 	// A vote of a representative

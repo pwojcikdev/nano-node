@@ -30,16 +30,6 @@ bool nano::vote_with_weight_info::is_final () const
 }
 
 /*
- * weight_snapshot
- */
-
-nano::uint128_t nano::weight_snapshot::weight (nano::account const & representative) const
-{
-	auto const existing = weights.find (representative);
-	return existing != weights.end () ? existing->second : nano::uint128_t{ 0 };
-}
-
-/*
  * election_ballot
  */
 
@@ -227,19 +217,22 @@ nano::tally_map nano::election_ballot::make_tally (block_weights const & block_w
 	return result;
 }
 
-auto nano::election_ballot::evaluate (nano::weight_snapshot const & snapshot) -> round
+auto nano::election_ballot::evaluate (nano::electorate_snapshot const & electorate) -> std::optional<round>
 {
-	auto const quorum_threshold = snapshot.delta;
+	// Nothing is weighed unless every vote can be: the weight of a rep outside the electorate is no part of the stake the threshold was derived from
+	auto const covered = std::ranges::all_of (votes_m, [&electorate] (auto const & entry) {
+		return electorate.covers (entry.first);
+	});
+	if (!covered)
+	{
+		return std::nullopt;
+	}
+
+	auto const quorum_threshold = electorate.delta;
 
 	for (auto & [rep, info] : votes_m)
 	{
-		// A vote joins the tally with the first snapshot taken after it arrived, by then its rep is part of the stake the threshold derives from
-		// A rep already counted stays in, whichever block its latest vote names
-		bool const counted = info.weight > 0;
-		if (counted || info.arrival <= snapshot.time)
-		{
-			info.weight = snapshot.weight (rep);
-		}
+		info.weight = electorate.weight (rep);
 	}
 
 	auto const block_weights = compute_weights ();

@@ -70,6 +70,7 @@
 #include <nano/node/wallet.hpp>
 #include <nano/node/websocket.hpp>
 #include <nano/secure/election_status.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -865,6 +866,18 @@ bool nano::node::block_confirmed_or_being_confirmed (nano::block_hash const & ha
 bool nano::node::online () const
 {
 	return rep_crawler.total_weight () > online_reps.delta ();
+}
+
+nano::electorate_snapshot nano::node::electorate () const
+{
+	// The weights come first, the online weight and the quorum are worked out from this copy and so are the vote weights of every tally that uses it
+	auto weights = ledger.rep_weights_snapshot ();
+
+	// Online representatives are only named here, what they weigh is read from the copy
+	auto const online = online_reps.list ();
+	auto const trended = online_reps.trended ();
+
+	return nano::electorate_snapshot::make (std::move (weights), online, trended, config.online_weight_minimum.number (), network_params.election.quorum_percent);
 }
 
 bool nano::node::is_voting () const

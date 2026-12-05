@@ -7756,6 +7756,7 @@ TEST (rpc, confirmation_info)
 				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				.work (0)
 				.build ();
+	node->online_reps.observe (rep6.pub); // Online like the others, whose votes came through the router
 	ASSERT_EQ (nano::vote_code::vote, election->vote (rep6.pub, nano::vote::timestamp_final, fork->hash (), nano::vote_source::live));
 
 	// The election reports the weights of its last tally, wait for the tick that weighs the last of the six votes

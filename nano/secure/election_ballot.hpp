@@ -3,8 +3,8 @@
 #include <nano/lib/fwd.hpp>
 #include <nano/lib/numbers.hpp>
 #include <nano/lib/numbers_templ.hpp>
+#include <nano/secure/electorate_snapshot.hpp>
 #include <nano/secure/fwd.hpp>
-#include <nano/secure/rep_weights.hpp>
 
 #include <boost/container/flat_map.hpp>
 #include <boost/container/small_vector.hpp>
@@ -32,10 +32,10 @@ struct vote_key final
 // A representative's most recent vote observed by one election
 struct vote_info final
 {
-	std::chrono::steady_clock::time_point arrival{}; // When this node received the vote, the first snapshot taken after it counts the vote
+	std::chrono::steady_clock::time_point arrival{}; // When this node received the vote
 	uint64_t timestamp{ 0 }; // Timestamp carried by the vote itself, higher supersedes lower
 	nano::block_hash hash{ 0 }; // Block the representative voted for
-	nano::uint128_t weight{ 0 }; // Weight the representative had at the last tally, zero until a tally counts the vote
+	nano::uint128_t weight{ 0 }; // Weight the representative had in the electorate of the last tally, zero until a tally counts the vote
 
 	// Position in the representative's (timestamp, hash) order
 	nano::vote_key key () const;
@@ -77,30 +77,16 @@ struct tally_key final
 using tally_map = std::map<nano::tally_key, std::shared_ptr<nano::block>, std::greater<nano::tally_key>>;
 
 /**
- * Representative weights read at one instant, with the quorum threshold derived from the same reading.
- * One snapshot serves every election tallied in a round, so all of them weigh their votes and measure their quorum against the same stake.
- */
-struct weight_snapshot final
-{
-	std::chrono::steady_clock::time_point time{}; // Taken before the weights were read, a vote that arrived later waits for the next snapshot
-	nano::rep_weight_map weights; // Weight of every representative that has one
-	nano::uint128_t delta{ 0 }; // Vote weight a winner needs, derived from the online stake
-
-	// Weight of the representative, zero if it has none
-	nano::uint128_t weight (nano::account const &) const;
-};
-
-/**
  * Consensus bookkeeping for a single election: records one vote per representative, holds the competing blocks (forks of a single root) and selects a winner and leader from those votes.
  * The entire state is { votes, blocks, winner, leader }; vote () writes the votes, insert () the blocks, and evaluate () the weight of every vote, the winner and the leader.
  * Representative weights and time are supplied by the caller, making the class deterministic and self-contained; locking is the responsibility of the owning election.
- * Weights enter through evaluate () alone, all from one snapshot, so a tally never mixes weights from before and after a ledger update; everything else reads the weights of the last evaluation.
+ * Weights enter through evaluate () alone, all from one electorate, so a tally never mixes weights from before and after a ledger update; everything else reads the weights of the last evaluation.
  *
  * Invariants:
  * - One vote per representative, so a rep can never back two blocks at once.
  * - A rep's vote only advances in (timestamp, hash) order and is never erased, so a replayed older vote can never overwrite a newer one, regardless of which blocks come and go.
  * - The number of held blocks never exceeds the maximum.
- * - A vote weighs nothing until a snapshot taken after its arrival counts it, so every counted vote belongs to a representative the snapshot's threshold accounts for.
+ * - A tally counts the weight of its electorate's representatives alone: evaluate () leaves a ballot that holds the vote of any other rep with weight as it is, so no tally counts weight its threshold was not derived from.
  * - The winner and leader start at the initial block and are updated together only when the total weight of all recorded votes reaches the threshold supplied to evaluate ().
  * - The winner is the heaviest held block at that evaluation; it is never evicted and is the only block the owning election broadcasts or votes for.
  * - The leader is the heaviest voted-for hash at that evaluation; it may be unheld and its block bypasses the normal admission weight check if received later.
@@ -180,10 +166,11 @@ public: // Tally
 		bool final_quorum{ false }; // A full threshold of weight has committed to the winner with final votes: safe to confirm the election
 	};
 
-	// Weigh every vote the snapshot may count and advance the winner and the leader; the only state change besides vote/insert
-	// Both slots move only once the total voted weight reaches the snapshot's threshold, so a lead among the first few votes cannot move them while participation is still low
+	// Weigh every vote by the electorate and advance the winner and the leader; the only state change besides vote/insert
+	// Returns nothing and changes nothing if the ballot holds the vote of a rep that has weight and is outside the electorate: that vote cannot be weighed against a threshold derived without its rep, so the tally has to wait for a newer electorate
+	// Both slots move only once the total voted weight reaches the electorate's threshold, so a lead among the first few votes cannot move them while participation is still low
 	// When total recorded vote weight reaches the threshold, the winner becomes the heaviest held block and the leader becomes the heaviest voted-for hash overall, which may be unheld
-	[[nodiscard]] round evaluate (nano::weight_snapshot const &);
+	[[nodiscard]] std::optional<round> evaluate (nano::electorate_snapshot const &);
 
 public: // Queries
 	// Held winner selected by the latest evaluation that reached its threshold, or the initial block before one; never null

@@ -16,6 +16,7 @@ class election_pacing;
 struct election_queries;
 struct election_snapshot;
 struct election_status;
+struct electorate_snapshot;
 class ledger;
 class ledger_cache;
 class ledger_constants;

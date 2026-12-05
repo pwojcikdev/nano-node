@@ -80,6 +80,9 @@ public:
 
 	bool online () const;
 
+	// The representatives and the quorum a tally goes by as of now: every representative weight is copied first, then the online weight and the quorum derive from that copy
+	nano::electorate_snapshot electorate () const;
+
 	// Whether this node generates its own votes: voting enabled in config and wallets hold a voting-capable representative
 	bool is_voting () const;
 

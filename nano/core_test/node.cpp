@@ -2663,11 +2663,12 @@ TEST (node, rollback_vote_self)
 		auto write_guard = node.store.write_queue.wait (nano::store::writer::testing);
 
 		ASSERT_EQ (0, election->votes_with_weight ().size ());
-		// Vote with key to switch the winner
+		// Vote with key to switch the winner, the key counts as online the way a representative whose vote came through the router does
+		node.online_reps.observe (key.pub);
 		election->vote (key.pub, 0, fork->hash (), nano::vote_source::live);
 		ASSERT_EQ (1, election->votes_with_weight ().size ());
 		// The loop that ticks elections is off, so the test ticks this one to have the vote tallied
-		election->tick (node.active.snapshot (), std::chrono::steady_clock::now ());
+		election->tick (node.electorate (), std::chrono::steady_clock::now ());
 		// The winner changed
 		ASSERT_EQ (election->winner ()->hash (), fork->hash ());
 
@@ -3838,4 +3839,39 @@ TEST (node, disable_elections)
 	ASSERT_FALSE (result.inserted);
 	ASSERT_EQ (nullptr, result.election);
 	ASSERT_TRUE (node.active.empty ());
+}
+
+/*
+ * The node's electorate is one copy of every representative weight, with the online weight and the quorum worked out from that copy:
+ * the online reps only name who is online, what those representatives weigh comes from the copy.
+ */
+TEST (node, electorate)
+{
+	nano::test::system system;
+	nano::node_flags flags;
+	flags.disable_rep_crawler = true; // Nothing but the test marks a representative online
+	auto & node = *system.add_node (flags);
+
+	// The quorum the node should arrive at for an electorate: the configured share of the largest of its online weight, its trended weight and the configured minimum
+	auto const expected_delta = [&node] (nano::electorate_snapshot const & electorate) {
+		auto const weight = std::max ({ electorate.online_weight, electorate.trended, node.config.online_weight_minimum.number () });
+		return ((nano::uint256_t{ weight } * node.network_params.election.quorum_percent) / 100).convert_to<nano::uint128_t> ();
+	};
+
+	// Nobody is online: the copy holds the weight of genesis all the same, and no weight counts as online
+	auto const idle = node.electorate ();
+	ASSERT_TRUE (idle.online.empty ());
+	ASSERT_EQ (0, idle.online_weight);
+	ASSERT_EQ (nano::dev::constants.genesis_amount, idle.weight (nano::dev::genesis_key.pub));
+	ASSERT_GE (idle.trended, node.config.online_weight_minimum.number ());
+	ASSERT_EQ (expected_delta (idle), idle.delta);
+
+	// Genesis comes online: it is the electorate and weighs in it what the copy holds for it
+	node.online_reps.observe (nano::dev::genesis_key.pub);
+	auto const online = node.electorate ();
+	ASSERT_EQ (1, online.online.size ());
+	ASSERT_TRUE (online.contains (nano::dev::genesis_key.pub));
+	ASSERT_EQ (nano::dev::constants.genesis_amount, online.online_weight);
+	ASSERT_EQ (expected_delta (online), online.delta);
+	ASSERT_GT (online.delta, idle.delta);
 }

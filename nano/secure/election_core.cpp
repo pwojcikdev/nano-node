@@ -125,7 +125,7 @@ nano::election_publish_result nano::election_core::publish (std::shared_ptr<nano
 	return result;
 }
 
-nano::election_tick_result nano::election_core::tick (nano::weight_snapshot const & weights, std::chrono::steady_clock::time_point now)
+nano::election_tick_result nano::election_core::tick (nano::electorate_snapshot const & electorate, std::chrono::steady_clock::time_point now)
 {
 	nano::election_tick_result result;
 	auto & actions = result.actions;
@@ -138,7 +138,12 @@ nano::election_tick_result nano::election_core::tick (nano::weight_snapshot cons
 	expire_if_overdue (effects, now);
 
 	// Weigh what the votes and blocks recorded since the last tick amount to
-	confirm_if_quorum (weights, voting, effects, now);
+	if (!confirm_if_quorum (electorate, voting, effects, now))
+	{
+		// The electorate lacks a rep with weight that has voted here: nothing is decided or sent on its account, the next tick comes with a newer one
+		result.deferred = true;
+		return result;
+	}
 
 	switch (state_m)
 	{
@@ -383,11 +388,16 @@ void nano::election_core::expire_if_overdue (nano::election_effects & effects, s
 	}
 }
 
-nano::election_ballot::round nano::election_core::evaluate (nano::weight_snapshot const & weights, nano::election_effects & effects)
+std::optional<nano::election_ballot::round> nano::election_core::evaluate (nano::electorate_snapshot const & electorate, nano::election_effects & effects)
 {
 	auto const previous = ballot_m.winner ()->hash ();
 
-	last_round = ballot_m.evaluate (weights);
+	auto const round = ballot_m.evaluate (electorate);
+	if (!round)
+	{
+		return std::nullopt;
+	}
+	last_round = round.value ();
 
 	if (last_round.winner->hash () != previous)
 	{
@@ -397,15 +407,21 @@ nano::election_ballot::round nano::election_core::evaluate (nano::weight_snapsho
 	return last_round;
 }
 
-void nano::election_core::confirm_if_quorum (nano::weight_snapshot const & weights, bool voting, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
+bool nano::election_core::confirm_if_quorum (nano::electorate_snapshot const & electorate, bool voting, nano::election_effects & effects, std::chrono::steady_clock::time_point now)
 {
 	// The record of a sealed election is final: it is not tallied again, so its last round and its winner stay as they were
 	if (sealed ())
 	{
-		return;
+		return true;
 	}
 
-	auto const round = evaluate (weights, effects);
+	auto const tallied = evaluate (electorate, effects);
+	if (!tallied)
+	{
+		return false;
+	}
+
+	auto const & round = tallied.value ();
 	if (round.quorum)
 	{
 		// The first quorum casts this node's final vote at once instead of at the next paced broadcast
@@ -424,6 +440,8 @@ void nano::election_core::confirm_if_quorum (nano::weight_snapshot const & weigh
 			confirm_once (effects, now);
 		}
 	}
+
+	return true;
 }
 
 void nano::election_core::confirm_once (nano::election_effects & effects, std::chrono::steady_clock::time_point now)
