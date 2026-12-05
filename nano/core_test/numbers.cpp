@@ -2,6 +2,7 @@
 #include <nano/lib/numbers.hpp>
 #include <nano/lib/numbers_templ.hpp>
 #include <nano/lib/ratios.hpp>
+#include <nano/lib/stream.hpp>
 #include <nano/secure/common.hpp>
 #include <nano/secure/network_params.hpp>
 
@@ -866,5 +867,50 @@ TEST (numbers, try_parse_key_malformed)
 	{
 		ASSERT_FALSE (nano::try_parse_raw_key (text)) << "\"" << text << "\"";
 		ASSERT_FALSE (nano::try_parse_public_key (text)) << "\"" << text << "\"";
+	}
+}
+
+/*
+ * A block hash travels as its 32 bytes and reads back to the same hash
+ */
+TEST (numbers, block_hash_serialization)
+{
+	nano::block_hash const hash{ "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F" };
+	std::vector<uint8_t> bytes;
+	{
+		nano::vectorstream stream{ bytes };
+		hash.serialize (stream);
+	}
+
+	// The bytes of the hash and nothing else
+	ASSERT_EQ (sizeof (nano::block_hash), bytes.size ());
+	ASSERT_TRUE (std::equal (hash.bytes.begin (), hash.bytes.end (), bytes.begin ()));
+
+	// Reading it back gives the same hash
+	nano::bufferstream stream{ bytes.data (), bytes.size () };
+	nano::block_hash read{};
+	ASSERT_FALSE (read.deserialize (stream));
+	ASSERT_EQ (hash, read);
+}
+
+/*
+ * Reading a block hash fails on a stream that ends before its 32 bytes
+ */
+TEST (numbers, block_hash_truncated)
+{
+	// One byte short of a hash
+	{
+		std::vector<uint8_t> const bytes (sizeof (nano::block_hash) - 1, 0x11);
+		nano::bufferstream stream{ bytes.data (), bytes.size () };
+		nano::block_hash read{};
+		ASSERT_TRUE (read.deserialize (stream));
+	}
+
+	// Nothing at all
+	{
+		std::vector<uint8_t> const empty;
+		nano::bufferstream stream{ empty.data (), empty.size () };
+		nano::block_hash read{};
+		ASSERT_TRUE (read.deserialize (stream));
 	}
 }
