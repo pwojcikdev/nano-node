@@ -938,3 +938,12 @@ TEST (deserialize_message_payload, asc_pull_blocks_random_embedded_terminator)
 	ASSERT_EQ (parsed.hashes.size (), 1);
 	ASSERT_EQ (parsed.hashes.front (), hashes.front ());
 }
+
+/*
+ * A repeat of a deduplicated message is refused with the duplicate status of its type
+ */
+TEST (deserialize_message, to_duplicate_status)
+{
+	ASSERT_EQ (nano::deserialize_message_status::duplicate_publish_message, nano::to_duplicate_status (nano::messages::message_type::publish));
+	ASSERT_EQ (nano::deserialize_message_status::duplicate_confirm_ack_message, nano::to_duplicate_status (nano::messages::message_type::confirm_ack));
+}

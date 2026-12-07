@@ -43,6 +43,9 @@ enum class deserialize_message_status
 nano::stat::detail to_stat_detail (deserialize_message_status);
 std::string_view to_string (deserialize_message_status);
 
+// The status a repeat of a deduplicated message type is refused with
+deserialize_message_status to_duplicate_status (nano::messages::message_type);
+
 using deserialize_message_header_result = std::tuple<std::optional<nano::messages::message_header>, nano::deserialize_message_status>;
 using deserialize_message_result = std::tuple<std::unique_ptr<nano::messages::message>, nano::deserialize_message_status>;
 

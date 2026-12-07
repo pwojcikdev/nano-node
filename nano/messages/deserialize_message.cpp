@@ -1,3 +1,4 @@
+#include <nano/lib/assert.hpp>
 #include <nano/lib/block_type.hpp>
 #include <nano/lib/constants.hpp>
 #include <nano/lib/duplicate_filter.hpp>
@@ -281,4 +282,20 @@ nano::stat::detail nano::to_stat_detail (nano::deserialize_message_status status
 std::string_view nano::to_string (nano::deserialize_message_status status)
 {
 	return nano::enum_to_string (status);
+}
+
+nano::deserialize_message_status nano::to_duplicate_status (nano::messages::message_type type)
+{
+	switch (type)
+	{
+		case nano::messages::message_type::publish:
+			return nano::deserialize_message_status::duplicate_publish_message;
+		case nano::messages::message_type::confirm_ack:
+			return nano::deserialize_message_status::duplicate_confirm_ack_message;
+		default:
+			break;
+	}
+
+	debug_assert (false); // A deduplicated message type has a duplicate status of its own
+	return nano::deserialize_message_status::invalid_message_type;
 }
