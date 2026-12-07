@@ -302,6 +302,10 @@ std::string nano::error_network_messages::message (int ev) const
 			return "Maximum inbound connections reached";
 		case nano::error_network::max_outbound_connections:
 			return "Maximum outbound connections reached";
+		case nano::error_network::max_attempts:
+			return "Maximum connection attempts reached";
+		case nano::error_network::max_attempts_per_ip:
+			return "Maximum connection attempts per IP reached";
 	}
 
 	return "Invalid error code";
@@ -313,6 +317,8 @@ std::string nano::error_handshake_messages::message (int ev) const
 	{
 		case nano::error_handshake::generic:
 			return "Unknown error";
+		case nano::error_handshake::timeout:
+			return "Handshake timed out";
 		case nano::error_handshake::invalid_message:
 			return "Invalid handshake message";
 		case nano::error_handshake::wrong_network:

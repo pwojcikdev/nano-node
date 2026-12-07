@@ -1,3 +1,4 @@
+#include <nano/lib/error_codes.hpp>
 #include <nano/lib/logging.hpp>
 #include <nano/lib/network_formatting.hpp>
 #include <nano/lib/thread_roles.hpp>
@@ -236,7 +237,11 @@ void nano::network_reachout::reachout_preconfigured ()
 				return (*logs)[peer].should_log (success);
 			};
 
-			if (ec)
+			if (ec == nano::error_handshake::channel_duplicate)
+			{
+				node_l->logger.debug (nano::log::type::network, "Already connected to preconfigured peer '{}' ({})", peer, endpoint);
+			}
+			else if (ec)
 			{
 				// Log connection failures to explicitly configured peers, so misconfiguration is visible
 				if (should_log (false))

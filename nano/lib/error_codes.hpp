@@ -194,13 +194,16 @@ enum class error_network
 	max_connections_per_ip,
 	max_connections_per_subnetwork,
 	max_inbound_connections,
-	max_outbound_connections
+	max_outbound_connections,
+	max_attempts,
+	max_attempts_per_ip
 };
 
 /** Reasons a connection's handshake ended without a channel */
 enum class error_handshake
 {
 	generic = 1,
+	timeout,
 	invalid_message,
 	wrong_network,
 	outdated_version,

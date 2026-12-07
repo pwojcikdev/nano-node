@@ -42,9 +42,9 @@ void nano::transport::tcp_server::close_async ()
 }
 
 // Starting the server must be separate from the constructor to allow the socket to access shared_from_this
-void nano::transport::tcp_server::start ()
+void nano::transport::tcp_server::start (nano::transport::connect_callback callback)
 {
-	task = nano::async::task (strand, start_impl ());
+	task = nano::async::task (strand, start_impl (std::move (callback)));
 }
 
 void nano::transport::tcp_server::stop ()
@@ -56,11 +56,11 @@ void nano::transport::tcp_server::stop ()
 	}
 }
 
-auto nano::transport::tcp_server::start_impl () -> asio::awaitable<void>
+auto nano::transport::tcp_server::start_impl (nano::transport::connect_callback callback) -> asio::awaitable<void>
 {
 	debug_assert (strand.running_in_this_thread ());
 
-	auto const ended = co_await nano::async::settle (run ());
+	auto const ended = co_await nano::async::settle (run (std::move (callback)));
 	debug_assert (strand.running_in_this_thread ());
 
 	if (ended.ec)
@@ -80,16 +80,49 @@ auto nano::transport::tcp_server::start_impl () -> asio::awaitable<void>
 	close_async ();
 }
 
-auto nano::transport::tcp_server::run () -> asio::awaitable<nano::io_result<void>>
+auto nano::transport::tcp_server::run (nano::transport::connect_callback callback) -> asio::awaitable<nano::io_result<void>>
 {
-	auto const handshake = co_await perform_handshake ();
+	nano::io_result<nano::transport::handshake_status> handshake;
+	try
+	{
+		handshake = co_await perform_handshake ();
+	}
+	catch (...)
+	{
+		// An exception ends the attempt too, and goes on to whoever runs this to be logged
+		if (callback)
+		{
+			callback (get_remote_endpoint (), nano::error_common::exception);
+		}
+
+		throw;
+	}
+
 	if (!handshake)
 	{
+		// A socket error ends the attempt too; when the socket was closed because the handshake ran out of time, report the timeout instead of the bare error
+		if (callback)
+		{
+			std::error_code reason = handshake.error ();
+			if (handshake_timed_out ())
+			{
+				reason = nano::error_handshake::timeout;
+			}
+			callback (get_remote_endpoint (), reason);
+		}
+
 		co_return handshake.error ();
 	}
 
-	// Only realtime mode is supported now
+	// Whoever started the connection learns how its handshake ended before anything else happens on it
 	auto const status = handshake.value ();
+	if (callback)
+	{
+		callback (get_remote_endpoint (), to_error_code (status));
+		callback = nullptr; // Lets go of what it captured, the connection may run for long
+	}
+
+	// Only realtime mode is supported now
 	if (status != handshake_status::realtime)
 	{
 		node.stats.inc (nano::stat::type::tcp_server, nano::stat::detail::handshake_abort);
@@ -104,6 +137,12 @@ auto nano::transport::tcp_server::run () -> asio::awaitable<nano::io_result<void
 bool nano::transport::tcp_server::alive () const
 {
 	return socket->alive ();
+}
+
+bool nano::transport::tcp_server::handshake_timed_out () const
+{
+	auto const open_for = std::chrono::steady_clock::now () - socket->get_time_connected ();
+	return socket->has_timed_out () || open_for >= node.config.tcp->handshake_timeout;
 }
 
 auto nano::transport::tcp_server::perform_handshake () -> asio::awaitable<nano::io_result<nano::transport::handshake_status>>

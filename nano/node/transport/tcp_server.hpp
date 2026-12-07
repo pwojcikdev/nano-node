@@ -4,6 +4,7 @@
 #include <nano/messages/messages.hpp>
 #include <nano/node/endpoint.hpp>
 #include <nano/node/fwd.hpp>
+#include <nano/node/transport/common.hpp>
 #include <nano/node/transport/fwd.hpp>
 #include <nano/node/transport/tcp_socket.hpp>
 
@@ -18,7 +19,8 @@ public:
 	tcp_server (nano::node &, std::shared_ptr<nano::transport::tcp_socket>);
 	~tcp_server ();
 
-	void start ();
+	// Runs the handshake, then the connection; `callback` gets the handshake's outcome
+	void start (nano::transport::connect_callback callback = nullptr);
 
 	void close ();
 	void close_async (); // Safe to call from io context
@@ -42,11 +44,13 @@ public:
 private:
 	void stop ();
 
-	asio::awaitable<void> start_impl ();
+	asio::awaitable<void> start_impl (nano::transport::connect_callback callback);
 	// Serves the connection: the handshake, then realtime messages until one is invalid
-	asio::awaitable<nano::io_result<void>> run ();
+	asio::awaitable<nano::io_result<void>> run (nano::transport::connect_callback callback);
 	// Exchanges handshake messages until the connection switches to realtime mode or the handshake is aborted
 	asio::awaitable<nano::io_result<nano::transport::handshake_status>> perform_handshake ();
+	// Whether the connection has been open for as long as a handshake may take, or its socket gave up waiting
+	bool handshake_timed_out () const;
 	// Receives realtime messages until one is invalid
 	asio::awaitable<nano::io_result<void>> run_realtime ();
 
