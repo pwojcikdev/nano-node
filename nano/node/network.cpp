@@ -334,9 +334,9 @@ bool nano::network::merge_peer (nano::endpoint const & peer)
 			node.stats.inc (nano::stat::type::network, nano::stat::detail::reachout_duplicate);
 			reachout->drop ();
 		}
-		else if (ec.category () == nano::error_network_category ())
+		else if (ec.category () == nano::error_network_category () || ec == nano::error_handshake::channel_occupied)
 		{
-			// This node refused the connection itself, which says nothing about the endpoint
+			// Refused by this node, which says nothing about the endpoint
 			node.stats.inc (nano::stat::type::network, nano::stat::detail::reachout_dropped);
 			reachout->drop ();
 		}

@@ -401,7 +401,7 @@ auto nano::transport::tcp_listener::connect_impl (asio::ip::tcp::endpoint endpoi
 
 	if (connected)
 	{
-		// The callback goes along: the connection's server reports how the handshake ended, a refusal or an exception is reported at once
+		// The callback goes along: the connection's server reports how the handshake ended, a refusal is reported at once
 		auto result = accept_guarded (std::move (connected.value ().socket), connected.value ().remote_endpoint, connection_type::outbound, std::move (callback));
 		if (result.result == accept_result::accepted)
 		{
@@ -553,7 +553,7 @@ auto nano::transport::tcp_listener::accept_guarded (asio::ip::tcp::socket raw_so
 	// Admit the connection and tell the observers, keeping an exception from either in here
 	try
 	{
-		result = admit (std::move (raw_socket), remote_endpoint, type);
+		result = admit (std::move (raw_socket), remote_endpoint, type, std::move (callback));
 		if (result.result == accept_result::accepted)
 		{
 			connection_accepted.notify (result.socket, result.server);
@@ -580,48 +580,28 @@ auto nano::transport::tcp_listener::accept_guarded (asio::ip::tcp::socket raw_so
 			result.socket->close_async ();
 		}
 
-		result = { accept_result::error };
+		return { accept_result::error };
 	}
-
-	// A refusal or an exception ends the attempt here
-	if (result.result != accept_result::accepted)
+	else
 	{
-		if (callback)
-		{
-			callback (remote_endpoint, to_error_code (result.result));
-		}
-
+		// Refused or accepted, as the limits decided
 		return result;
 	}
-
-	// The server starts under the lock the cleanup evicts connections with, and only while its socket is open, so the two never meet halfway
-	{
-		nano::lock_guard<nano::mutex> lock{ mutex };
-		if (result.socket->alive ())
-		{
-			// The server reports how the handshake ended from here on
-			result.server->start (std::move (callback));
-
-			return result;
-		}
-	}
-
-	// The socket closed while the observers ran, so no server starts and the cleanup evicts the connection
-	logger.debug (nano::log::type::tcp_listener, "Connection closed before its server started: {} ({})", remote_endpoint, type);
-	if (callback)
-	{
-		callback (remote_endpoint, to_error_code (accept_result::rejected));
-	}
-
-	return { accept_result::rejected };
 }
 
-auto nano::transport::tcp_listener::admit (asio::ip::tcp::socket raw_socket, nano::tcp_endpoint const & remote_endpoint, connection_type type) -> accept_return
+auto nano::transport::tcp_listener::admit (asio::ip::tcp::socket raw_socket, nano::tcp_endpoint const & remote_endpoint, connection_type type, nano::transport::connect_callback callback) -> accept_return
 {
 	nano::unique_lock<nano::mutex> lock{ mutex };
 
 	if (stopped)
 	{
+		lock.unlock ();
+
+		if (callback)
+		{
+			callback (remote_endpoint, to_error_code (accept_result::rejected));
+		}
+
 		return { accept_result::rejected };
 	}
 
@@ -647,6 +627,13 @@ auto nano::transport::tcp_listener::admit (asio::ip::tcp::socket raw_socket, nan
 			ex.code (), to_string (type));
 		}
 
+		lock.unlock ();
+
+		if (callback)
+		{
+			callback (remote_endpoint, to_error_code (result));
+		}
+
 		return { result };
 	}
 
@@ -655,6 +642,7 @@ auto nano::transport::tcp_listener::admit (asio::ip::tcp::socket raw_socket, nan
 
 	auto socket = std::make_shared<nano::transport::tcp_socket> (node, std::move (raw_socket), remote_endpoint, to_socket_endpoint (type));
 	auto server = std::make_shared<nano::transport::tcp_server> (node, socket);
+	server->start (std::move (callback));
 
 	index.insert (type, remote_endpoint, socket, server);
 

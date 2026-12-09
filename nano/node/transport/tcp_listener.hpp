@@ -186,7 +186,7 @@ public:
 	{
 		invalid, // Zero value of an unset result, never a verdict
 		accepted, // Within the limits, the connection or the connect may go ahead
-		rejected, // The listener has stopped, or the connection closed before its server started
+		rejected, // The listener has stopped
 		rejected_excluded, // The peer is on the exclusion list
 		rejected_blocklisted, // The peer is blocklisted
 		rejected_max_per_ip, // Too many connections with the IP
@@ -269,10 +269,10 @@ private:
 		std::shared_ptr<nano::transport::tcp_server> server;
 	};
 
-	// Admits a connected socket, tells the observers and starts its server with `callback`, which hears of a refusal or an exception at once
+	// Admits a connected socket and tells the observers; an exception on the way drops that connection and returns `error`
 	accept_return accept_guarded (asio::ip::tcp::socket, nano::tcp_endpoint const & remote_endpoint, connection_type, nano::transport::connect_callback callback);
-	// Tracks a connected socket and a server for it, unless the limits refuse it
-	accept_return admit (asio::ip::tcp::socket, nano::tcp_endpoint const & remote_endpoint, connection_type);
+	// Starts a server with `callback` on a connected socket and tracks the connection, unless it is refused, which `callback` hears at once
+	accept_return admit (asio::ip::tcp::socket, nano::tcp_endpoint const & remote_endpoint, connection_type, nano::transport::connect_callback callback);
 	accept_result check_limits (asio::ip::address const & ip, connection_type) const;
 
 	// Whether an outbound connect to the address may start, or why it would be refused

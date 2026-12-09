@@ -646,8 +646,8 @@ TEST (tcp_listener, observer_exception_inbound)
 }
 
 /*
- * The same holds for a connection the node opens itself: an observer's exception drops the connection, and the attempt's callback is told
- * that it failed with an exception instead of hearing of a success, or of nothing at all
+ * The same holds for a connection the node opens itself: an observer's exception drops the connection, and the attempt's callback hears
+ * from the connection's server that it ended in an error, instead of hearing of a success, or of nothing at all
  */
 TEST (tcp_listener, observer_exception_outbound)
 {
@@ -669,12 +669,12 @@ TEST (tcp_listener, observer_exception_outbound)
 		result.set (ec);
 	});
 
-	// The callback hears of the exception, and the attempt is counted as failed
+	// The callback hears of the error the closed connection ended in, and the attempt is counted as failed
 	ASSERT_TIMELY (5s, result.is_set ());
 	auto const [ec] = result.get ();
-	ASSERT_EQ (std::error_code{ nano::error_common::exception }, ec);
+	ASSERT_TRUE (ec);
 	ASSERT_EQ (1, node.stats.count (nano::stat::type::tcp_listener, nano::stat::detail::accept_error, nano::stat::dir::out));
-	ASSERT_EQ (1, node.stats.count (nano::stat::type::tcp_listener, nano::stat::detail::connect_failure, nano::stat::dir::out));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::tcp_listener, nano::stat::detail::connect_failure, nano::stat::dir::out));
 	ASSERT_EQ (0, node.stats.count (nano::stat::type::tcp_listener, nano::stat::detail::connect_success, nano::stat::dir::out));
 
 	// The connection is closed and the cleanup evicts it
@@ -737,43 +737,6 @@ TEST (tcp_listener, stop_after_slot_wait_expires)
 }
 
 /*
- * A connection whose socket closes while the observers run never starts its server: the attempt's callback is told that this node dropped the connection,
- * no handshake is sent, and the cleanup evicts the connection
- */
-TEST (tcp_listener, closed_during_observers)
-{
-	nano::test::system system;
-	auto & node = *system.add_node ();
-
-	// A listening peer that takes the node's connection and never starts a handshake
-	nano::test::peer_listener listener{ node };
-	auto const target = listener.endpoint ();
-
-	// An observer that closes the connection it hears of and holds on until the close has landed
-	node.tcp_listener.connection_accepted.add ([] (auto const & socket, auto const &) {
-		socket->close_async ();
-		auto const deadline = std::chrono::steady_clock::now () + 5s;
-		while (socket->alive () && std::chrono::steady_clock::now () < deadline)
-		{
-			std::this_thread::yield ();
-		}
-	});
-
-	// The connect itself succeeds, then the listener finds the socket closed
-	nano::test::shared_result<std::error_code> result;
-	node.tcp_listener.connect (target.address (), target.port (), [result] (nano::tcp_endpoint const &, std::error_code ec) {
-		result.set (ec);
-	});
-	ASSERT_TIMELY (5s, result.is_set ());
-	auto const [ec] = result.get ();
-	ASSERT_EQ (nano::error_network::connection_rejected_locally, ec);
-
-	// The server never ran its handshake, and the dead connection goes away with the next cleanup
-	ASSERT_EQ (0, node.stats.count (nano::stat::type::tcp_server, nano::stat::detail::handshake_initiate, nano::stat::dir::out));
-	ASSERT_TIMELY_EQ (5s, 0, node.tcp_listener.connection_count ());
-}
-
-/*
  * A connect made after the listener has stopped still reports its refusal: nothing is left to run the callback later, so it runs before the call returns
  */
 TEST (tcp_listener, connect_callback_reports_after_stop)
@@ -820,19 +783,25 @@ TEST (tcp_listener, connect_callback_reports_on_stop)
 	ASSERT_TIMELY_EQ (5s, 1, gate.waiting ());
 
 	// Two more attempts are refused at the per IP limit, and their callbacks cannot run on the held strand. The first of them throws
-	node->tcp_listener.connect (target.address (), target.port (), [] (nano::tcp_endpoint const &, std::error_code) {
+	nano::test::shared_counter thrown;
+	node->tcp_listener.connect (target.address (), target.port (), [thrown] (nano::tcp_endpoint const &, std::error_code) {
+		thrown.inc ();
 		throw std::runtime_error{ "callback failure" };
 	});
+	nano::test::shared_counter reported;
 	nano::test::shared_result<std::error_code> refused;
-	node->tcp_listener.connect (target.address (), target.port (), [refused, gate] (nano::tcp_endpoint const &, std::error_code ec) {
+	node->tcp_listener.connect (target.address (), target.port (), [reported, refused, gate] (nano::tcp_endpoint const &, std::error_code ec) {
+		reported.inc ();
 		refused.set (ec);
 		gate.open ();
 	});
-	ASSERT_FALSE (refused.is_set ());
+	ASSERT_EQ (0, thrown.value ());
+	ASSERT_EQ (0, reported.value ());
 
-	// Stopping the node reports both refusals, and the second releases the strand for the stop to finish
+	// Stopping the node reports each refusal once, and the second releases the strand for the stop to finish
 	system.stop_node (*node);
-	ASSERT_TRUE (refused.is_set ());
+	ASSERT_EQ (1, thrown.value ());
+	ASSERT_EQ (1, reported.value ());
 	auto const [ec] = refused.get ();
 	ASSERT_EQ (nano::error_network::max_attempts_per_ip, ec);
 }
