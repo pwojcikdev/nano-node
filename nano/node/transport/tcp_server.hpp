@@ -1,5 +1,6 @@
 #pragma once
 
+#include <nano/lib/callback.hpp>
 #include <nano/lib/stream.hpp>
 #include <nano/messages/messages.hpp>
 #include <nano/node/endpoint.hpp>
@@ -21,7 +22,8 @@ public:
 	void start ();
 
 	void close ();
-	void close_async (); // Safe to call from io context
+	// Closes the connection without waiting, the callback runs once its socket is closed; safe to call from io context
+	void async_close (nano::callback<void (boost::system::error_code const &)> callback = nullptr);
 
 	bool alive () const;
 

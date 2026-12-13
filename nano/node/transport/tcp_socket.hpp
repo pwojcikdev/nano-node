@@ -2,6 +2,7 @@
 
 #include <nano/lib/asio.hpp>
 #include <nano/lib/async.hpp>
+#include <nano/lib/callback.hpp>
 #include <nano/lib/network_types.hpp>
 #include <nano/node/fwd.hpp>
 #include <nano/node/transport/common.hpp>
@@ -25,7 +26,8 @@ public:
 	~tcp_socket ();
 
 	void close ();
-	void close_async (); // Safe to call from io context
+	// Closes the socket without waiting, the callback runs once it is closed; safe to call from io context
+	void async_close (nano::callback<void (boost::system::error_code const &)> callback = nullptr);
 
 	nano::endpoint get_remote_endpoint () const;
 	nano::endpoint get_local_endpoint () const;
@@ -78,7 +80,8 @@ private:
 	void start ();
 	void stop ();
 
-	void close_impl ();
+	// Closes the socket on its strand, failing only with the error of the close itself
+	nano::io_result<void> close_impl ();
 
 	asio::awaitable<void> ongoing_checkup ();
 	asio::awaitable<void> run_checkup ();
