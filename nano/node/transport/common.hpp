@@ -1,5 +1,6 @@
 #pragma once
 
+#include <nano/lib/callback.hpp>
 #include <nano/lib/function.hpp>
 #include <nano/lib/network_types.hpp>
 #include <nano/node/transport/fwd.hpp>
@@ -22,8 +23,11 @@ constexpr std::chrono::milliseconds capacity_wait{ 25 };
 // Channels picked for one send, with inline room for the fanout of a flood or the principal representatives
 using channel_list = boost::container::small_vector<std::shared_ptr<channel>, 128>;
 
-/** Completion callback for an outbound connection attempt. An empty error code indicates success. */
-using connect_callback = std::function<void (nano::tcp_endpoint const & endpoint, std::error_code ec)>;
+// Called once when an outbound connection attempt is over, with an empty error code when it ended in a channel
+using connect_callback = nano::callback<void (nano::tcp_endpoint const & endpoint, std::error_code ec)>;
+
+// Called for every connection attempt a reachout makes, one per endpoint its address resolves to
+using reachout_callback = nano::repeating_callback<void (nano::tcp_endpoint const & endpoint, std::error_code ec)>;
 
 /** Completion callback for a send through a channel. An empty error code means the whole message was written. */
 using send_callback = std::function<void (boost::system::error_code const &)>;
@@ -86,6 +90,8 @@ enum class handshake_status
 };
 
 std::string_view to_string (handshake_status);
+// Maps how a handshake went to the error it ends with, empty when it switched to realtime
+std::error_code to_error_code (handshake_status);
 
 // Verdict on admitting a new channel to the channels container
 enum class admission_result
