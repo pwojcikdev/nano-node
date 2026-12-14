@@ -41,6 +41,8 @@ add_library(
   blocks.hpp
   blocks.cpp
   bounded_dfs.hpp
+  callback.hpp
+  callback.cpp
   char_traits.hpp
   cli.hpp
   cli.cpp

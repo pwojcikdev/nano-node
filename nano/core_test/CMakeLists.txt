@@ -29,6 +29,7 @@ add_executable(
   bootstrap_topo_scan.cpp
   bounded_dfs.cpp
   bucketing.cpp
+  callback.cpp
   cli.cpp
   crawler.cpp
   cementing_set.cpp
@@ -95,6 +96,7 @@ add_executable(
   priority_pool.cpp
   rep_tiers.cpp
   rep_weight_store.cpp
+  repeating_callback.cpp
   rpc_host.cpp
   saturate.cpp
   scheduler_buckets.cpp
