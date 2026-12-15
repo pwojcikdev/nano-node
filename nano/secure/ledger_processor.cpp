@@ -392,6 +392,11 @@ void nano::ledger_processor::state_block_impl (nano::state_block & block_a)
 				{
 					// Account does not yet exists
 					result = block_a.previous ().is_zero () ? nano::block_status::progress : nano::block_status::gap_previous; // Does the first block in an account yield 0 for previous() ? (Unambiguous)
+					if (result == nano::block_status::gap_previous)
+					{
+						// A previous block that is in the ledger belongs to another account, only one that is not can still arrive
+						result = ledger.store.block.exists (transaction, block_a.hashables.previous) ? nano::block_status::block_position : nano::block_status::gap_previous; // Is the previous block in the ledger already? (Malformed)
+					}
 					if (result == nano::block_status::progress)
 					{
 						is_receive = true;
