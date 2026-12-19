@@ -124,14 +124,26 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 
 	// Roll back from the first receive, A0's open block
 	std::cout << "Starting degenerate rollback from the first receive (A0's open block)..." << std::endl;
-	nano::rollback_result result;
+	size_t removed = 0;
+	size_t calls = 0;
 	{
 		auto transaction = ledger.tx_begin_write ();
 		ASSERT_FALSE (first_receive_hash.is_zero ()); // Make sure we captured it
-		ASSERT_NO_THROW (result = ledger.rollback (transaction, first_receive_hash));
-		ASSERT_EQ (nano::rollback_status::rolled_back, result.status); // Expect rollback to succeed
+
+		// The relay is longer than one call removes, so the rollback takes several calls
+		auto status = nano::rollback_status::incomplete;
+		while (status == nano::rollback_status::incomplete)
+		{
+			nano::rollback_result result;
+			ASSERT_NO_THROW (result = ledger.rollback (transaction, first_receive_hash));
+			ASSERT_FALSE (result.blocks.empty ()); // Every call makes progress
+			status = result.status;
+			removed += result.blocks.size ();
+			++calls;
+		}
+		ASSERT_EQ (nano::rollback_status::rolled_back, status); // Expect rollback to succeed
 	};
-	std::cout << "Rollback finished." << std::endl;
+	std::cout << "Rollback finished in " << calls << " calls." << std::endl;
 
 	// Verify final state
 	{
@@ -155,8 +167,8 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 		ASSERT_EQ (pending_info->source, nano::dev::genesis_key.pub);
 		ASSERT_EQ (pending_info->amount, 1);
 
-		// Every block except the first genesis send is in the list
-		ASSERT_EQ (result.blocks.size (), num_accounts * 2 - 1);
+		// Every block except the first genesis send was rolled back
+		ASSERT_EQ (removed, num_accounts * 2 - 1);
 	}
 	std::cout << "Degenerate interleaved rollback test completed successfully." << std::endl;
 }

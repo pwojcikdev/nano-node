@@ -660,8 +660,10 @@ nano::uint128_t nano::ledger::weight_exact (secure::transaction const & txn_a, n
  * The target's account comes off from its head down to the target.
  * A send whose receive is in the ledger first needs the account that received it to come off down to that receive, and so on along a cascade.
  * bounded_lazy_dfs walks that cascade for each head with its stack on the heap, so the depth of a cascade costs no call stack.
+ * Every block removed was at the head of its account with nothing depending on it, so the ledger is consistent wherever a call stops.
+ * Nothing is kept between calls: the next one finds its way from the target again.
  */
-nano::rollback_result nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target)
+nano::rollback_result nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target, size_t const max_blocks)
 {
 	nano::rollback_result result;
 	nano::ledger_rollback rollback{ transaction, *this };
@@ -710,25 +712,31 @@ nano::rollback_result nano::ledger::rollback (secure::write_transaction const & 
 	}
 
 	// Each head of the target's account goes with everything its removal waits for, the target last
-	auto target_removed = false;
-	while (!target_removed)
+	while (true)
 	{
 		auto const info = any.account_get (transaction, first->account ());
 		release_assert (info);
 		auto const head = info->head == target ? first : any.block_get (transaction, info->head);
 		release_assert (head != nullptr);
 
-		auto const walk = nano::bounded_lazy_dfs (head, try_remove, get_blocker, get_account);
+		// The walk keeps as many blocks waiting as the call may remove, and removes no more than the call has left
+		auto const walk = nano::bounded_lazy_dfs (head, try_remove, get_blocker, get_account, { .max_depth = max_blocks, .max_resolved = max_blocks - result.blocks.size () });
 		release_assert (walk.status != nano::bounded_lazy_dfs_status::cycle, "rollback cascade reached an account it is already rolling back");
 		if (walk.status == nano::bounded_lazy_dfs_status::blocked)
 		{
 			result.status = nano::rollback_status::cemented;
 			return result;
 		}
-		debug_assert (walk.status == nano::bounded_lazy_dfs_status::resolved);
-		target_removed = info->head == target;
+		if (walk.status == nano::bounded_lazy_dfs_status::resolved && info->head == target)
+		{
+			return result;
+		}
+		if (result.blocks.size () >= max_blocks)
+		{
+			result.status = nano::rollback_status::incomplete;
+			return result;
+		}
 	}
-	return result;
 }
 
 // Return latest root for account, account number if there are no blocks for this account.

@@ -297,24 +297,45 @@ void nano::block_processor::rollback_competitor (secure::write_transaction & tra
 		// Replace our block with the winner and roll back any dependent blocks
 		logger.debug (nano::log::type::block_processor, "Rolling back: {} and replacing with: {}", successor->hash (), hash);
 
-		auto result = ledger.rollback (transaction, successor->hash ());
-		if (result.status != nano::rollback_status::rolled_back)
+		// One rollback call removes a limited number of blocks, so a large rollback takes several
+		size_t removed = 0;
+		auto status = nano::rollback_status::incomplete;
+		while (status == nano::rollback_status::incomplete)
+		{
+			auto result = ledger.rollback (transaction, successor->hash ());
+			status = result.status;
+			removed += result.blocks.size ();
+
+			if (!result.blocks.empty ())
+			{
+				// Notify observers of the rolled back blocks on a background thread while not holding the ledger write lock
+				ledger_notifications.notify_rolled_back (transaction, std::move (result.blocks), fork_block.qualified_root (), [this] {
+					stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
+				});
+			}
+
+			if (status == nano::rollback_status::incomplete)
+			{
+				stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback_incomplete);
+
+				// Other writers get in between the calls, and one of them may remove the competitor itself
+				transaction.refresh_if_needed ();
+				if (!ledger.any.block_exists (transaction, successor->hash ()))
+				{
+					status = nano::rollback_status::rolled_back;
+				}
+			}
+		}
+
+		if (status != nano::rollback_status::rolled_back)
 		{
 			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback_failed);
-			logger.warn (nano::log::type::block_processor, "Failed to roll back: {} (succeeded with {} dependents)", successor->hash (), result.blocks.size ());
+			logger.warn (nano::log::type::block_processor, "Failed to roll back: {} (succeeded with {} dependents)", successor->hash (), removed);
 		}
 		else
 		{
 			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback);
-			logger.debug (nano::log::type::block_processor, "Rolled back {} with {} dependents", successor->hash (), result.blocks.size ());
-		}
-
-		if (!result.blocks.empty ())
-		{
-			// Notify observers of the rolled back blocks on a background thread while not holding the ledger write lock
-			ledger_notifications.notify_rolled_back (transaction, std::move (result.blocks), fork_block.qualified_root (), [this] {
-				stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
-			});
+			logger.debug (nano::log::type::block_processor, "Rolled back {} with {} dependents", successor->hash (), removed);
 		}
 	}
 }

@@ -148,6 +148,7 @@ nano::stat::detail to_stat_detail (block_status);
 enum class rollback_status
 {
 	rolled_back, // The target and every block that depended on it are gone
+	incomplete, // The call removed as many blocks as it may and the target is still in the ledger, the next call goes on
 	cemented, // The rollback stopped at a block at or below its account's confirmation height
 };
 

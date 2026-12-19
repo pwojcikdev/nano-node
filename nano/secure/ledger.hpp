@@ -124,8 +124,12 @@ public:
 	std::deque<std::shared_ptr<nano::block>> cement (secure::write_transaction &, nano::block_hash const & hash, size_t max_blocks = 1024 * 128);
 	/// Processes a block into the ledger, reusing an upfront verdict when it covers exactly the signature the ledger would check
 	nano::block_status process (secure::write_transaction const &, std::shared_ptr<nano::block> block, std::optional<nano::signature_verification> const & verification = std::nullopt);
-	// Rolls back the block and every block that depends on it, unless a block that has to go is cemented
-	nano::rollback_result rollback (secure::write_transaction const &, nano::block_hash const &);
+	/*
+	 * Rolls back the block and every block that depends on it, unless a block that has to go is cemented.
+	 * One call removes at most max_blocks blocks and keeps at most as many waiting in memory, a limit of zero acts as one.
+	 * While the target is still in the ledger the call answers incomplete, and the next call goes on.
+	 */
+	nano::rollback_result rollback (secure::write_transaction const &, nano::block_hash const &, size_t max_blocks = 1024 * 128);
 	// Replaces the account's entry after a block of it was added or removed, deleting the entry when the new head is zero
 	void update_account (secure::write_transaction const &, nano::account const &, nano::account_info const &, nano::account_info const &);
 	void put_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);

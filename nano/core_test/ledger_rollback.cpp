@@ -17,11 +17,14 @@
 
 #include <boost/thread.hpp>
 
+#include <algorithm>
 #include <deque>
 #include <functional>
 #include <map>
+#include <random>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace
@@ -694,4 +697,259 @@ TEST (ledger_rollback_DeathTest, cascade_back_to_account)
 
 	// Rolling back a's send waits on b, whose send waits on a again
 	ASSERT_DEATH_IF_SUPPORTED (ledger.rollback (transaction, send_a->hash ()), "already rolling back");
+}
+
+/*
+ * A call that reaches its limit answers incomplete and leaves a consistent ledger: what it removed is gone with everything that depended on it, and the rest is untouched.
+ * The next call goes on from there.
+ */
+TEST (ledger_rollback, incomplete_resumes)
+{
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	auto genesis = genesis_chain ();
+	auto a = fresh_chain ();
+	auto b = fresh_chain ();
+	auto c = fresh_chain ();
+
+	// Genesis funds a
+	auto const before = nano::test::dump_store (ctx.store (), transaction);
+	auto const send_genesis = state_send (pool, genesis, a.key.pub, 300);
+	auto const open_a = state_receive (pool, a, send_genesis->hash (), 300);
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_genesis));
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open_a));
+
+	// Then a funds b, which funds c
+	auto const partway = nano::test::dump_store (ctx.store (), transaction);
+	auto const send_a = state_send (pool, a, b.key.pub, 200);
+	auto const open_b = state_receive (pool, b, send_a->hash (), 200);
+	auto const send_b = state_send (pool, b, c.key.pub, 100);
+	auto const open_c = state_receive (pool, c, send_b->hash (), 100);
+	for (auto const & block : { send_a, open_b, send_b, open_c })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+
+	// A call that may remove four blocks takes the four that nothing else depends on, and the first send is still there
+	auto const first = ledger.rollback (transaction, send_genesis->hash (), /* max_blocks */ 4);
+	ASSERT_EQ (nano::rollback_status::incomplete, first.status);
+	ASSERT_EQ (hashes ({ open_c, send_b, open_b, send_a }), hashes (first.blocks));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send_genesis->hash ()));
+
+	// The store holds exactly what it held before those four
+	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (partway, nano::test::dump_store (ctx.store (), transaction)));
+
+	// The next call removes the other two
+	auto const second = ledger.rollback (transaction, send_genesis->hash (), /* max_blocks */ 4);
+	ASSERT_EQ (nano::rollback_status::rolled_back, second.status);
+	ASSERT_EQ (hashes ({ open_a, send_genesis }), hashes (second.blocks));
+	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), transaction)));
+}
+
+/*
+ * However small the limit, repeated calls remove the same blocks in the same order as one call that removes them all.
+ * A limit below the depth of the relay also leaves no room to keep the whole way down in memory, so a call finds it again, and every call still removes blocks.
+ */
+TEST (ledger_rollback, limits_keep_order)
+{
+	for (size_t const max_blocks : { 0, 1, 2, 3, 5 })
+	{
+		auto ctx = nano::test::ledger_empty ();
+		auto & ledger = ctx.ledger ();
+		auto & pool = ctx.pool ();
+		auto transaction = ledger.tx_begin_write ();
+		auto genesis = genesis_chain ();
+		auto a = fresh_chain ();
+		auto b = fresh_chain ();
+		auto c = fresh_chain ();
+
+		// Genesis funds a, which funds b, which funds c
+		auto const before = nano::test::dump_store (ctx.store (), transaction);
+		auto const send_genesis = state_send (pool, genesis, a.key.pub, 300);
+		auto const open_a = state_receive (pool, a, send_genesis->hash (), 300);
+		auto const send_a = state_send (pool, a, b.key.pub, 200);
+		auto const open_b = state_receive (pool, b, send_a->hash (), 200);
+		auto const send_b = state_send (pool, b, c.key.pub, 100);
+		auto const open_c = state_receive (pool, c, send_b->hash (), 100);
+		for (auto const & block : { send_genesis, open_a, send_a, open_b, send_b, open_c })
+		{
+			ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+		}
+
+		// Calls repeat while the rollback is incomplete, each removing at least one block and no more than its limit, where zero acts as one
+		std::vector<nano::block_hash> removed;
+		auto status = nano::rollback_status::incomplete;
+		while (status == nano::rollback_status::incomplete)
+		{
+			auto const result = ledger.rollback (transaction, send_genesis->hash (), max_blocks);
+			ASSERT_GE (result.blocks.size (), 1);
+			ASSERT_LE (result.blocks.size (), std::max<size_t> (max_blocks, 1));
+			for (auto const & block : result.blocks)
+			{
+				removed.push_back (block->hash ());
+			}
+			status = result.status;
+		}
+
+		// Together they removed the relay from its far end, and the store is as it was before the first send
+		ASSERT_EQ (nano::rollback_status::rolled_back, status);
+		ASSERT_EQ (hashes ({ open_c, send_b, open_b, send_a, open_a, send_genesis }), removed) << max_blocks;
+		ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), transaction)));
+	}
+}
+
+/*
+ * A rollback that takes several calls still stops at a cemented block: the calls before it answer incomplete, the call that reaches it answers cemented.
+ * As in cemented_dependent, b's open block is cemented while the genesis send it received is not.
+ */
+TEST (ledger_rollback, incomplete_then_cemented)
+{
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	auto genesis = genesis_chain ();
+	auto a = fresh_chain ();
+	auto b = fresh_chain ();
+
+	// Genesis funds b, whose open block is cemented on its own
+	auto const send_b = state_send (pool, genesis, b.key.pub, 100);
+	auto const open_b = state_receive (pool, b, send_b->hash (), 100);
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_b));
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open_b));
+	ctx.store ().confirmation_height.put (transaction, b.key.pub, { 1, open_b->hash () });
+
+	// Genesis then funds a, which nothing cements
+	auto const before = nano::test::dump_store (ctx.store (), transaction);
+	auto const send_a = state_send (pool, genesis, a.key.pub, 100);
+	auto const open_a = state_receive (pool, a, send_a->hash (), 100);
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_a));
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open_a));
+
+	// One block at a time, the first two calls remove a's open block and the send to a
+	auto const first = ledger.rollback (transaction, send_b->hash (), /* max_blocks */ 1);
+	ASSERT_EQ (nano::rollback_status::incomplete, first.status);
+	ASSERT_EQ (hashes ({ open_a }), hashes (first.blocks));
+	auto const second = ledger.rollback (transaction, send_b->hash (), /* max_blocks */ 1);
+	ASSERT_EQ (nano::rollback_status::incomplete, second.status);
+	ASSERT_EQ (hashes ({ send_a }), hashes (second.blocks));
+
+	// The third call reaches b's cemented open block and removes nothing
+	auto const third = ledger.rollback (transaction, send_b->hash (), /* max_blocks */ 1);
+	ASSERT_EQ (nano::rollback_status::cemented, third.status);
+	ASSERT_TRUE (third.blocks.empty ());
+
+	// The store holds what it held before the send to a, the send to b and b's open block included
+	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), transaction)));
+}
+
+/*
+ * Random histories of sends, receives and representative changes among five accounts, each rolled back from a random block.
+ * Whatever limit cuts the rollback into calls, it removes the same blocks in the same order as a single call and leaves the same store.
+ */
+TEST (ledger_rollback, limits_match_single_call)
+{
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	auto const empty = nano::test::dump_store (ctx.store (), transaction);
+	size_t several_calls = 0;
+
+	for (uint32_t seed = 1; seed <= 25; ++seed)
+	{
+		std::mt19937 rng{ seed };
+
+		// Each step one account sends a raw to any account, receives one sent to it or changes its representative
+		std::vector<test_chain> chains{ genesis_chain (), fresh_chain (), fresh_chain (), fresh_chain (), fresh_chain () };
+		std::vector<std::deque<nano::block_hash>> receivable (chains.size ());
+		std::deque<std::shared_ptr<nano::block>> blocks;
+		for (int step = 0; step < 80; ++step)
+		{
+			auto const index = rng () % chains.size ();
+			auto & chain = chains[index];
+			auto const action = rng () % 10;
+			std::shared_ptr<nano::block> block;
+			if (action < 5 && chain.balance > 0)
+			{
+				auto const destination = rng () % chains.size ();
+				block = state_send (pool, chain, chains[destination].key.pub, 1);
+				receivable[destination].push_back (block->hash ());
+			}
+			else if (action < 9 && !receivable[index].empty ())
+			{
+				auto const picked = receivable[index].begin () + rng () % receivable[index].size ();
+				block = state_receive (pool, chain, *picked, 1);
+				receivable[index].erase (picked);
+			}
+			else if (!chain.head.is_zero ())
+			{
+				block = state_change (pool, chain, chains[rng () % chains.size ()].key.pub);
+			}
+			if (block != nullptr)
+			{
+				ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+				blocks.push_back (block);
+			}
+		}
+		ASSERT_FALSE (blocks.empty ());
+
+		// One call rolls back a random block, which gives the order and the store to match
+		auto const target = blocks[rng () % blocks.size ()];
+		auto const single = ledger.rollback (transaction, target->hash ());
+		ASSERT_EQ (nano::rollback_status::rolled_back, single.status);
+		auto const after = nano::test::dump_store (ctx.store (), transaction);
+		auto const expected = hashes (single.blocks);
+		std::unordered_set<nano::block_hash> const gone{ expected.begin (), expected.end () };
+
+		for (size_t const max_blocks : { 1, 2, 3 })
+		{
+			// The removed blocks go back in the order they were made
+			for (auto const & block : blocks)
+			{
+				if (gone.contains (block->hash ()))
+				{
+					ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+				}
+			}
+
+			// Calls with the limit repeat until the target is gone
+			std::vector<nano::block_hash> removed;
+			size_t calls = 0;
+			auto status = nano::rollback_status::incomplete;
+			while (status == nano::rollback_status::incomplete)
+			{
+				auto const result = ledger.rollback (transaction, target->hash (), max_blocks);
+				ASSERT_GE (result.blocks.size (), 1);
+				ASSERT_LE (result.blocks.size (), max_blocks);
+				for (auto const & block : result.blocks)
+				{
+					removed.push_back (block->hash ());
+				}
+				status = result.status;
+				++calls;
+			}
+			several_calls += calls > 1 ? 1 : 0;
+
+			// The same blocks in the same order, and the same store
+			ASSERT_EQ (nano::rollback_status::rolled_back, status);
+			ASSERT_EQ (expected, removed) << seed << " " << max_blocks;
+			ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (after, nano::test::dump_store (ctx.store (), transaction))) << seed << " " << max_blocks;
+		}
+
+		// The rest of the history comes off too, so the next one starts from the genesis block alone
+		for (auto block = blocks.rbegin (); block != blocks.rend (); ++block)
+		{
+			if (ledger.any.block_exists (transaction, (*block)->hash ()))
+			{
+				ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, (*block)->hash ()).status);
+			}
+		}
+		ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (empty, nano::test::dump_store (ctx.store (), transaction))) << seed;
+	}
+
+	// Most of the rollbacks were large enough for their limit to cut them into several calls
+	ASSERT_GE (several_calls, 50);
 }

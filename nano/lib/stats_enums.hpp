@@ -250,6 +250,7 @@ enum class detail
 	gap_source,
 	rollback,
 	rollback_failed,
+	rollback_incomplete,
 	progress,
 	bad_signature,
 	negative_spend,

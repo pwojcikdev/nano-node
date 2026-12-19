@@ -319,15 +319,28 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 			logger.debug (nano::log::type::bounded_backlog, "Rolling back: {}, account: {}", hash, block->account ());
 
 			auto result = ledger.rollback (transaction, hash);
-			if (result.status != nano::rollback_status::rolled_back)
+			auto const status = result.status;
+			switch (status)
 			{
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
-				logger.warn (nano::log::type::bounded_backlog, "Failed to roll back: {} (succeeded with {} dependents)", hash, result.blocks.size ());
-			}
-			else
-			{
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
-				logger.debug (nano::log::type::bounded_backlog, "Rolled back {} with {} dependents", hash, result.blocks.size ());
+				case nano::rollback_status::rolled_back:
+				{
+					stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
+					logger.debug (nano::log::type::bounded_backlog, "Rolled back {} with {} dependents", hash, result.blocks.size ());
+				}
+				break;
+				case nano::rollback_status::incomplete:
+				{
+					// The target stays tracked, so a later round goes on with it while the backlog is still too large
+					stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_incomplete);
+					logger.debug (nano::log::type::bounded_backlog, "Rolled back {} dependents of {}, more remain", result.blocks.size (), hash);
+				}
+				break;
+				case nano::rollback_status::cemented:
+				{
+					stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
+					logger.warn (nano::log::type::bounded_backlog, "Failed to roll back: {} (succeeded with {} dependents)", hash, result.blocks.size ());
+				}
+				break;
 			}
 
 			for (auto const & rollback : result.blocks)
