@@ -20,11 +20,11 @@ nano::ledger_rollback::ledger_rollback (nano::secure::write_transaction const & 
 {
 }
 
-std::optional<nano::account> nano::ledger_rollback::undo (nano::block const & block)
+bool nano::ledger_rollback::undo (nano::block const & block)
 {
-	waiting_on.reset ();
+	waiting = false;
 	block.visit (*this);
-	return waiting_on;
+	return !waiting;
 }
 
 void nano::ledger_rollback::send_block (nano::send_block const & block_a)
@@ -51,7 +51,7 @@ void nano::ledger_rollback::send_block (nano::send_block const & block_a)
 	else
 	{
 		// The destination received the send, and its chain comes off down to that receive first
-		waiting_on = block_a.hashables.destination;
+		waiting = true;
 	}
 }
 
@@ -133,7 +133,7 @@ void nano::ledger_rollback::state_block (nano::state_block const & block_a)
 		if (!pending)
 		{
 			// The destination received the send, and its chain comes off down to that receive first
-			waiting_on = block_a.hashables.link.as_account ();
+			waiting = true;
 			return;
 		}
 		ledger.del_pending (transaction, key, pending.value ());

@@ -2,6 +2,7 @@
 #include <nano/lib/block_type.hpp>
 #include <nano/lib/blocks.hpp>
 #include <nano/lib/bounded_dfs.hpp>
+#include <nano/lib/bounded_lazy_dfs.hpp>
 #include <nano/lib/files.hpp>
 #include <nano/lib/formatting.hpp>
 #include <nano/lib/logging.hpp>
@@ -35,11 +36,8 @@
 #include <nano/store/ledger_store.hpp>
 
 #include <algorithm>
-#include <deque>
 #include <stack>
 #include <stdexcept>
-#include <unordered_set>
-#include <utility>
 
 #include <cryptopp/words.h>
 
@@ -658,28 +656,15 @@ nano::uint128_t nano::ledger::weight_exact (secure::transaction const & txn_a, n
 	return store.rep_weight.get (txn_a, representative_a);
 }
 
-namespace
-{
-// An account whose chain is rolled back from its head until the target is gone
-struct rollback_frame
-{
-	std::shared_ptr<nano::block> target; // The last block the frame removes
-	std::shared_ptr<nano::block> next; // The block to undo next when the frame already has it: the head the frame started from, or a send waiting for its receivable
-};
-}
-
 /*
- * Each frame rolls back one account from its head down to its target.
- * A send whose receivable is gone stays at its account's head while a frame on top rolls back the destination's head, again until the receive is gone.
- * The frames live on the heap, so the depth of a cascade costs no stack.
+ * The target's account comes off from its head down to the target.
+ * A send whose receive is in the ledger first needs the account that received it to come off down to that receive, and so on along a cascade.
+ * bounded_lazy_dfs walks that cascade for each head with its stack on the heap, so the depth of a cascade costs no call stack.
  */
 nano::rollback_result nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target)
 {
 	nano::rollback_result result;
 	nano::ledger_rollback rollback{ transaction, *this };
-	std::deque<rollback_frame> frames;
-	// The accounts with a frame on the stack
-	std::unordered_set<nano::account> accounts;
 
 	// Reads a block the rollback has to remove, which a consistent ledger has
 	auto const block_to_remove = [&] (nano::block_hash const & hash) {
@@ -691,56 +676,57 @@ nano::rollback_result nano::ledger::rollback (secure::write_transaction const & 
 		return block;
 	};
 
-	// The first frame rolls back the target's account down to the target
+	// Undoes a block at the head of its account, false for a send whose receive is still in the ledger
+	auto const try_remove = [&] (std::shared_ptr<nano::block> const & block) {
+		if (!rollback.undo (*block))
+		{
+			return false;
+		}
+		result.blocks.push_back (block);
+		--cache.block_count;
+		return true;
+	};
+
+	// What such a send waits for: the head of the account that received it, nothing when that head is cemented
+	auto const get_blocker = [&] (std::shared_ptr<nano::block> const & send) -> std::optional<std::shared_ptr<nano::block>> {
+		auto head = block_to_remove (any.account_head (transaction, send->destination ()));
+		if (cemented.block_exists (transaction, *head))
+		{
+			return std::nullopt;
+		}
+		return head;
+	};
+
+	// A cascade passes through an account once, coming back to one takes a cycle of blocks
+	auto const get_account = [] (std::shared_ptr<nano::block> const & block) {
+		return block->account ();
+	};
+
 	auto const first = block_to_remove (target);
 	if (cemented.block_exists (transaction, *first))
 	{
 		result.status = nano::rollback_status::cemented;
 		return result;
 	}
-	frames.push_back ({ .target = first });
-	accounts.insert (first->account ());
 
-	while (!frames.empty ())
+	// Each head of the target's account goes with everything its removal waits for, the target last
+	auto target_removed = false;
+	while (!target_removed)
 	{
-		auto & frame = frames.back ();
+		auto const info = any.account_get (transaction, first->account ());
+		release_assert (info);
+		auto const head = info->head == target ? first : any.block_get (transaction, info->head);
+		release_assert (head != nullptr);
 
-		// The block to undo: the one the frame already has, or its account's head
-		auto block = std::exchange (frame.next, nullptr);
-		if (block == nullptr)
+		auto const walk = nano::bounded_lazy_dfs (head, try_remove, get_blocker, get_account);
+		release_assert (walk.status != nano::bounded_lazy_dfs_status::cycle, "rollback cascade reached an account it is already rolling back");
+		if (walk.status == nano::bounded_lazy_dfs_status::blocked)
 		{
-			auto const info = any.account_get (transaction, frame.target->account ());
-			release_assert (info);
-			block = info->head == frame.target->hash () ? frame.target : any.block_get (transaction, info->head);
-			release_assert (block != nullptr);
+			result.status = nano::rollback_status::cemented;
+			return result;
 		}
-
-		// A send whose receivable is gone waits for a frame on top to roll back the destination's head
-		if (auto const destination = rollback.undo (*block))
-		{
-			// Coming back to an account the cascade is rolling back takes a cycle of blocks, which a consistent ledger cannot hold
-			auto const new_account = accounts.insert (destination.value ()).second;
-			release_assert (new_account, "rollback cascade reached an account it is already rolling back");
-
-			frame.next = block;
-			auto const head = block_to_remove (any.account_head (transaction, destination.value ()));
-			if (cemented.block_exists (transaction, *head))
-			{
-				result.status = nano::rollback_status::cemented;
-				return result;
-			}
-			frames.push_back ({ .target = head, .next = head });
-			continue;
-		}
-
-		// The block is gone, and the frame is done once its target is
-		result.blocks.push_back (block);
-		--cache.block_count;
-		if (block->hash () == frame.target->hash ())
-		{
-			accounts.erase (frame.target->account ());
-			frames.pop_back ();
-		}
+		debug_assert (walk.status == nano::bounded_lazy_dfs_status::resolved);
+		target_removed = info->head == target;
 	}
 	return result;
 }
