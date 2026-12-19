@@ -60,6 +60,7 @@ add_executable(
   ledger_extended_index.cpp
   ledger_notifications.cpp
   ledger_priority.cpp
+  ledger_rollback.cpp
   ledger_upgrades.cpp
   local_block_broadcaster.cpp
   locks.cpp
