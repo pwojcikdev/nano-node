@@ -10,6 +10,7 @@
 #include <nano/node/block_rebroadcaster.hpp>
 #include <nano/node/bootstrap/bootstrap_config.hpp>
 #include <nano/node/bootstrap/bootstrap_service.hpp>
+#include <nano/node/bounded_backlog.hpp>
 #include <nano/node/cementing_set.hpp>
 #include <nano/node/election.hpp>
 #include <nano/node/inactive_node.hpp>
@@ -3811,4 +3812,74 @@ TEST (node, disable_elections)
 	ASSERT_FALSE (result.inserted);
 	ASSERT_EQ (nullptr, result.election);
 	ASSERT_TRUE (node.active.empty ());
+}
+
+/*
+ * The bounded backlog rolls back a block with more dependents than one rollback call removes in parts.
+ * The call that reaches its limit removes a dependent and leaves the block itself, which already brings the backlog down to its bound here.
+ */
+TEST (node, bounded_backlog_incomplete_rollback)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	node_config.max_backlog = 2;
+	node_config.backlog_scan->enable = false;
+	node_config.bounded_backlog->max_rollback_blocks = 1;
+	auto & node = *system.add_node (node_config);
+
+	nano::keypair key1;
+	nano::keypair key2;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key1.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key2.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	auto open = builder
+				.state ()
+				.account (key2.pub)
+				.previous (0)
+				.representative (key2.pub)
+				.balance (1)
+				.link (send2->hash ())
+				.sign (key2.prv, key2.pub)
+				.work (*system.work.generate (key2.pub))
+				.build ();
+
+	// Three unconfirmed blocks, one more than the backlog may hold
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+	ASSERT_EQ (nano::block_status::progress, node.process (send2));
+
+	// The open block is a local block, which the bounded backlog does not pick as a target, so it only goes as a dependent of a send
+	ASSERT_EQ (nano::block_status::progress, node.process_local (open).value ());
+	ASSERT_TIMELY (5s, node.local_block_broadcaster.contains (open->hash ()));
+
+	// Whichever send is picked, its rollback first removes the open block and then is out of blocks for the call
+	node.backlog_scan.trigger ();
+	ASSERT_TIMELY (20s, !node.block_or_pruned_exists (open->hash ()));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_incomplete));
+
+	// The backlog is within its bound now, so both sends stay and no rollback ever completes or fails
+	ASSERT_NEVER (1s, node.ledger.block_count () != 3);
+	ASSERT_TRUE (node.block_or_pruned_exists (send1->hash ()));
+	ASSERT_TRUE (node.block_or_pruned_exists (send2->hash ()));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_incomplete));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::bounded_backlog, nano::stat::detail::rollback));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed));
 }

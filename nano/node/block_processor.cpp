@@ -302,7 +302,7 @@ void nano::block_processor::rollback_competitor (secure::write_transaction & tra
 		auto status = nano::rollback_status::incomplete;
 		while (status == nano::rollback_status::incomplete)
 		{
-			auto result = ledger.rollback (transaction, successor->hash ());
+			auto result = ledger.rollback (transaction, successor->hash (), config.max_rollback_blocks);
 			status = result.status;
 			removed += result.blocks.size ();
 
@@ -690,6 +690,7 @@ nano::error nano::block_processor_config::serialize (nano::tomlconfig & toml) co
 	toml.put ("verification_threads", verification_threads, "Number of extra threads verifying block signatures alongside the block processing thread. Set to 0 to verify on the processing thread alone. Defaults to a quarter of the CPU threads, at least 1. \ntype:uint64");
 	toml.put ("max_peer_queue", max_peer_queue, "Maximum number of blocks to queue from network peers. \ntype:uint64");
 	toml.put ("max_system_queue", max_system_queue, "Maximum number of blocks to queue from system components (local RPC, bootstrap). \ntype:uint64");
+	toml.put ("max_rollback_blocks", max_rollback_blocks, "Maximum number of blocks rolled back at a time when a fork is replaced. A larger rollback is done in several steps. \ntype:uint64");
 	toml.put ("priority_live", priority_live, "Priority for live network blocks. Higher priority gets processed more frequently. \ntype:uint64");
 	toml.put ("priority_bootstrap", priority_bootstrap, "Priority for bootstrap blocks. Higher priority gets processed more frequently. \ntype:uint64");
 	toml.put ("priority_local", priority_local, "Priority for local RPC blocks. Higher priority gets processed more frequently. \ntype:uint64");
@@ -706,6 +707,7 @@ nano::error nano::block_processor_config::deserialize (nano::tomlconfig & toml)
 	toml.get ("verification_threads", verification_threads);
 	toml.get ("max_peer_queue", max_peer_queue);
 	toml.get ("max_system_queue", max_system_queue);
+	toml.get ("max_rollback_blocks", max_rollback_blocks);
 	toml.get ("priority_live", priority_live);
 	toml.get ("priority_bootstrap", priority_bootstrap);
 	toml.get ("priority_local", priority_local);

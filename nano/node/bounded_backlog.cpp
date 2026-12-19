@@ -318,7 +318,7 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 		{
 			logger.debug (nano::log::type::bounded_backlog, "Rolling back: {}, account: {}", hash, block->account ());
 
-			auto result = ledger.rollback (transaction, hash);
+			auto result = ledger.rollback (transaction, hash, config.bounded_backlog->max_rollback_blocks);
 			auto const status = result.status;
 			switch (status)
 			{
@@ -594,6 +594,7 @@ nano::error nano::bounded_backlog_config::serialize (nano::tomlconfig & toml) co
 {
 	toml.put ("enable", enable, "Enable the bounded backlog. \ntype:bool");
 	toml.put ("batch_size", batch_size, "Maximum number of blocks to rollback per iteration. \ntype:uint64");
+	toml.put ("max_rollback_blocks", max_rollback_blocks, "Maximum number of blocks rolled back at a time for one block over the backlog limit. A block with more dependents is rolled back over several iterations. \ntype:uint64");
 	toml.put ("scan_rate_limit", scan_rate_limit, "Number of tracked blocks re-checked against the ledger per second, in batches of batch_size. Use 0 for no limit. \ntype:uint64");
 	toml.put ("scan_duty_limit", scan_duty_limit, "Share of wall time in percent that refreshing the backlog index may take. A refresh that takes longer rests in proportion. Use 0 for no limit. \ntype:uint64");
 
@@ -604,6 +605,7 @@ nano::error nano::bounded_backlog_config::deserialize (nano::tomlconfig & toml)
 {
 	toml.get ("enable", enable);
 	toml.get ("batch_size", batch_size);
+	toml.get ("max_rollback_blocks", max_rollback_blocks);
 	toml.get ("scan_rate_limit", scan_rate_limit);
 	toml.get ("scan_duty_limit", scan_duty_limit);
 

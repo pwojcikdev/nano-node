@@ -183,6 +183,7 @@ TEST (toml_config, daemon_config_deserialize_defaults)
 
 	ASSERT_EQ (conf.node.bounded_backlog->enable, defaults.node.bounded_backlog->enable);
 	ASSERT_EQ (conf.node.bounded_backlog->batch_size, defaults.node.bounded_backlog->batch_size);
+	ASSERT_EQ (conf.node.bounded_backlog->max_rollback_blocks, defaults.node.bounded_backlog->max_rollback_blocks);
 	ASSERT_EQ (conf.node.bounded_backlog->scan_rate_limit, defaults.node.bounded_backlog->scan_rate_limit);
 	ASSERT_EQ (conf.node.bounded_backlog->scan_duty_limit, defaults.node.bounded_backlog->scan_duty_limit);
 
@@ -255,6 +256,7 @@ TEST (toml_config, daemon_config_deserialize_defaults)
 	ASSERT_EQ (conf.node.block_processor->verification_threads, defaults.node.block_processor->verification_threads);
 	ASSERT_EQ (conf.node.block_processor->max_peer_queue, defaults.node.block_processor->max_peer_queue);
 	ASSERT_EQ (conf.node.block_processor->max_system_queue, defaults.node.block_processor->max_system_queue);
+	ASSERT_EQ (conf.node.block_processor->max_rollback_blocks, defaults.node.block_processor->max_rollback_blocks);
 	ASSERT_EQ (conf.node.block_processor->priority_live, defaults.node.block_processor->priority_live);
 	ASSERT_EQ (conf.node.block_processor->priority_bootstrap, defaults.node.block_processor->priority_bootstrap);
 	ASSERT_EQ (conf.node.block_processor->priority_local, defaults.node.block_processor->priority_local);
@@ -371,6 +373,7 @@ TEST (toml_config, daemon_config_deserialize_no_defaults)
 	[node.bounded_backlog]
 	enable = false
 	batch_size = 999
+	max_rollback_blocks = 999
 	max_queued_notifications = 999
 	scan_rate_limit = 999
 	scan_duty_limit = 99
@@ -379,6 +382,7 @@ TEST (toml_config, daemon_config_deserialize_no_defaults)
 	verification_threads = 999
 	max_peer_queue = 999
 	max_system_queue = 999
+	max_rollback_blocks = 999
 	priority_live = 999
 	priority_bootstrap = 999
 	priority_local = 999
@@ -663,6 +667,7 @@ TEST (toml_config, daemon_config_deserialize_no_defaults)
 
 	ASSERT_NE (conf.node.bounded_backlog->enable, defaults.node.bounded_backlog->enable);
 	ASSERT_NE (conf.node.bounded_backlog->batch_size, defaults.node.bounded_backlog->batch_size);
+	ASSERT_NE (conf.node.bounded_backlog->max_rollback_blocks, defaults.node.bounded_backlog->max_rollback_blocks);
 	ASSERT_NE (conf.node.bounded_backlog->scan_rate_limit, defaults.node.bounded_backlog->scan_rate_limit);
 	ASSERT_NE (conf.node.bounded_backlog->scan_duty_limit, defaults.node.bounded_backlog->scan_duty_limit);
 
@@ -740,6 +745,7 @@ TEST (toml_config, daemon_config_deserialize_no_defaults)
 	ASSERT_NE (conf.node.block_processor->verification_threads, defaults.node.block_processor->verification_threads);
 	ASSERT_NE (conf.node.block_processor->max_peer_queue, defaults.node.block_processor->max_peer_queue);
 	ASSERT_NE (conf.node.block_processor->max_system_queue, defaults.node.block_processor->max_system_queue);
+	ASSERT_NE (conf.node.block_processor->max_rollback_blocks, defaults.node.block_processor->max_rollback_blocks);
 	ASSERT_NE (conf.node.block_processor->priority_live, defaults.node.block_processor->priority_live);
 	ASSERT_NE (conf.node.block_processor->priority_bootstrap, defaults.node.block_processor->priority_bootstrap);
 	ASSERT_NE (conf.node.block_processor->priority_local, defaults.node.block_processor->priority_local);

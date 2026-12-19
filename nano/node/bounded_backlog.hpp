@@ -103,6 +103,7 @@ public:
 public:
 	bool enable{ true };
 	size_t batch_size{ 32 };
+	size_t max_rollback_blocks{ 128 * 1024 }; // Most blocks one rollback call removes, a block with more dependents is rolled back over several rounds
 	size_t scan_rate_limit{ 100 };
 	size_t scan_duty_limit{ 10 }; // Share of wall time in percent that refreshing the index may take, 0 for no limit
 };

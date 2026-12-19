@@ -898,3 +898,80 @@ TEST (block_processor, forced_rollback_in_batch)
 	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor_result, nano::stat::detail::bad_signature));
 	ASSERT_EQ (node.ledger.block_count (), 2);
 }
+
+/*
+ * A forced fork whose competitor has more dependents than one rollback call removes still replaces it.
+ * The block processor repeats the rollback until the competitor is gone, reports each call's blocks as rolled back and then processes the fork.
+ */
+TEST (block_processor, forced_rollback_several_calls)
+{
+	nano::test::system system;
+	nano::node_config node_config;
+	node_config.block_processor->max_rollback_blocks = 1;
+	auto & node = *system.add_node (node_config);
+
+	nano::keypair key1;
+	nano::keypair key2;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key1.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto open = builder
+				.state ()
+				.account (key1.pub)
+				.previous (0)
+				.representative (key1.pub)
+				.balance (1)
+				.link (send1->hash ())
+				.sign (key1.prv, key1.pub)
+				.work (*system.work.generate (key1.pub))
+				.build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key2.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	auto fork = builder
+				.state ()
+				.account (nano::dev::genesis_key.pub)
+				.previous (nano::dev::genesis->hash ())
+				.representative (nano::dev::genesis_key.pub)
+				.balance (nano::dev::constants.genesis_amount - 3)
+				.link (key2.pub)
+				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.build ();
+
+	// The first send has two dependents: the block that received it and the send after it
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+	ASSERT_EQ (nano::block_status::progress, node.process (open));
+	ASSERT_EQ (nano::block_status::progress, node.process (send2));
+
+	// Forcing the fork rolls the three blocks back one call at a time and puts the fork in their place
+	node.block_processor.force (fork);
+	ASSERT_TIMELY (5s, node.block_or_pruned_exists (fork->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (send1->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (open->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (send2->hash ()));
+	ASSERT_EQ (node.ledger.block_count (), 2);
+
+	// Two calls left the competitor in place and the third finished the rollback, which counts once
+	ASSERT_EQ (2, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_incomplete));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_failed));
+
+	// Each call's block was reported to the observers
+	ASSERT_TIMELY_EQ (5s, 3, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back));
+}

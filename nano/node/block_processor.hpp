@@ -35,6 +35,9 @@ public:
 	// Maximum number of blocks processed in a single batch (under a single write transaction)
 	size_t batch_size{ 256 };
 
+	// Maximum number of blocks one rollback call removes when a forced block replaces its competitor, a larger rollback takes several calls
+	size_t max_rollback_blocks{ 128 * 1024 };
+
 	// Extra threads verifying block signatures alongside the processing thread, 0 leaves all of it to the processing thread
 	unsigned verification_threads{ std::max (1u, nano::hardware_concurrency () / 4) };
 
