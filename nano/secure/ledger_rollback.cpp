@@ -14,13 +14,17 @@
 #include <nano/store/ledger/topology.hpp>
 #include <nano/store/ledger_store.hpp>
 
-nano::ledger_rollback::ledger_rollback (nano::secure::write_transaction const & transaction_a, nano::ledger & ledger_a, std::deque<std::shared_ptr<nano::block>> & list_a, size_t depth_a, size_t max_depth_a) :
+nano::ledger_rollback::ledger_rollback (nano::secure::write_transaction const & transaction_a, nano::ledger & ledger_a) :
 	transaction (transaction_a),
-	ledger (ledger_a),
-	list (list_a),
-	depth (depth_a),
-	max_depth (max_depth_a)
+	ledger (ledger_a)
 {
+}
+
+std::optional<nano::account> nano::ledger_rollback::undo (nano::block const & block)
+{
+	waiting_on.reset ();
+	block.visit (*this);
+	return waiting_on;
 }
 
 void nano::ledger_rollback::send_block (nano::send_block const & block_a)
@@ -28,12 +32,7 @@ void nano::ledger_rollback::send_block (nano::send_block const & block_a)
 	auto hash (block_a.hash ());
 	nano::pending_key key (block_a.hashables.destination, hash);
 	auto pending = ledger.store.pending.get (transaction, key);
-	while (status == nano::rollback_status::rolled_back && !pending.has_value ())
-	{
-		status = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.destination), list, depth + 1, max_depth);
-		pending = ledger.store.pending.get (transaction, key);
-	}
-	if (status == nano::rollback_status::rolled_back)
+	if (pending.has_value ())
 	{
 		auto info = ledger.any.account_get (transaction, pending.value ().source);
 		release_assert (info);
@@ -48,6 +47,11 @@ void nano::ledger_rollback::send_block (nano::send_block const & block_a)
 			ledger.store.topology.del (transaction, { block_a.sideband ().topo_height, hash });
 		}
 		ledger.stats.inc (nano::stat::type::rollback, nano::stat::detail::send);
+	}
+	else
+	{
+		// The destination received the send, and its chain comes off down to that receive first
+		waiting_on = block_a.hashables.destination;
 	}
 }
 
@@ -122,20 +126,14 @@ void nano::ledger_rollback::state_block (nano::state_block const & block_a)
 	auto const previous_balance = ledger.any.block_balance (transaction, block_a.hashables.previous).value_or (0).number ();
 	bool const is_send = block_a.hashables.balance < previous_balance;
 
-	auto info = ledger.any.account_get (transaction, block_a.hashables.account);
-	release_assert (info);
-
 	if (is_send)
 	{
 		nano::pending_key key (block_a.hashables.link.as_account (), hash);
 		auto pending = ledger.any.pending_get (transaction, key);
-		while (status == nano::rollback_status::rolled_back && !pending)
+		if (!pending)
 		{
-			status = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.link.as_account ()), list, depth + 1, max_depth);
-			pending = ledger.any.pending_get (transaction, key);
-		}
-		if (status != nano::rollback_status::rolled_back)
-		{
+			// The destination received the send, and its chain comes off down to that receive first
+			waiting_on = block_a.hashables.link.as_account ();
 			return;
 		}
 		ledger.del_pending (transaction, key, pending.value ());
@@ -150,7 +148,8 @@ void nano::ledger_rollback::state_block (nano::state_block const & block_a)
 		ledger.stats.inc (nano::stat::type::rollback, nano::stat::detail::receive);
 	}
 
-	release_assert (status == nano::rollback_status::rolled_back);
+	auto info = ledger.any.account_get (transaction, block_a.hashables.account);
+	release_assert (info);
 
 	nano::block_hash rep_block_hash (0);
 	if (!block_a.hashables.previous.is_zero ())

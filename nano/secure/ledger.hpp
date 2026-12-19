@@ -266,10 +266,6 @@ private:
 
 	void cement_one (secure::write_transaction &, nano::block const & block);
 
-	// Rolls back the account's blocks from its head until the target is gone, appending each to the list; a send's undo calls it for the destination's head at the next depth
-	nano::rollback_status rollback (secure::write_transaction const &, nano::block_hash const & target, std::deque<std::shared_ptr<nano::block>> & list, size_t depth, size_t max_depth);
-	friend class ledger_rollback;
-
 	std::unique_ptr<ledger_set_any> any_impl;
 	std::unique_ptr<ledger_set_cemented> cemented_impl;
 

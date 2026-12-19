@@ -14,6 +14,8 @@
 
 #include <gtest/gtest.h>
 
+#include <boost/thread.hpp>
+
 #include <deque>
 #include <functional>
 #include <map>
@@ -603,7 +605,7 @@ TEST (ledger_rollback, accesses_unreceived_send)
 	ASSERT_EQ (hashes ({ send }), hashes (result.blocks));
 
 	// What it looked up and what it changed, per table
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 2 }, { "blocks", 12 }, { "confirmation_height", 1 }, { "pending", 2 }, { "pruned", 1 }, { "rep_weights", 2 } }), counts.reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 2 }, { "blocks", 7 }, { "confirmation_height", 1 }, { "pending", 2 }, { "pruned", 1 }, { "rep_weights", 2 } }), counts.reads);
 	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 1 }, { "blocks", 1 }, { "pending", 1 }, { "rep_weights", 1 }, { "successor", 1 }, { "topology", 1 } }), counts.writes);
 }
 
@@ -650,6 +652,53 @@ TEST (ledger_rollback, accesses_relay)
 	ASSERT_EQ (6, result.blocks.size ());
 
 	// What it looked up and what it changed, per table
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 17 }, { "blocks", 57 }, { "confirmation_height", 9 }, { "pending", 14 }, { "pruned", 3 }, { "rep_weights", 12 } }), counts.reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 12 }, { "blocks", 32 }, { "confirmation_height", 9 }, { "pending", 14 }, { "pruned", 3 }, { "rep_weights", 12 } }), counts.reads);
 	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 6 }, { "blocks", 6 }, { "pending", 6 }, { "rep_weights", 6 }, { "successor", 3 }, { "topology", 6 } }), counts.writes);
+}
+
+/*
+ * A relay through 1500 accounts rolls back on a thread with a 1 MiB stack, so the depth of a cascade costs no stack.
+ * A nested call per account would need more stack than that.
+ */
+TEST (ledger_rollback, deep_relay_small_stack)
+{
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	size_t const count = 1500;
+
+	// Genesis funds the first account, and each account passes the raw it received on to the next
+	auto const before = nano::test::dump_store (ctx.store (), ledger.tx_begin_read ());
+	auto genesis = genesis_chain ();
+	std::deque<test_chain> chains;
+	std::shared_ptr<nano::block> first_send;
+	{
+		auto transaction = ledger.tx_begin_write ();
+		auto * sender = &genesis;
+		for (size_t i = 0; i < count; ++i)
+		{
+			auto & receiver = chains.emplace_back (fresh_chain ());
+			auto const send = state_send (pool, *sender, receiver.key.pub, 1);
+			auto const open = state_receive (pool, receiver, send->hash (), 1);
+			ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+			ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open));
+			first_send = first_send ? first_send : send;
+			sender = &receiver;
+		}
+	}
+
+	// The rollback of the first send runs on its own small stack, transaction included
+	nano::rollback_result result;
+	boost::thread::attributes attributes;
+	attributes.set_stack_size (1024 * 1024);
+	boost::thread thread{ attributes, [&] {
+							 auto transaction = ledger.tx_begin_write ();
+							 result = ledger.rollback (transaction, first_send->hash ());
+						 } };
+	thread.join ();
+
+	// Every block of the relay is gone and the store is as it was before the first send
+	ASSERT_EQ (nano::rollback_status::rolled_back, result.status);
+	ASSERT_EQ (2 * count, result.blocks.size ());
+	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), ledger.tx_begin_read ())));
 }

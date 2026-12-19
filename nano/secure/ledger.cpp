@@ -35,7 +35,10 @@
 #include <nano/store/ledger_store.hpp>
 
 #include <algorithm>
+#include <deque>
 #include <stack>
+#include <stdexcept>
+#include <utility>
 
 #include <cryptopp/words.h>
 
@@ -654,51 +657,90 @@ nano::uint128_t nano::ledger::weight_exact (secure::transaction const & txn_a, n
 	return store.rep_weight.get (txn_a, representative_a);
 }
 
+namespace
+{
+// An account whose chain is rolled back from its head until the target is gone
+struct rollback_frame
+{
+	std::shared_ptr<nano::block> target; // The last block the frame removes
+	std::shared_ptr<nano::block> next; // The block to undo next when the frame already has it: the head the frame started from, or a send waiting for its receivable
+};
+}
+
+/*
+ * Each frame rolls back one account from its head down to its target.
+ * A send whose receivable is gone stays at its account's head while a frame on top rolls back the destination's head, again until the receive is gone.
+ * The frames live on the heap, so the depth of a cascade costs no stack.
+ */
 nano::rollback_result nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target, size_t const max_depth)
 {
 	nano::rollback_result result;
-	result.status = rollback (transaction, target, result.blocks, /* depth */ 0, max_depth);
-	return result;
-}
+	nano::ledger_rollback rollback{ transaction, *this };
+	std::deque<rollback_frame> frames;
 
-// Rollback blocks until `target' doesn't exist or it tries to penetrate the confirmation height
-// TODO: Refactor rollback operation to use non-recursive algorithm
-nano::rollback_status nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target, std::deque<std::shared_ptr<nano::block>> & list, size_t depth, size_t const max_depth)
-{
-	if (depth > max_depth)
-	{
-		logger.critical (nano::log::type::ledger, "Rollback depth exceeded: {} (max depth: {})", depth, max_depth);
-		return nano::rollback_status::depth_exceeded;
-	}
-
-	debug_assert (any.block_exists (transaction, target));
-	auto account_l = any.block_account (transaction, target).value ();
-	auto block_account_height (any.block_height (transaction, target));
-	ledger_rollback rollback (transaction, *this, list, depth, max_depth);
-	auto status = nano::rollback_status::rolled_back;
-	while (status == nano::rollback_status::rolled_back && any.block_exists (transaction, target))
-	{
-		auto const confirmation_height_info = store.confirmation_height.get (transaction, account_l).value_or (nano::confirmation_height_info{});
-		if (block_account_height > confirmation_height_info.height)
+	// Reads a block the rollback has to remove, which a consistent ledger has
+	auto const block_to_remove = [&] (nano::block_hash const & hash) {
+		auto block = any.block_get (transaction, hash);
+		if (block == nullptr)
 		{
-			auto info = any.account_get (transaction, account_l);
+			throw std::runtime_error{ "Block to roll back is missing from the ledger: " + hash.to_string () };
+		}
+		return block;
+	};
+
+	// The first frame rolls back the target's account down to the target
+	auto const first = block_to_remove (target);
+	if (cemented.block_exists (transaction, *first))
+	{
+		result.status = nano::rollback_status::cemented;
+		return result;
+	}
+	frames.push_back ({ .target = first });
+
+	while (!frames.empty ())
+	{
+		auto & frame = frames.back ();
+
+		// The block to undo: the one the frame already has, or its account's head
+		auto block = std::exchange (frame.next, nullptr);
+		if (block == nullptr)
+		{
+			auto const info = any.account_get (transaction, frame.target->account ());
 			release_assert (info);
-			auto block_l = any.block_get (transaction, info->head);
-			release_assert (block_l != nullptr);
-			block_l->visit (rollback);
-			status = rollback.status;
-			if (status == nano::rollback_status::rolled_back)
-			{
-				list.push_back (block_l);
-				--cache.block_count;
-			}
+			block = info->head == frame.target->hash () ? frame.target : any.block_get (transaction, info->head);
+			release_assert (block != nullptr);
 		}
-		else
+
+		// A send whose receivable is gone waits for a frame on top to roll back the destination's head
+		if (auto const destination = rollback.undo (*block))
 		{
-			status = nano::rollback_status::cemented;
+			frame.next = block;
+			auto const depth = frames.size ();
+			if (depth > max_depth)
+			{
+				logger.critical (nano::log::type::ledger, "Rollback depth exceeded: {} (max depth: {})", depth, max_depth);
+				result.status = nano::rollback_status::depth_exceeded;
+				return result;
+			}
+			auto const head = block_to_remove (any.account_head (transaction, destination.value ()));
+			if (cemented.block_exists (transaction, *head))
+			{
+				result.status = nano::rollback_status::cemented;
+				return result;
+			}
+			frames.push_back ({ .target = head, .next = head });
+			continue;
+		}
+
+		// The block is gone, and the frame is done once its target is
+		result.blocks.push_back (block);
+		--cache.block_count;
+		if (block->hash () == frame.target->hash ())
+		{
+			frames.pop_back ();
 		}
 	}
-	return status;
+	return result;
 }
 
 // Return latest root for account, account number if there are no blocks for this account.

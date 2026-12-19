@@ -5,16 +5,17 @@
 #include <nano/secure/common.hpp>
 #include <nano/secure/fwd.hpp>
 
-#include <cstddef>
-#include <deque>
-#include <memory>
+#include <optional>
 
 namespace nano
 {
 class ledger_rollback final : public nano::block_visitor
 {
 public:
-	ledger_rollback (nano::secure::write_transaction const &, nano::ledger &, std::deque<std::shared_ptr<nano::block>> & list, size_t depth, size_t max_depth);
+	ledger_rollback (nano::secure::write_transaction const &, nano::ledger &);
+
+	// Undoes the block at the head of its account, unless it is a send whose receivable is gone: then it changes nothing and returns the destination, whose chain has to come off down to the receive first
+	std::optional<nano::account> undo (nano::block const &);
 
 	void send_block (nano::send_block const &) override;
 	void receive_block (nano::receive_block const &) override;
@@ -24,10 +25,7 @@ public:
 
 	nano::secure::write_transaction const & transaction;
 	nano::ledger & ledger;
-	std::deque<std::shared_ptr<nano::block>> & list;
-	size_t const depth;
-	size_t const max_depth;
-	// How the rollbacks a send's undo ran to bring back its receivable ended
-	nano::rollback_status status{ nano::rollback_status::rolled_back };
+	// Set by a send whose receivable is gone, to the destination that received it
+	std::optional<nano::account> waiting_on;
 };
 }
