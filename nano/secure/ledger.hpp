@@ -136,7 +136,8 @@ public:
 	void del_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
 	void put_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
 	void del_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
-	uint64_t pruning_action (secure::write_transaction &, nano::block_hash const &, uint64_t const);
+	// Prunes the cemented target and the blocks below it in its account from the lowest one up, committing after every batch, and returns how many it pruned
+	uint64_t pruning_action (secure::write_transaction &, nano::block_hash const &, uint64_t const batch_size);
 	bool is_epoch_link (nano::link const &) const;
 	std::optional<nano::block_hash> find_block_hash_by_height (secure::transaction const &, nano::account const &, uint64_t height) const;
 	std::shared_ptr<nano::block> find_receive_block_by_send_hash (secure::transaction const &, nano::account const & destination, nano::block_hash const & send_block_hash);

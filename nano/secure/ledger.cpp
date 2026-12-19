@@ -1287,39 +1287,75 @@ void nano::ledger::enable_pruning ()
 	logger.info (nano::log::type::ledger, "Ledger permanently marked as pruned");
 }
 
-uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction_a, nano::block_hash const & hash_a, uint64_t const batch_size_a)
+/*
+ * Prunes the target and the blocks below it in its account, from the lowest one up.
+ * An account's pruned blocks thereby stay a prefix of its chain, however a pruning run ends after a batch commit.
+ * Genesis is never pruned.
+ */
+uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction, nano::block_hash const & target, uint64_t const batch_size)
 {
 	debug_assert (flags.pruning);
 
-	uint64_t pruned_count (0);
-	nano::block_hash hash (hash_a);
-	while (!hash.is_zero () && hash != constants.genesis->hash ())
+	// A pruned target leaves nothing to do, and genesis stays
+	if (target.is_zero () || target == constants.genesis->hash ())
 	{
-		auto block_l = any.block_get (transaction_a, hash);
-		if (block_l != nullptr)
+		return 0;
+	}
+	auto const top = any.block_get (transaction, target);
+	if (top == nullptr)
+	{
+		release_assert (store.pruned.exists (transaction, target), "error finding block for pruning", target.to_string ());
+		return 0;
+	}
+
+	// The lowest block to prune: the account's first block, the one above genesis or the one above the blocks pruned before
+	// Reading a long chain takes a while, so the walk down lets other writers in after every batch of blocks
+	auto bottom = top;
+	uint64_t walked = 0;
+	while (!bottom->previous ().is_zero () && bottom->previous () != constants.genesis->hash ())
+	{
+		if (++walked % batch_size == 0)
 		{
-			prune_one (transaction_a, *block_l);
-
-			hash = block_l->previous ();
-			++pruned_count;
-
-			if (pruned_count % batch_size_a == 0)
-			{
-				transaction_a.commit ();
-				transaction_a.renew ();
-			}
+			transaction.commit ();
+			transaction.renew ();
 		}
-		else if (store.pruned.exists (transaction_a, hash))
+		auto previous = any.block_get (transaction, bottom->previous ());
+		if (previous == nullptr)
 		{
-			hash = 0;
+			release_assert (store.pruned.exists (transaction, bottom->previous ()), "error finding block for pruning", bottom->previous ().to_string ());
+			break;
+		}
+		bottom = previous;
+	}
+
+	// Each block goes after the blocks below it, with a commit after every batch, and one another pruning run took while the writer was let go is passed over
+	uint64_t pruned_count = 0;
+	auto hash = bottom->hash ();
+	while (true)
+	{
+		if (auto const block = any.block_get (transaction, hash))
+		{
+			prune_one (transaction, *block);
+			++pruned_count;
+			if (pruned_count % batch_size == 0)
+			{
+				transaction.commit ();
+				transaction.renew ();
+			}
 		}
 		else
 		{
-			hash = 0;
-			release_assert (false, "error finding block for pruning");
+			release_assert (store.pruned.exists (transaction, hash), "error finding block for pruning", hash.to_string ());
 		}
+		if (hash == target)
+		{
+			return pruned_count;
+		}
+
+		// A pruned block keeps its successor entry
+		hash = any.block_successor (transaction, hash).value_or (0);
+		release_assert (!hash.is_zero (), "error finding block for pruning");
 	}
-	return pruned_count;
 }
 
 // Balance uses the maximum of current and previous block balance to avoid deprioritizing full sends

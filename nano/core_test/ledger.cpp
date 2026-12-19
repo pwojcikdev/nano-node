@@ -11820,3 +11820,116 @@ TEST (ledger, state_predecessor_other_account_open)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive));
 }
+
+/*
+ * Pruning removes an account's blocks from the lowest one up, so the pruned blocks stay below the blocks still in the ledger whenever a batch commits.
+ */
+TEST (ledger, pruning_action_lowest_first)
+{
+	auto hooked = nano::test::make_hooked_store ();
+	nano::logger logger;
+	nano::stats stats{ logger };
+	nano::ledger ledger{ *hooked.store, nano::dev::network_params, stats, logger, nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false } };
+	nano::work_pool pool{ nano::dev::network_params.network, 1 };
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// Five cemented sends on top of genesis
+	std::vector<nano::block_hash> sends;
+	auto head = nano::dev::genesis->hash ();
+	for (int i = 1; i <= 5; ++i)
+	{
+		auto const send = builder
+						  .state ()
+						  .account (nano::dev::genesis_key.pub)
+						  .previous (head)
+						  .representative (nano::dev::genesis_key.pub)
+						  .balance (nano::dev::constants.genesis_amount - i)
+						  .link (destination.pub)
+						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						  .work (*pool.generate (head))
+						  .build ();
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+		head = send->hash ();
+		sends.push_back (head);
+	}
+	ASSERT_EQ (5, ledger.cement (transaction, head).size ());
+
+	// Pruning the fourth send in batches of two records the pruned hashes in this order
+	std::vector<nano::block_hash> pruned;
+	hooked.backend.before_access = [&pruned] (nano::test::point_access const & access) {
+		if (access.table == nano::store::table::pruned && access.kind == nano::test::access_kind::put)
+		{
+			nano::block_hash hash;
+			std::copy (access.key.begin (), access.key.end (), hash.bytes.begin ());
+			pruned.push_back (hash);
+		}
+	};
+	ASSERT_EQ (4, ledger.pruning_action (transaction, sends[3], /* batch size */ 2));
+	hooked.backend.before_access = nullptr;
+
+	// The four sends go from the lowest up, and the last one stays
+	ASSERT_EQ ((std::vector<nano::block_hash>{ sends[0], sends[1], sends[2], sends[3] }), pruned);
+	ASSERT_TRUE (ledger.any.block_exists (transaction, sends[4]));
+	ASSERT_EQ (4, ledger.pruned_count ());
+}
+
+/*
+ * Pruning lets other writers in between its batches, and another pruning run can take a block of the same chain meanwhile.
+ * The run passes over such a block on its way up and prunes the rest of its range, counting only what it pruned itself.
+ */
+TEST (ledger, pruning_passes_over_blocks_pruned_meanwhile)
+{
+	auto hooked = nano::test::make_hooked_store ();
+	nano::logger logger;
+	nano::stats stats{ logger };
+	nano::ledger ledger{ *hooked.store, nano::dev::network_params, stats, logger, nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false } };
+	nano::work_pool pool{ nano::dev::network_params.network, 1 };
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// Four cemented sends on top of genesis
+	std::vector<nano::block_hash> sends;
+	auto head = nano::dev::genesis->hash ();
+	for (int i = 1; i <= 4; ++i)
+	{
+		auto const send = builder
+						  .state ()
+						  .account (nano::dev::genesis_key.pub)
+						  .previous (head)
+						  .representative (nano::dev::genesis_key.pub)
+						  .balance (nano::dev::constants.genesis_amount - i)
+						  .link (destination.pub)
+						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						  .work (*pool.generate (head))
+						  .build ();
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+		head = send->hash ();
+		sends.push_back (head);
+	}
+	ASSERT_EQ (4, ledger.cement (transaction, head).size ());
+
+	// As the run prunes the first send, the second is pruned as another run would have done while the writer was let go
+	bool injected = false;
+	hooked.backend.before_access = [&] (nano::test::point_access const & access) {
+		if (injected || access.table != nano::store::table::pruned || access.kind != nano::test::access_kind::put)
+		{
+			return;
+		}
+		injected = true;
+		hooked.store->block.del (transaction, sends[1]);
+		hooked.store->pruned.put (transaction, sends[1]);
+	};
+
+	// Pruning up to the third send passes over the second and counts the two it pruned
+	ASSERT_EQ (2, ledger.pruning_action (transaction, sends[2], /* batch size */ 1));
+	hooked.backend.before_access = nullptr;
+	ASSERT_TRUE (injected);
+	for (auto const & hash : { sends[0], sends[1], sends[2] })
+	{
+		ASSERT_TRUE (ledger.any.block_pruned (transaction, hash));
+	}
+	ASSERT_TRUE (ledger.any.block_exists (transaction, sends[3]));
+}
