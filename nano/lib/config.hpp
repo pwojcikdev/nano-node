@@ -173,11 +173,6 @@ size_t queue_warning_threshold ();
  */
 size_t ledger_thread_stack_size ();
 /**
- * Default cap on cascading rollback depth before the rollback is aborted as an error;
- * NANO_MAX_ROLLBACK_DEPTH overrides
- */
-size_t ledger_max_rollback_depth ();
-/**
  * Entries per transaction for bulk ledger upgrade walks (schema upgrades, index population);
  * NANO_LEDGER_UPGRADE_BATCH_SIZE overrides, small under dev runs to exercise refresh paths
  */

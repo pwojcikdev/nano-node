@@ -183,19 +183,6 @@ size_t nano::ledger_thread_stack_size ()
 	return env_override.value_or (128 * 1024 * 1024);
 }
 
-size_t nano::ledger_max_rollback_depth ()
-{
-	static auto const env_override = [] () -> std::optional<size_t> {
-		if (auto value = nano::env::get<size_t> ("NANO_MAX_ROLLBACK_DEPTH"))
-		{
-			std::cerr << "Ledger max rollback depth overridden by NANO_MAX_ROLLBACK_DEPTH environment variable: " << *value << std::endl;
-			return *value;
-		}
-		return std::nullopt;
-	}();
-	return env_override.value_or (100000);
-}
-
 size_t nano::ledger_upgrade_batch_size ()
 {
 	static auto const env_override = [] () -> std::optional<size_t> {

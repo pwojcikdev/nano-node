@@ -149,7 +149,6 @@ enum class rollback_status
 {
 	rolled_back, // The target and every block that depended on it are gone
 	cemented, // The rollback stopped at a block at or below its account's confirmation height
-	depth_exceeded, // The rollback stopped where the receives to undo first nested deeper than the depth limit
 };
 
 // How a rollback ended and the blocks it removed, which stay removed when it stops partway

@@ -7,6 +7,7 @@
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/store/ledger/confirmation_height.hpp>
+#include <nano/store/ledger/pending.hpp>
 #include <nano/test_common/hooked_backend.hpp>
 #include <nano/test_common/ledger_context.hpp>
 #include <nano/test_common/store_dump.hpp>
@@ -529,50 +530,6 @@ TEST (ledger_rollback, cemented_target)
 }
 
 /*
- * A rollback whose receives to undo first nest deeper than the depth limit stops at that depth and keeps the blocks it removed until then.
- * Genesis funds a relay of three accounts and then a fourth account; the fourth comes off first, the relay is too deep for a limit of two.
- */
-TEST (ledger_rollback, depth_exceeded_partway)
-{
-	auto ctx = nano::test::ledger_empty ();
-	auto & ledger = ctx.ledger ();
-	auto & pool = ctx.pool ();
-	auto transaction = ledger.tx_begin_write ();
-	auto genesis = genesis_chain ();
-	auto a = fresh_chain ();
-	auto b = fresh_chain ();
-	auto c = fresh_chain ();
-	auto d = fresh_chain ();
-
-	// A relay from genesis through a and b to c
-	auto const send_genesis = state_send (pool, genesis, a.key.pub, 300);
-	auto const open_a = state_receive (pool, a, send_genesis->hash (), 300);
-	auto const send_a = state_send (pool, a, b.key.pub, 200);
-	auto const open_b = state_receive (pool, b, send_a->hash (), 200);
-	auto const send_b = state_send (pool, b, c.key.pub, 100);
-	auto const open_c = state_receive (pool, c, send_b->hash (), 100);
-	for (auto const & block : { send_genesis, open_a, send_a, open_b, send_b, open_c })
-	{
-		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
-	}
-
-	// Genesis then funds d
-	auto const before = nano::test::dump_store (ctx.store (), transaction);
-	auto const send_d = state_send (pool, genesis, d.key.pub, 100);
-	auto const open_d = state_receive (pool, d, send_d->hash (), 100);
-	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_d));
-	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open_d));
-
-	// The send to d and its open block come off, then the relay needs c's chain at depth three
-	auto const result = ledger.rollback (transaction, send_genesis->hash (), /* max_depth */ 2);
-	ASSERT_EQ (nano::rollback_status::depth_exceeded, result.status);
-	ASSERT_EQ (hashes ({ open_d, send_d }), hashes (result.blocks));
-
-	// The store holds what it held before the send to d, the whole relay included
-	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), transaction)));
-}
-
-/*
  * Pins the store accesses of rolling back one state send at the head of its chain whose receivable nobody took, the rollback a lost fork mostly needs.
  * Debug builds also run the reads of their debug_asserts, which the counts include, so the test runs only in those builds.
  */
@@ -701,4 +658,40 @@ TEST (ledger_rollback, deep_relay_small_stack)
 	ASSERT_EQ (nano::rollback_status::rolled_back, result.status);
 	ASSERT_EQ (2 * count, result.blocks.size ());
 	ASSERT_EQ (std::vector<std::string>{}, nano::test::dump_difference (before, nano::test::dump_store (ctx.store (), ledger.tx_begin_read ())));
+}
+
+/*
+ * A cascade that comes back to an account it is already rolling back stops the node, since only an inconsistent ledger can ask for it.
+ * Two accounts send to each other and both receivables are deleted, so each send waits for the other account's head to go first.
+ */
+TEST (ledger_rollback_DeathTest, cascade_back_to_account)
+{
+	testing::FLAGS_gtest_death_test_style = "threadsafe";
+
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	auto genesis = genesis_chain ();
+	auto a = fresh_chain ();
+	auto b = fresh_chain ();
+
+	// Genesis funds a and b, and then a and b send to each other
+	auto const send_genesis_a = state_send (pool, genesis, a.key.pub, 100);
+	auto const open_a = state_receive (pool, a, send_genesis_a->hash (), 100);
+	auto const send_genesis_b = state_send (pool, genesis, b.key.pub, 100);
+	auto const open_b = state_receive (pool, b, send_genesis_b->hash (), 100);
+	auto const send_a = state_send (pool, a, b.key.pub, 10);
+	auto const send_b = state_send (pool, b, a.key.pub, 10);
+	for (auto const & block : { send_genesis_a, open_a, send_genesis_b, open_b, send_a, send_b })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+
+	// Without their receivables each send looks received by an account whose head is the other send
+	ctx.store ().pending.del (transaction, nano::pending_key{ b.key.pub, send_a->hash () });
+	ctx.store ().pending.del (transaction, nano::pending_key{ a.key.pub, send_b->hash () });
+
+	// Rolling back a's send waits on b, whose send waits on a again
+	ASSERT_DEATH_IF_SUPPORTED (ledger.rollback (transaction, send_a->hash ()), "already rolling back");
 }
