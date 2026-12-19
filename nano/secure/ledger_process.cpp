@@ -6,7 +6,7 @@
 #include <nano/lib/work.hpp>
 #include <nano/secure/common.hpp>
 #include <nano/secure/ledger.hpp>
-#include <nano/secure/ledger_processor.hpp>
+#include <nano/secure/ledger_process.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/network_params.hpp>
 #include <nano/secure/rep_weights.hpp>
@@ -17,14 +17,14 @@
 #include <nano/store/ledger/topology.hpp>
 #include <nano/store/ledger_store.hpp>
 
-nano::ledger_processor::ledger_processor (nano::secure::write_transaction const & transaction_a, nano::ledger & ledger_a, std::optional<nano::signature_verification> const & verification_a) :
+nano::ledger_process::ledger_process (nano::secure::write_transaction const & transaction_a, nano::ledger & ledger_a, std::optional<nano::signature_verification> const & verification_a) :
 	transaction (transaction_a),
 	ledger (ledger_a),
 	verification (verification_a)
 {
 }
 
-bool nano::ledger_processor::validate_signature (nano::account const & signer, nano::block_hash const & hash, nano::signature const & signature) const
+bool nano::ledger_process::validate_signature (nano::account const & signer, nano::block_hash const & hash, nano::signature const & signature) const
 {
 	nano::signed_message const message{ .signer = signer, .message = hash, .signature = signature };
 	if (verification)
@@ -44,7 +44,7 @@ bool nano::ledger_processor::validate_signature (nano::account const & signer, n
 	return !nano::signature_verification::verify (message).valid ();
 }
 
-void nano::ledger_processor::send_block (nano::send_block & block_a)
+void nano::ledger_process::send_block (nano::send_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -105,7 +105,7 @@ void nano::ledger_processor::send_block (nano::send_block & block_a)
 	}
 }
 
-void nano::ledger_processor::receive_block (nano::receive_block & block_a)
+void nano::ledger_process::receive_block (nano::receive_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -185,7 +185,7 @@ void nano::ledger_processor::receive_block (nano::receive_block & block_a)
 	}
 }
 
-void nano::ledger_processor::open_block (nano::open_block & block_a)
+void nano::ledger_process::open_block (nano::open_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -252,7 +252,7 @@ void nano::ledger_processor::open_block (nano::open_block & block_a)
 	}
 }
 
-void nano::ledger_processor::change_block (nano::change_block & block_a)
+void nano::ledger_process::change_block (nano::change_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -308,7 +308,7 @@ void nano::ledger_processor::change_block (nano::change_block & block_a)
 	}
 }
 
-void nano::ledger_processor::state_block (nano::state_block & block_a)
+void nano::ledger_process::state_block (nano::state_block & block_a)
 {
 	result = nano::block_status::progress;
 	auto is_epoch_block = false;
@@ -331,7 +331,7 @@ void nano::ledger_processor::state_block (nano::state_block & block_a)
 	}
 }
 
-void nano::ledger_processor::state_block_impl (nano::state_block & block_a)
+void nano::ledger_process::state_block_impl (nano::state_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -525,7 +525,7 @@ void nano::ledger_processor::state_block_impl (nano::state_block & block_a)
 	}
 }
 
-void nano::ledger_processor::epoch_block_impl (nano::state_block & block_a)
+void nano::ledger_process::epoch_block_impl (nano::state_block & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -638,7 +638,7 @@ void nano::ledger_processor::epoch_block_impl (nano::state_block & block_a)
 	}
 }
 
-bool nano::ledger_processor::validate_epoch_block (nano::state_block const & block_a)
+bool nano::ledger_process::validate_epoch_block (nano::state_block const & block_a)
 {
 	debug_assert (ledger.is_epoch_link (block_a.hashables.link));
 	nano::amount prev_balance = 0;
@@ -665,7 +665,7 @@ bool nano::ledger_processor::validate_epoch_block (nano::state_block const & blo
 	return (block_a.hashables.balance == prev_balance);
 }
 
-uint64_t nano::ledger_processor::topology_height (std::shared_ptr<nano::block> const & dep1, std::shared_ptr<nano::block> const & dep2) const
+uint64_t nano::ledger_process::topology_height (std::shared_ptr<nano::block> const & dep1, std::shared_ptr<nano::block> const & dep2) const
 {
 	if (!ledger.flags.topo_index)
 	{

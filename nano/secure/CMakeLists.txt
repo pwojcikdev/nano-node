@@ -35,8 +35,8 @@ add_library(
   extended/account_receivable_by_amount_key.cpp
   ledger_extended_index.cpp
   ledger_topo_index.cpp
-  ledger_processor.hpp
-  ledger_processor.cpp
+  ledger_process.hpp
+  ledger_process.cpp
   ledger_rollback.hpp
   ledger_rollback.cpp
   ledger_set_any.hpp

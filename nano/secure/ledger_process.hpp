@@ -10,10 +10,10 @@
 
 namespace nano
 {
-class ledger_processor final : public nano::mutable_block_visitor
+class ledger_process final : public nano::mutable_block_visitor
 {
 public:
-	ledger_processor (nano::secure::write_transaction const &, nano::ledger &, std::optional<nano::signature_verification> const & verification);
+	ledger_process (nano::secure::write_transaction const &, nano::ledger &, std::optional<nano::signature_verification> const & verification);
 
 	void send_block (nano::send_block &) override;
 	void receive_block (nano::receive_block &) override;

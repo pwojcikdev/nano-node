@@ -12,7 +12,7 @@
 #include <nano/lib/work.hpp>
 #include <nano/secure/common.hpp>
 #include <nano/secure/ledger.hpp>
-#include <nano/secure/ledger_processor.hpp>
+#include <nano/secure/ledger_process.hpp>
 #include <nano/secure/ledger_rollback.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -470,7 +470,7 @@ nano::block_status nano::ledger::process (secure::write_transaction const & tran
 {
 	debug_assert (!work.validate_entry (*block) || constants.genesis == nano::dev::genesis);
 
-	ledger_processor processor (transaction, *this, verification);
+	ledger_process processor (transaction, *this, verification);
 	block->visit (processor);
 	if (processor.result == nano::block_status::progress)
 	{
