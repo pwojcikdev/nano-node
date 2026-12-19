@@ -268,6 +268,11 @@ private:
 	void initialize ();
 	void initialize_extended_ledger_indices ();
 
+	// Adds a block that follows its account's head, with its sideband set, and writes everything the change describes
+	void apply (secure::write_transaction const &, nano::block const &, nano::block_change const &);
+	// Moves the account's weight from the representative and balance of one entry to those of the other, an empty entry carrying none
+	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);
+
 	void cement_one (secure::write_transaction &, nano::block const & block);
 
 	std::unique_ptr<ledger_set_any> any_impl;

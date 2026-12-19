@@ -41,6 +41,12 @@
 
 #include <cryptopp/words.h>
 
+namespace
+{
+// The ledger stat counted for a block that goes into the ledger
+nano::stat::detail to_ledger_stat_detail (nano::block const &);
+}
+
 nano::ledger::ledger (nano::store::ledger_store & store_a, nano::network_params const & params_a, nano::stats & stats_a, nano::logger & logger_a, ledger_options options_a) :
 	constants{ params_a.ledger },
 	work{ params_a.work },
@@ -474,7 +480,8 @@ nano::block_status nano::ledger::process (secure::write_transaction const & tran
 	block->visit (processor);
 	if (processor.result == nano::block_status::progress)
 	{
-		++cache.block_count;
+		block->sideband_set (processor.sideband);
+		apply (transaction, *block, processor.change);
 	}
 	return processor.result;
 }
@@ -974,6 +981,73 @@ nano::link nano::ledger::epoch_link (nano::epoch epoch) const
 	return constants.epochs.link (epoch);
 }
 
+/*
+ * A block that follows its account's head goes into the ledger with everything adding it changes.
+ * The sideband is set already: it is stored with the block, and it tells a send and a receive apart.
+ */
+void nano::ledger::apply (secure::write_transaction const & transaction, nano::block const & block, nano::block_change const & change)
+{
+	auto const & hash = block.hash ();
+	auto const account = block.account ();
+	release_assert (change.before.head == block.previous (), "block does not follow its account's head", hash.to_string ());
+	release_assert (change.after.head == hash);
+
+	// The block with its sideband, and its place in the topology
+	put_block (transaction, hash, block);
+	auto const topo_height = block.sideband ().topo_height;
+	if (topo_height != 0)
+	{
+		store.topology.put (transaction, { topo_height, hash });
+	}
+
+	// The account's weight follows its balance and representative
+	move_weight (transaction, change.before, change.after);
+
+	// A send leaves an entry to receive, a receive takes one
+	if (block.is_send ())
+	{
+		put_pending (transaction, nano::pending_key{ block.destination (), hash }, change.receivable.value ());
+	}
+	else if (block.is_receive ())
+	{
+		del_pending (transaction, nano::pending_key{ account, block.source () }, change.receivable.value ());
+	}
+
+	// The account now ends at the block
+	update_account (transaction, account, change.before, change.after);
+	++cache.block_count;
+
+	stats.inc (nano::stat::type::ledger, to_ledger_stat_detail (block));
+}
+
+/*
+ * Weight moves between representatives as an account's entry changes.
+ * An account that is not open carries no weight, so opening one adds its balance and removing its first block takes it away.
+ */
+void nano::ledger::move_weight (secure::write_transaction const & transaction, nano::account_info const & from, nano::account_info const & to)
+{
+	if (from.head.is_zero ())
+	{
+		// Nothing moves for an account that opens with no balance
+		if (!to.balance.is_zero ())
+		{
+			rep_weights.add (transaction, to.representative, to.balance.number ());
+		}
+	}
+	else if (to.head.is_zero ())
+	{
+		// Nothing moves for an account that closes with no balance
+		if (!from.balance.is_zero ())
+		{
+			rep_weights.sub (transaction, from.representative, from.balance.number ());
+		}
+	}
+	else
+	{
+		rep_weights.move_add_sub (transaction, from.representative, from.balance.number (), to.representative, to.balance.number ());
+	}
+}
+
 void nano::ledger::update_account (secure::write_transaction const & transaction_a, nano::account const & account_a, nano::account_info const & old_a, nano::account_info const & new_a)
 {
 	if (!new_a.head.is_zero ())
@@ -1236,4 +1310,31 @@ nano::container_info nano::ledger::container_info () const
 	info.put ("bootstrap_weights", bootstrap_weights.representatives);
 	info.add ("rep_weights", rep_weights.container_info ());
 	return info;
+}
+
+/*
+ *
+ */
+
+namespace
+{
+nano::stat::detail to_ledger_stat_detail (nano::block const & block)
+{
+	switch (block.type ())
+	{
+		case nano::block_type::send:
+			return nano::stat::detail::send;
+		case nano::block_type::receive:
+			return nano::stat::detail::receive;
+		case nano::block_type::open:
+			return nano::stat::detail::open;
+		case nano::block_type::change:
+			return nano::stat::detail::change;
+		case nano::block_type::state:
+			return block.is_epoch () ? nano::stat::detail::epoch_block : nano::stat::detail::state_block;
+		default:
+			debug_assert (false);
+			return nano::stat::detail::unknown;
+	}
+}
 }

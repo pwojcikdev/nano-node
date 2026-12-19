@@ -5,6 +5,7 @@ add_library(
   account_iterator.cpp
   account_iterator.hpp
   account_iterator_impl.hpp
+  block_change.hpp
   common.hpp
   common.cpp
   election_ballot.hpp

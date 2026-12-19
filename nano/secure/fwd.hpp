@@ -6,6 +6,7 @@
 namespace nano
 {
 class account_info;
+struct block_change;
 struct block_confirmation_info;
 class election_ballot;
 struct election_constants;

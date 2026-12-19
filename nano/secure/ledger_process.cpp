@@ -17,7 +17,7 @@
 #include <nano/store/ledger/topology.hpp>
 #include <nano/store/ledger_store.hpp>
 
-nano::ledger_process::ledger_process (nano::secure::write_transaction const & transaction_a, nano::ledger & ledger_a, std::optional<nano::signature_verification> const & verification_a) :
+nano::ledger_process::ledger_process (nano::secure::transaction const & transaction_a, nano::ledger const & ledger_a, std::optional<nano::signature_verification> const & verification_a) :
 	transaction (transaction_a),
 	ledger (ledger_a),
 	verification (verification_a)
@@ -44,7 +44,7 @@ bool nano::ledger_process::validate_signature (nano::account const & signer, nan
 	return !nano::signature_verification::verify (message).valid ();
 }
 
-void nano::ledger_process::send_block (nano::send_block & block_a)
+void nano::ledger_process::send_block (nano::send_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -76,26 +76,22 @@ void nano::ledger_process::send_block (nano::send_block & block_a)
 							result = info->balance.number () >= block_a.hashables.balance.number () ? nano::block_status::progress : nano::block_status::negative_spend; // Is this trying to spend a negative amount (Malicious)
 							if (result == nano::block_status::progress)
 							{
-								auto amount = info->balance.number () - block_a.hashables.balance.number ();
-								ledger.rep_weights.sub (transaction, info->representative, amount);
-								auto const topo = topology_height (previous);
-								block_a.sideband_set (nano::block_sideband{
-								/* account */ account,
-								/* balance */ block_a.hashables.balance,
-								/* height */ info->block_count + 1,
-								/* timestamp */ nano::seconds_since_epoch (),
-								/* details */ block_details,
-								/* source_epoch */ nano::epoch::epoch_0,
-								/* topo_height */ topo });
-								ledger.put_block (transaction, hash, block_a);
-								if (topo != 0)
-								{
-									ledger.store.topology.put (transaction, { topo, hash });
-								}
-								nano::account_info new_info (hash, info->representative, info->open_block, block_a.hashables.balance, nano::seconds_since_epoch (), info->block_count + 1, nano::epoch::epoch_0);
-								ledger.update_account (transaction, account, *info, new_info);
-								ledger.put_pending (transaction, nano::pending_key (block_a.hashables.destination, hash), { account, amount, nano::epoch::epoch_0 });
-								ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::send);
+								auto const now = nano::seconds_since_epoch ();
+								auto const amount = info->balance.number () - block_a.hashables.balance.number ();
+								sideband = nano::block_sideband{
+									/* account */ account,
+									/* balance */ block_a.hashables.balance,
+									/* height */ info->block_count + 1,
+									/* timestamp */ now,
+									/* details */ block_details,
+									/* source_epoch */ nano::epoch::epoch_0,
+									/* topo_height */ topology_height (previous)
+								};
+								change = nano::block_change{
+									.before = info.value (),
+									.after = nano::account_info{ hash, info->representative, info->open_block, block_a.hashables.balance, now, info->block_count + 1, nano::epoch::epoch_0 },
+									.receivable = nano::pending_info{ account, amount, nano::epoch::epoch_0 }
+								};
 							}
 						}
 					}
@@ -105,7 +101,7 @@ void nano::ledger_process::send_block (nano::send_block & block_a)
 	}
 }
 
-void nano::ledger_process::receive_block (nano::receive_block & block_a)
+void nano::ledger_process::receive_block (nano::receive_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -147,32 +143,28 @@ void nano::ledger_process::receive_block (nano::receive_block & block_a)
 										result = ledger.work.difficulty (block_a) >= ledger.work.threshold (block_a.work_version (), block_details) ? nano::block_status::progress : nano::block_status::insufficient_work; // Does this block have sufficient work? (Malformed)
 										if (result == nano::block_status::progress)
 										{
-											auto new_balance = info->balance.number () + pending.value ().amount.number ();
-											ledger.del_pending (transaction, key, pending.value ());
+											auto const now = nano::seconds_since_epoch ();
+											auto const new_balance = info->balance.number () + pending.value ().amount.number ();
 											std::shared_ptr<nano::block> source;
 											if (ledger.flags.topo_index)
 											{
 												source = ledger.store.block.get (transaction, block_a.hashables.source);
 												release_assert (source); // topo_index is incompatible with pruning; deps must be present
 											}
-											auto const topo = topology_height (previous, source);
-											block_a.sideband_set (nano::block_sideband{
-											/* account */ account,
-											/* balance */ new_balance,
-											/* height */ info->block_count + 1,
-											/* timestamp */ nano::seconds_since_epoch (),
-											/* details */ block_details,
-											/* source_epoch */ nano::epoch::epoch_0,
-											/* topo_height */ topo });
-											ledger.put_block (transaction, hash, block_a);
-											if (topo != 0)
-											{
-												ledger.store.topology.put (transaction, { topo, hash });
-											}
-											nano::account_info new_info (hash, info->representative, info->open_block, new_balance, nano::seconds_since_epoch (), info->block_count + 1, nano::epoch::epoch_0);
-											ledger.update_account (transaction, account, *info, new_info);
-											ledger.rep_weights.add (transaction, info->representative, pending.value ().amount);
-											ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::receive);
+											sideband = nano::block_sideband{
+												/* account */ account,
+												/* balance */ new_balance,
+												/* height */ info->block_count + 1,
+												/* timestamp */ now,
+												/* details */ block_details,
+												/* source_epoch */ nano::epoch::epoch_0,
+												/* topo_height */ topology_height (previous, source)
+											};
+											change = nano::block_change{
+												.before = info.value (),
+												.after = nano::account_info{ hash, info->representative, info->open_block, new_balance, now, info->block_count + 1, nano::epoch::epoch_0 },
+												.receivable = pending.value ()
+											};
 										}
 									}
 								}
@@ -185,7 +177,7 @@ void nano::ledger_process::receive_block (nano::receive_block & block_a)
 	}
 }
 
-void nano::ledger_process::open_block (nano::open_block & block_a)
+void nano::ledger_process::open_block (nano::open_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -217,31 +209,27 @@ void nano::ledger_process::open_block (nano::open_block & block_a)
 								result = ledger.work.difficulty (block_a) >= ledger.work.threshold (block_a.work_version (), block_details) ? nano::block_status::progress : nano::block_status::insufficient_work; // Does this block have sufficient work? (Malformed)
 								if (result == nano::block_status::progress)
 								{
-									ledger.del_pending (transaction, key, pending.value ());
+									auto const now = nano::seconds_since_epoch ();
 									std::shared_ptr<nano::block> source;
 									if (ledger.flags.topo_index)
 									{
 										source = ledger.store.block.get (transaction, block_a.hashables.source);
 										release_assert (source); // topo_index is incompatible with pruning; deps must be present
 									}
-									auto const topo = topology_height (source);
-									block_a.sideband_set (nano::block_sideband{
-									/* account */ block_a.hashables.account,
-									/* balance */ pending.value ().amount,
-									/* height */ uint64_t{ 1 },
-									/* timestamp */ nano::seconds_since_epoch (),
-									/* details */ block_details,
-									/* source_epoch */ nano::epoch::epoch_0,
-									/* topo_height */ topo });
-									ledger.put_block (transaction, hash, block_a);
-									if (topo != 0)
-									{
-										ledger.store.topology.put (transaction, { topo, hash });
-									}
-									nano::account_info new_info (hash, block_a.representative_field ().value (), hash, pending.value ().amount.number (), nano::seconds_since_epoch (), 1, nano::epoch::epoch_0);
-									ledger.update_account (transaction, block_a.hashables.account, nano::account_info{}, new_info);
-									ledger.rep_weights.add (transaction, block_a.representative_field ().value (), pending.value ().amount);
-									ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::open);
+									sideband = nano::block_sideband{
+										/* account */ block_a.hashables.account,
+										/* balance */ pending.value ().amount,
+										/* height */ uint64_t{ 1 },
+										/* timestamp */ now,
+										/* details */ block_details,
+										/* source_epoch */ nano::epoch::epoch_0,
+										/* topo_height */ topology_height (source)
+									};
+									change = nano::block_change{
+										.before = nano::account_info{},
+										.after = nano::account_info{ hash, block_a.hashables.representative, hash, pending.value ().amount, now, 1, nano::epoch::epoch_0 },
+										.receivable = pending.value ()
+									};
 								}
 							}
 						}
@@ -252,7 +240,7 @@ void nano::ledger_process::open_block (nano::open_block & block_a)
 	}
 }
 
-void nano::ledger_process::change_block (nano::change_block & block_a)
+void nano::ledger_process::change_block (nano::change_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -281,25 +269,20 @@ void nano::ledger_process::change_block (nano::change_block & block_a)
 						if (result == nano::block_status::progress)
 						{
 							debug_assert (!validate_message (account, hash, block_a.signature));
-							auto const topo = topology_height (previous);
-							block_a.sideband_set (nano::block_sideband{
-							/* account */ account,
-							/* balance */ info->balance,
-							/* height */ info->block_count + 1,
-							/* timestamp */ nano::seconds_since_epoch (),
-							/* details */ block_details,
-							/* source_epoch */ nano::epoch::epoch_0,
-							/* topo_height */ topo });
-							ledger.put_block (transaction, hash, block_a);
-							if (topo != 0)
-							{
-								ledger.store.topology.put (transaction, { topo, hash });
-							}
-							auto balance = previous->balance ();
-							ledger.rep_weights.move (transaction, info->representative, block_a.hashables.representative, balance);
-							nano::account_info new_info (hash, block_a.hashables.representative, info->open_block, info->balance, nano::seconds_since_epoch (), info->block_count + 1, nano::epoch::epoch_0);
-							ledger.update_account (transaction, account, *info, new_info);
-							ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::change);
+							auto const now = nano::seconds_since_epoch ();
+							sideband = nano::block_sideband{
+								/* account */ account,
+								/* balance */ info->balance,
+								/* height */ info->block_count + 1,
+								/* timestamp */ now,
+								/* details */ block_details,
+								/* source_epoch */ nano::epoch::epoch_0,
+								/* topo_height */ topology_height (previous)
+							};
+							change = nano::block_change{
+								.before = info.value (),
+								.after = nano::account_info{ hash, block_a.hashables.representative, info->open_block, info->balance, now, info->block_count + 1, nano::epoch::epoch_0 }
+							};
 						}
 					}
 				}
@@ -308,7 +291,7 @@ void nano::ledger_process::change_block (nano::change_block & block_a)
 	}
 }
 
-void nano::ledger_process::state_block (nano::state_block & block_a)
+void nano::ledger_process::state_block (nano::state_block const & block_a)
 {
 	result = nano::block_status::progress;
 	auto is_epoch_block = false;
@@ -331,7 +314,7 @@ void nano::ledger_process::state_block (nano::state_block & block_a)
 	}
 }
 
-void nano::ledger_process::state_block_impl (nano::state_block & block_a)
+void nano::ledger_process::state_block_impl (nano::state_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -462,7 +445,6 @@ void nano::ledger_process::state_block_impl (nano::state_block & block_a)
 					}
 					if (result == nano::block_status::progress)
 					{
-						ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::state_block);
 						std::shared_ptr<nano::block> prev_block;
 						std::shared_ptr<nano::block> source_block;
 						if (ledger.flags.topo_index)
@@ -478,46 +460,28 @@ void nano::ledger_process::state_block_impl (nano::state_block & block_a)
 								release_assert (source_block); // topo_index is incompatible with pruning; deps must be present
 							}
 						}
-						auto const topo = topology_height (prev_block, source_block);
-						block_a.sideband_set (nano::block_sideband{
-						/* account */ block_a.hashables.account,
-						/* balance */ block_a.hashables.balance,
-						/* height */ info.block_count + 1,
-						/* timestamp */ nano::seconds_since_epoch (),
-						/* details */ block_details,
-						/* source_epoch */ source_epoch,
-						/* topo_height */ topo });
-						ledger.put_block (transaction, hash, block_a);
-						if (topo != 0)
-						{
-							ledger.store.topology.put (transaction, { topo, hash });
-						}
-
-						if (!info.head.is_zero ())
-						{
-							// Move existing representation & add in amount delta
-							// ledger.rep_weights.representation_add_dual (transaction, info.representative, 0 - info.balance.number (), block_a.hashables.representative, block_a.hashables.balance.number ());
-							ledger.rep_weights.move_add_sub (transaction, info.representative, info.balance, block_a.hashables.representative, block_a.hashables.balance);
-						}
-						else
-						{
-							// Add in amount delta only
-							ledger.rep_weights.add (transaction, block_a.hashables.representative, block_a.hashables.balance);
-						}
-
+						auto const now = nano::seconds_since_epoch ();
+						sideband = nano::block_sideband{
+							/* account */ block_a.hashables.account,
+							/* balance */ block_a.hashables.balance,
+							/* height */ info.block_count + 1,
+							/* timestamp */ now,
+							/* details */ block_details,
+							/* source_epoch */ source_epoch,
+							/* topo_height */ topology_height (prev_block, source_block)
+						};
+						change = nano::block_change{
+							.before = info,
+							.after = nano::account_info{ hash, block_a.hashables.representative, info.open_block.is_zero () ? hash : info.open_block, block_a.hashables.balance, now, info.block_count + 1, epoch }
+						};
 						if (is_send)
 						{
-							nano::pending_key key (block_a.hashables.link.as_account (), hash);
-							nano::pending_info info (block_a.hashables.account, amount.number (), epoch);
-							ledger.put_pending (transaction, key, info);
+							change.receivable = nano::pending_info{ block_a.hashables.account, amount, epoch };
 						}
-						else if (!block_a.hashables.link.is_zero ())
+						else if (is_receive)
 						{
-							ledger.del_pending (transaction, nano::pending_key (block_a.hashables.account, block_a.hashables.link.as_block_hash ()), pending.value ());
+							change.receivable = pending.value ();
 						}
-
-						nano::account_info new_info (hash, block_a.hashables.representative, info.open_block.is_zero () ? hash : info.open_block, block_a.hashables.balance, nano::seconds_since_epoch (), info.block_count + 1, epoch);
-						ledger.update_account (transaction, block_a.hashables.account, info, new_info);
 					}
 				}
 			}
@@ -525,7 +489,7 @@ void nano::ledger_process::state_block_impl (nano::state_block & block_a)
 	}
 }
 
-void nano::ledger_process::epoch_block_impl (nano::state_block & block_a)
+void nano::ledger_process::epoch_block_impl (nano::state_block const & block_a)
 {
 	auto hash = block_a.hash ();
 	auto existing = ledger.any.block_exists_or_pruned (transaction, hash);
@@ -590,8 +554,6 @@ void nano::ledger_process::epoch_block_impl (nano::state_block & block_a)
 							result = sufficient_work ? nano::block_status::progress : nano::block_status::insufficient_work; // Does this block have sufficient work? (Malformed)
 							if (result == nano::block_status::progress)
 							{
-								ledger.stats.inc (nano::stat::type::ledger, nano::stat::detail::epoch_block);
-
 								// Epoch open on an unopened account is the only block type with no
 								// usable block-graph dep (no `previous`, and `link` is the epoch
 								// payload rather than a block hash). Topology ordering must therefore
@@ -614,21 +576,20 @@ void nano::ledger_process::epoch_block_impl (nano::state_block & block_a)
 									}
 								}
 
-								block_a.sideband_set (nano::block_sideband{
-								/* account */ block_a.hashables.account,
-								/* balance */ block_a.hashables.balance,
-								/* height */ info.block_count + 1,
-								/* timestamp */ nano::seconds_since_epoch (),
-								/* details */ block_details,
-								/* source_epoch */ nano::epoch::epoch_0,
-								/* topo_height */ topo });
-								ledger.put_block (transaction, hash, block_a);
-								if (topo != 0)
-								{
-									ledger.store.topology.put (transaction, { topo, hash });
-								}
-								nano::account_info new_info (hash, block_a.hashables.representative, info.open_block.is_zero () ? hash : info.open_block, info.balance, nano::seconds_since_epoch (), info.block_count + 1, epoch);
-								ledger.update_account (transaction, block_a.hashables.account, info, new_info);
+								auto const now = nano::seconds_since_epoch ();
+								sideband = nano::block_sideband{
+									/* account */ block_a.hashables.account,
+									/* balance */ block_a.hashables.balance,
+									/* height */ info.block_count + 1,
+									/* timestamp */ now,
+									/* details */ block_details,
+									/* source_epoch */ nano::epoch::epoch_0,
+									/* topo_height */ topo
+								};
+								change = nano::block_change{
+									.before = info,
+									.after = nano::account_info{ hash, block_a.hashables.representative, info.open_block.is_zero () ? hash : info.open_block, info.balance, now, info.block_count + 1, epoch }
+								};
 							}
 						}
 					}
