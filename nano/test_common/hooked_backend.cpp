@@ -1,3 +1,4 @@
+#include <nano/store/tables.hpp>
 #include <nano/test_common/common.hpp>
 #include <nano/test_common/hooked_backend.hpp>
 #include <nano/test_common/make_store.hpp>
@@ -172,4 +173,17 @@ nano::test::hooked_store nano::test::make_hooked_store ()
 	auto & backend_ref = *backend;
 	auto store = std::make_unique<nano::store::ledger_store> (std::move (backend), nano::store::open_mode::read_write, nano::test::default_stats (), nano::test::default_logger ());
 	return { std::move (store), backend_ref };
+}
+
+auto nano::test::count_accesses (nano::test::hooked_backend & backend, std::function<void ()> const & operation) -> access_counts
+{
+	access_counts counts;
+	backend.before_access = [&counts] (nano::test::point_access const & access) {
+		auto const read = access.kind == nano::test::access_kind::get || access.kind == nano::test::access_kind::exists;
+		auto & counted = read ? counts.reads : counts.writes;
+		++counted[nano::store::to_string (access.table)];
+	};
+	operation ();
+	backend.before_access = nullptr;
+	return counts;
 }

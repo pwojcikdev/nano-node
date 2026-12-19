@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <deque>
-#include <functional>
 #include <map>
 #include <random>
 #include <string>
@@ -209,27 +208,6 @@ std::vector<nano::block_hash> hashes (std::deque<std::shared_ptr<nano::block>> c
 		result.push_back (block->hash ());
 	}
 	return result;
-}
-
-// Point accesses of one operation, per table
-struct access_counts
-{
-	std::map<std::string_view, size_t> reads; // Gets and probes per table
-	std::map<std::string_view, size_t> writes; // Puts and deletions per table
-};
-
-// Counts the point accesses the operation makes through the hooked backend
-access_counts count_accesses (nano::test::hooked_backend & backend, std::function<void ()> const & operation)
-{
-	access_counts counts;
-	backend.before_access = [&counts] (nano::test::point_access const & access) {
-		auto const read = access.kind == nano::test::access_kind::get || access.kind == nano::test::access_kind::exists;
-		auto & counted = read ? counts.reads : counts.writes;
-		++counted[nano::store::to_string (access.table)];
-	};
-	operation ();
-	backend.before_access = nullptr;
-	return counts;
 }
 }
 
@@ -558,7 +536,7 @@ TEST (ledger_rollback, accesses_unreceived_send)
 
 	// The rollback removes the send alone
 	nano::rollback_result result;
-	auto const counts = count_accesses (hooked.backend, [&] {
+	auto const counts = nano::test::count_accesses (hooked.backend, [&] {
 		result = ledger.rollback (transaction, send->hash ());
 	});
 	ASSERT_EQ (nano::rollback_status::rolled_back, result.status);
@@ -605,7 +583,7 @@ TEST (ledger_rollback, accesses_relay)
 
 	// The rollback removes the whole relay
 	nano::rollback_result result;
-	auto const counts = count_accesses (hooked.backend, [&] {
+	auto const counts = nano::test::count_accesses (hooked.backend, [&] {
 		result = ledger.rollback (transaction, send_genesis->hash ());
 	});
 	ASSERT_EQ (nano::rollback_status::rolled_back, result.status);

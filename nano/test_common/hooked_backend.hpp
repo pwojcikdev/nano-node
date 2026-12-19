@@ -4,8 +4,10 @@
 #include <nano/store/ledger_store.hpp>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <span>
+#include <string_view>
 
 namespace nano::test
 {
@@ -92,4 +94,14 @@ struct hooked_store
 
 // Fresh ledger store on the default database backend, wrapped in a hooked_backend
 hooked_store make_hooked_store ();
+
+// Point accesses of one operation, per table
+struct access_counts
+{
+	std::map<std::string_view, size_t> reads; // Gets and probes per table
+	std::map<std::string_view, size_t> writes; // Puts and deletions per table
+};
+
+// Counts the point accesses the operation makes through the hooked backend
+access_counts count_accesses (nano::test::hooked_backend &, std::function<void ()> const & operation);
 }
