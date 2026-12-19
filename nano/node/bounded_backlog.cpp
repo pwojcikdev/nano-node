@@ -1,7 +1,7 @@
 #include <nano/lib/blocks.hpp>
-#include <nano/lib/config.hpp>
 #include <nano/lib/logging.hpp>
 #include <nano/lib/thread_roles.hpp>
+#include <nano/lib/threading.hpp>
 #include <nano/lib/tomlconfig.hpp>
 #include <nano/node/active_elections.hpp>
 #include <nano/node/backlog_scan.hpp>
@@ -107,10 +107,7 @@ void nano::bounded_backlog::start ()
 		return;
 	}
 
-	boost::thread::attributes attrs;
-	attrs.set_stack_size (nano::ledger_thread_stack_size ());
-
-	thread = boost::thread (attrs, [this] () {
+	thread = boost::thread (nano::thread_attributes::get_default (), [this] () {
 		nano::thread_role::set (nano::thread_role::name::bounded_backlog);
 		run ();
 	});

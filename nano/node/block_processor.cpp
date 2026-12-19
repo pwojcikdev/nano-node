@@ -79,10 +79,7 @@ void nano::block_processor::start ()
 
 	verifier.start ();
 
-	boost::thread::attributes attrs;
-	attrs.set_stack_size (nano::ledger_thread_stack_size ());
-
-	thread = boost::thread (attrs, [this] () {
+	thread = boost::thread (nano::thread_attributes::get_default (), [this] () {
 		nano::thread_role::set (nano::thread_role::name::block_processing);
 		run ();
 	});

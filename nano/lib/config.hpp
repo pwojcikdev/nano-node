@@ -168,11 +168,6 @@ bool is_dev_run ();
 size_t queue_warning_threshold ();
 
 /**
- * Stack size for threads executing ledger operations, sized for deep rollback recursion;
- * NANO_LEDGER_THREAD_STACK_SIZE overrides
- */
-size_t ledger_thread_stack_size ();
-/**
  * Entries per transaction for bulk ledger upgrade walks (schema upgrades, index population);
  * NANO_LEDGER_UPGRADE_BATCH_SIZE overrides, small under dev runs to exercise refresh paths
  */

@@ -1,6 +1,5 @@
 #include <nano/lib/blockbuilders.hpp>
 #include <nano/lib/blocks.hpp>
-#include <nano/lib/config.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
@@ -9,8 +8,6 @@
 #include <nano/test_common/network.hpp>
 #include <nano/test_common/system.hpp>
 #include <nano/test_common/testutil.hpp>
-
-#include <boost/thread.hpp>
 
 #include <iostream>
 
@@ -125,8 +122,8 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 		ASSERT_FALSE (pending_info);
 	}
 
-	// Initiate rollback from the *first* send (G->A0)
-	std::cout << "Starting degenerate rollback from first send (G->A0)..." << std::endl;
+	// Roll back from the first receive, A0's open block
+	std::cout << "Starting degenerate rollback from the first receive (A0's open block)..." << std::endl;
 	nano::rollback_result result;
 	{
 		auto transaction = ledger.tx_begin_write ();
@@ -158,30 +155,23 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 		ASSERT_EQ (pending_info->source, nano::dev::genesis_key.pub);
 		ASSERT_EQ (pending_info->amount, 1);
 
-		// If rollback completed without stack overflow, all blocks (except first genesis send) should be in the list
+		// Every block except the first genesis send is in the list
 		ASSERT_EQ (result.blocks.size (), num_accounts * 2 - 1);
 	}
 	std::cout << "Degenerate interleaved rollback test completed successfully." << std::endl;
 }
 }
 
-// Test rollback of a long chain involving multiple accounts (A->B->C...),
-// with interleaved send/receive processing. Designed to trigger deep recursion in the rollback visitor.
-// WARNING: High values for num_accounts can easily cause stack overflows.
-// This test verifies the rollback logic handles the recursive structure correctly *within stack limits*.
+/*
+ * A relay through a hundred thousand accounts, each opened by the previous account's send and sending on, rolls back completely from the first account's open block.
+ * The rollback runs on the test's own thread, whatever the depth of the cascade.
+ */
 TEST (ledger, rollback_degenerate)
 {
-	// Adjust this number based on desired rollback tolerance
+	// The relay's length
 	constexpr uint32_t num_accounts = 100000;
 
+	// Builds the relay, rolls it back and checks what is left
 	auto ctx = nano::test::ledger_empty ();
-
-	boost::thread::attributes attrs;
-	attrs.set_stack_size (nano::ledger_thread_stack_size ());
-
-	boost::thread thread (attrs, [&] () {
-		rollback_degenerate_impl (ctx, num_accounts);
-	});
-
-	thread.join ();
+	rollback_degenerate_impl (ctx, num_accounts);
 }
