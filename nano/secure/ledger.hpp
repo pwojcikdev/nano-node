@@ -116,7 +116,7 @@ public:
 	nano::uint128_t account_receivable (secure::transaction const &, nano::account const &, bool = false) const;
 	std::shared_ptr<nano::block> forked_block (secure::transaction const &, nano::block const &);
 	nano::root latest_root (secure::transaction const &, nano::account const &);
-	nano::block_hash representative_block (secure::transaction const &, nano::block_hash const &);
+	nano::block_hash representative_block (secure::transaction const &, nano::block_hash const &) const;
 	std::string block_text (char const *);
 	std::string block_text (nano::block_hash const &);
 	std::deque<std::shared_ptr<nano::block>> random_blocks (secure::transaction const &, size_t count) const;
@@ -270,6 +270,8 @@ private:
 
 	// Adds a block that follows its account's head, with its sideband set, and writes everything the change describes
 	void apply (secure::write_transaction const &, nano::block const &, nano::block_change const &);
+	// Removes the block at the head of its account and writes back everything the change describes
+	void undo (secure::write_transaction const &, nano::block const &, nano::block_change const &);
 	// Moves the account's weight from the representative and balance of one entry to those of the other, an empty entry carrying none
 	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);
 

@@ -31,6 +31,7 @@
 #include <nano/store/ledger/pending.hpp>
 #include <nano/store/ledger/pruned.hpp>
 #include <nano/store/ledger/rep_weight.hpp>
+#include <nano/store/ledger/successor.hpp>
 #include <nano/store/ledger/topology.hpp>
 #include <nano/store/ledger/version.hpp>
 #include <nano/store/ledger_store.hpp>
@@ -491,7 +492,7 @@ namespace
 class representative_block_visitor final : public nano::block_visitor
 {
 public:
-	representative_block_visitor (nano::secure::transaction const & transaction, nano::ledger & ledger) :
+	representative_block_visitor (nano::secure::transaction const & transaction, nano::ledger const & ledger) :
 		transaction{ transaction },
 		ledger{ ledger }
 	{
@@ -530,14 +531,14 @@ public:
 	}
 
 	nano::secure::transaction const & transaction;
-	nano::ledger & ledger;
+	nano::ledger const & ledger;
 
 	nano::block_hash current{ 0 };
 	nano::block_hash result{ 0 };
 };
 }
 
-nano::block_hash nano::ledger::representative_block (secure::transaction const & transaction, nano::block_hash const & hash)
+nano::block_hash nano::ledger::representative_block (secure::transaction const & transaction, nano::block_hash const & hash) const
 {
 	representative_block_visitor visitor{ transaction, *this };
 	visitor.compute (hash);
@@ -687,12 +688,13 @@ nano::rollback_result nano::ledger::rollback (secure::write_transaction const & 
 
 	// Undoes a block at the head of its account, false for a send whose receive is still in the ledger
 	auto const try_remove = [&] (std::shared_ptr<nano::block> const & block) {
-		if (!rollback.undo (*block))
+		auto const change = rollback.check (*block);
+		if (!change)
 		{
 			return false;
 		}
+		undo (transaction, *block, change.value ());
 		result.blocks.push_back (block);
-		--cache.block_count;
 		return true;
 	};
 
@@ -1018,6 +1020,67 @@ void nano::ledger::apply (secure::write_transaction const & transaction, nano::b
 	++cache.block_count;
 
 	stats.inc (nano::stat::type::ledger, to_ledger_stat_detail (block));
+}
+
+/*
+ * A block at the head of its account comes off the ledger with everything adding it changed.
+ */
+void nano::ledger::undo (secure::write_transaction const & transaction, nano::block const & block, nano::block_change const & change)
+{
+	auto const & hash = block.hash ();
+	auto const account = block.account ();
+	release_assert (change.after.head == hash, "block to undo is not the head of its account", hash.to_string ());
+	release_assert (change.before.head == block.previous ());
+
+	// The account ends at the block's predecessor again, or is gone when the block opened it
+	update_account (transaction, account, change.after, change.before);
+
+	// A send takes back the entry it left, a receive gives back the entry it took
+	if (block.is_send ())
+	{
+		del_pending (transaction, nano::pending_key{ block.destination (), hash }, change.receivable.value ());
+	}
+	else if (block.is_receive ())
+	{
+		put_pending (transaction, nano::pending_key{ account, block.source () }, change.receivable.value ());
+	}
+
+	// The weight moves back
+	move_weight (transaction, change.after, change.before);
+
+	// The block with its successor entry and its place in the topology
+	del_block (transaction, hash, block);
+	if (!block.previous ().is_zero ())
+	{
+		store.successor.del (transaction, block.previous ());
+	}
+	auto const topo_height = block.sideband ().topo_height;
+	if (topo_height != 0)
+	{
+		store.topology.del (transaction, { topo_height, hash });
+	}
+	--cache.block_count;
+
+	// Legacy blocks count by their type, a state block as the send or receive it was and as an open when it was the account's first block
+	if (block.type () == nano::block_type::state)
+	{
+		if (block.is_send ())
+		{
+			stats.inc (nano::stat::type::rollback, nano::stat::detail::send);
+		}
+		else if (block.is_receive ())
+		{
+			stats.inc (nano::stat::type::rollback, nano::stat::detail::receive);
+		}
+		if (block.previous ().is_zero ())
+		{
+			stats.inc (nano::stat::type::rollback, nano::stat::detail::open);
+		}
+	}
+	else
+	{
+		stats.inc (nano::stat::type::rollback, to_ledger_stat_detail (block));
+	}
 }
 
 /*
