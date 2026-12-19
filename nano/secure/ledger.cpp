@@ -477,14 +477,13 @@ nano::block_status nano::ledger::process (secure::write_transaction const & tran
 {
 	debug_assert (!work.validate_entry (*block) || constants.genesis == nano::dev::genesis);
 
-	ledger_process processor (transaction, *this, verification);
-	block->visit (processor);
-	if (processor.result == nano::block_status::progress)
+	auto const verdict = nano::ledger_process{ transaction, *this, verification }.check (*block);
+	if (verdict.status == nano::block_status::progress)
 	{
-		block->sideband_set (processor.sideband);
-		apply (transaction, *block, processor.change);
+		block->sideband_set (verdict.sideband);
+		apply (transaction, *block, verdict.change);
 	}
-	return processor.result;
+	return verdict.status;
 }
 
 namespace
