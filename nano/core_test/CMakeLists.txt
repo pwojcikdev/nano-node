@@ -28,6 +28,7 @@ add_executable(
   bootstrap_topo_blocks.cpp
   bootstrap_topo_scan.cpp
   bounded_dfs.cpp
+  bounded_lazy_dfs.cpp
   bucketing.cpp
   cli.cpp
   crawler.cpp

@@ -41,6 +41,7 @@ add_library(
   blocks.hpp
   blocks.cpp
   bounded_dfs.hpp
+  bounded_lazy_dfs.hpp
   char_traits.hpp
   cli.hpp
   cli.cpp
