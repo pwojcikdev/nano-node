@@ -6294,9 +6294,13 @@ TEST (ledger, dependencies_cemented_pruning)
 				 .work (*pool.generate (send1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
+
+	// Both sends are cemented, and the first one below the cemented frontier is pruned
 	ledger.cement (transaction, send2->hash ());
 	ASSERT_TRUE (ledger.cemented.block_exists_or_pruned (transaction, send1->hash ()));
-	ASSERT_EQ (2, ledger.pruning_action (transaction, send2->hash (), 1));
+	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), 1));
+
+	// A block receiving the pruned send has its dependencies cemented
 	auto receive1 = builder.state ()
 					.account (key1.pub)
 					.previous (0)
@@ -6357,7 +6361,7 @@ TEST (ledger, cache)
 		auto block_count = 1 + 2 * (i + 1) - 2;
 		auto cemented_count = 1 + 2 * (i + 1) - 2;
 		auto genesis_weight = nano::dev::constants.genesis_amount - i;
-		auto pruned_count = i;
+		auto pruned_count = i > 0 ? i - 1 : 0;
 
 		auto cache_check = [&, i] (nano::ledger const & ledger) {
 			ASSERT_EQ (account_count, ledger.account_count ());
@@ -6430,11 +6434,13 @@ TEST (ledger, cache)
 		cache_check (ledger);
 		cache_check (nano::ledger (store, nano::dev::network_params, stats, logger));
 
+		// The genesis block the send followed is below the cemented frontier now and is pruned, genesis itself stays
 		{
 			auto transaction = ledger.tx_begin_write ();
-			ledger.pruning_action (transaction, open->hash (), 1);
+			auto const pruned = ledger.pruning_action (transaction, latest, 1);
+			ASSERT_EQ (i > 0 ? 1 : 0, pruned);
+			pruned_count += pruned;
 		}
-		++pruned_count;
 		cache_check (ledger);
 		cache_check (nano::ledger (store, nano::dev::network_params, stats, logger));
 	}
@@ -6601,8 +6607,8 @@ TEST (ledger, pruning_action)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
-	// Pruning action
-	ledger.cement (transaction, send1->hash ());
+	// Pruning action below the cemented second send, genesis stays
+	ledger.cement (transaction, send2->hash ());
 	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), 1));
 	ASSERT_EQ (0, ledger.pruning_action (transaction, nano::dev::genesis->hash (), 1));
 	ASSERT_TRUE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, send1->hash () }));
@@ -6632,9 +6638,9 @@ TEST (ledger, pruning_action)
 	ASSERT_FALSE (receive1_stored->is_send ());
 	ASSERT_TRUE (receive1_stored->is_receive ());
 	ASSERT_FALSE (receive1_stored->sideband ().details.is_epoch);
-	// Middle block pruning
+	// Middle block pruning below the cemented receive
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
-	ledger.cement (transaction, send2->hash ());
+	ledger.cement (transaction, receive1->hash ());
 	ASSERT_EQ (1, ledger.pruning_action (transaction, send2->hash (), 1));
 	ASSERT_TRUE (store->pruned.exists (transaction, send2->hash ()));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send2->hash ()));
@@ -6682,9 +6688,21 @@ TEST (ledger, pruning_large_chain)
 		ASSERT_TRUE (ledger.any.block_exists (transaction, receive->hash ()));
 		last_hash = receive->hash ();
 	}
+	// A change above the chain becomes the cemented frontier, which pruning keeps
+	auto const change = builder
+						.state ()
+						.account (nano::dev::genesis_key.pub)
+						.previous (last_hash)
+						.representative (nano::dev::genesis_key.pub)
+						.balance (nano::dev::constants.genesis_amount)
+						.link (0)
+						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						.work (*pool.generate (last_hash))
+						.build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change));
 	ASSERT_EQ (0, store->pruned.count (transaction));
-	ASSERT_EQ (send_receive_pairs * 2 + 1, store->block.count (transaction));
-	ledger.cement (transaction, last_hash);
+	ASSERT_EQ (send_receive_pairs * 2 + 2, store->block.count (transaction));
+	ledger.cement (transaction, change->hash ());
 	// Pruning action
 	ASSERT_EQ (send_receive_pairs * 2, ledger.pruning_action (transaction, last_hash, 5));
 	ASSERT_TRUE (store->pruned.exists (transaction, last_hash));
@@ -6693,7 +6711,7 @@ TEST (ledger, pruning_large_chain)
 	ASSERT_EQ (store->pruned.count (transaction), ledger.pruned_count ());
 	ASSERT_EQ (store->block.count (transaction), ledger.block_count () - ledger.pruned_count ());
 	ASSERT_EQ (send_receive_pairs * 2, store->pruned.count (transaction));
-	ASSERT_EQ (1, store->block.count (transaction)); // Genesis
+	ASSERT_EQ (2, store->block.count (transaction)); // Genesis and the change
 }
 
 TEST (ledger, pruning_source_rollback)
@@ -6740,8 +6758,8 @@ TEST (ledger, pruning_source_rollback)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
-	ledger.cement (transaction, send1->hash ());
-	// Pruning action
+	ledger.cement (transaction, send2->hash ());
+	// Pruning action below the cemented second send
 	ASSERT_EQ (2, ledger.pruning_action (transaction, send1->hash (), 1));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_TRUE (store->pruned.exists (transaction, send1->hash ()));
@@ -6813,18 +6831,27 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
 	ASSERT_TRUE (ledger.any.pending_get (transaction, nano::pending_key{ key1.pub, send2->hash () }));
+	// A change above the sends names the representative, so the cemented legacy run below it can be pruned
+	auto change1 = builder
+				   .change ()
+				   .previous (send2->hash ())
+				   .representative (nano::dev::genesis_key.pub)
+				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				   .work (*pool.generate (send2->hash ()))
+				   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change1));
 	auto send3 = builder
 				 .send ()
-				 .previous (send2->hash ())
+				 .previous (change1->hash ())
 				 .destination (nano::dev::genesis_key.pub)
 				 .balance (nano::dev::constants.genesis_amount - 3 * nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
-				 .work (*pool.generate (send2->hash ()))
+				 .work (*pool.generate (change1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send3->hash ()));
 	ASSERT_TRUE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, send3->hash () }));
-	ledger.cement (transaction, send2->hash ());
+	ledger.cement (transaction, change1->hash ());
 	// Pruning action
 	ASSERT_EQ (2, ledger.pruning_action (transaction, send2->hash (), 1));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send2->hash ()));
@@ -6853,7 +6880,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, send1->hash () }));
 	ASSERT_EQ (2, ledger.pruned_count ());
-	ASSERT_EQ (5, ledger.block_count ());
+	ASSERT_EQ (6, ledger.block_count ());
 	// Rollback receive block
 	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	auto info3 = ledger.any.pending_get (transaction, nano::pending_key (nano::dev::genesis_key.pub, send1->hash ()));
@@ -6865,7 +6892,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, send1->hash () }));
 	ASSERT_EQ (2, ledger.pruned_count ());
-	ASSERT_EQ (5, ledger.block_count ());
+	ASSERT_EQ (6, ledger.block_count ());
 	// Receiving pruned block (open)
 	auto open1 = builder
 				 .open ()
@@ -6878,7 +6905,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ key1.pub, send2->hash () }));
 	ASSERT_EQ (2, ledger.pruned_count ());
-	ASSERT_EQ (6, ledger.block_count ());
+	ASSERT_EQ (7, ledger.block_count ());
 	// Rollback open block
 	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open1->hash ()).status);
 	auto info4 = ledger.any.pending_get (transaction, nano::pending_key (key1.pub, send2->hash ()));
@@ -6890,7 +6917,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ key1.pub, send2->hash () }));
 	ASSERT_EQ (2, ledger.pruned_count ());
-	ASSERT_EQ (6, ledger.block_count ());
+	ASSERT_EQ (7, ledger.block_count ());
 }
 
 TEST (ledger, pruning_legacy_blocks)
@@ -6956,7 +6983,25 @@ TEST (ledger, pruning_legacy_blocks)
 				 .work (*pool.generate (open1->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
-	ledger.cement (transaction, open1->hash ());
+	// A change on each account names the representative above the blocks to prune and becomes its cemented frontier
+	auto change2 = builder
+				   .change ()
+				   .previous (send2->hash ())
+				   .representative (nano::dev::genesis_key.pub)
+				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				   .work (*pool.generate (send2->hash ()))
+				   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change2));
+	auto change3 = builder
+				   .change ()
+				   .previous (send3->hash ())
+				   .representative (key1.pub)
+				   .sign (key1.prv, key1.pub)
+				   .work (*pool.generate (send3->hash ()))
+				   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change3));
+	ledger.cement (transaction, change2->hash ());
+	ledger.cement (transaction, change3->hash ());
 	// Pruning action
 	ASSERT_EQ (3, ledger.pruning_action (transaction, change1->hash (), 2));
 	ASSERT_EQ (1, ledger.pruning_action (transaction, open1->hash (), 1));
@@ -6972,7 +7017,7 @@ TEST (ledger, pruning_legacy_blocks)
 	ASSERT_TRUE (store->pruned.exists (transaction, open1->hash ()));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send3->hash ()));
 	ASSERT_EQ (4, ledger.pruned_count ());
-	ASSERT_EQ (7, ledger.block_count ());
+	ASSERT_EQ (9, ledger.block_count ());
 	ASSERT_EQ (store->pruned.count (transaction), ledger.pruned_count ());
 	ASSERT_EQ (store->block.count (transaction), ledger.block_count () - ledger.pruned_count ());
 }
@@ -7010,8 +7055,8 @@ TEST (ledger, pruning_safe_functions)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
-	ledger.cement (transaction, send1->hash ());
-	// Pruning action
+	ledger.cement (transaction, send2->hash ());
+	// Pruning action below the cemented second send
 	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), 1));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_TRUE (ledger.any.block_exists_or_pruned (transaction, send1->hash ())); // true for pruned
@@ -7059,8 +7104,8 @@ TEST (ledger, random_blocks)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
-	ledger.cement (transaction, send1->hash ());
-	// Pruning action
+	ledger.cement (transaction, send2->hash ());
+	// Pruning action below the cemented second send
 	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), 1));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_TRUE (store->pruned.exists (transaction, send1->hash ()));
@@ -9204,8 +9249,21 @@ TEST (ledger, block_signer_pruned_predecessor)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, account.send));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, account.open));
 
-	// Cement both and prune the send, the genesis head now points at a block the ledger no longer holds
-	ledger.cement (transaction, account.open->hash ());
+	// Another genesis send follows the first, which keeps the first below the cemented frontier once both are cemented
+	auto const send2 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (account.send->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 2)
+					   .link (key.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (account.send->hash ()))
+					   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
+
+	// Cement them and prune the first send, which the ledger no longer holds
+	ledger.cement (transaction, send2->hash ());
 	ASSERT_EQ (1, ledger.pruning_action (transaction, account.send->hash (), 1));
 
 	// A legacy block on the pruned send cannot be resolved and gaps on its predecessor
@@ -10750,7 +10808,7 @@ TEST (ledger, fork_work_receive_pruned_source)
 	nano::keypair key;
 	nano::block_builder builder;
 
-	// Three sends from an account at the starting epoch, the third only keeps the second from being the head
+	// Three sends from an account at the starting epoch, the third keeps the second below the account's head and its cemented frontier
 	auto send1 = builder
 				 .state ()
 				 .account (nano::dev::genesis_key.pub)
@@ -10825,7 +10883,7 @@ TEST (ledger, fork_work_receive_pruned_source)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, fork));
 
 	// The second send is pruned with its receivable entry already gone, which leaves its epoch only in the sideband of the receive that took it
-	ASSERT_FALSE (ledger.cement (transaction, send2->hash ()).empty ());
+	ASSERT_FALSE (ledger.cement (transaction, send3->hash ()).empty ());
 	ASSERT_EQ (2, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 2));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send2->hash ()));
 	ASSERT_TRUE (ledger.any.block_exists_or_pruned (transaction, send2->hash ()));
@@ -10857,7 +10915,7 @@ TEST (ledger, fork_work_receive_pruned_source_receivable)
 	nano::keypair key;
 	nano::block_builder builder;
 
-	// Three sends from an account at the starting epoch, the third only keeps the second from being the head
+	// Three sends from an account at the starting epoch, the third keeps the second below the account's head and its cemented frontier
 	auto send1 = builder
 				 .state ()
 				 .account (nano::dev::genesis_key.pub)
@@ -10917,7 +10975,7 @@ TEST (ledger, fork_work_receive_pruned_source_receivable)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send4));
 
 	// The second send is pruned while its receivable entry stays
-	ASSERT_FALSE (ledger.cement (transaction, send2->hash ()).empty ());
+	ASSERT_FALSE (ledger.cement (transaction, send3->hash ()).empty ());
 	ASSERT_EQ (2, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 2));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send2->hash ()));
 	ASSERT_TRUE (ledger.any.pending_get (transaction, nano::pending_key{ key.pub, send2->hash () }));
@@ -11337,7 +11395,7 @@ TEST (ledger, state_predecessor_missing)
 
 /*
  * A state block cannot follow a head block the ledger no longer holds, since undoing the block later needs its predecessor
- * Pruning leaves heads alone on its own, so the test prunes one directly
+ * Pruning keeps an account's cemented frontier, so the test takes the head out of the block table itself
  */
 TEST (ledger, state_predecessor_pruned_head)
 {
@@ -11348,7 +11406,7 @@ TEST (ledger, state_predecessor_pruned_head)
 	nano::keypair key;
 	nano::block_builder builder;
 
-	// The send at the head is cemented and pruned, and the account still names it as its head
+	// The send at the head is cemented and recorded as pruned, and the account still names it as its head
 	auto send1 = builder
 				 .state ()
 				 .account (nano::dev::genesis_key.pub)
@@ -11361,7 +11419,8 @@ TEST (ledger, state_predecessor_pruned_head)
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send1));
 	ASSERT_FALSE (ledger.cement (transaction, send1->hash ()).empty ());
-	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), /* batch size */ 1));
+	ctx.store ().block.del (transaction, send1->hash ());
+	ctx.store ().pruned.put (transaction, send1->hash ());
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_EQ (send1->hash (), ledger.any.account_head (transaction, nano::dev::genesis_key.pub));
 
@@ -11725,7 +11784,7 @@ TEST (ledger, state_predecessor_other_account_open)
 	nano::keypair key;
 	nano::block_builder builder;
 
-	// Three sends to an account that stays unopened, the first of them cemented and pruned
+	// Three sends to an account that stays unopened, the first two cemented and the first pruned
 	auto send1 = builder
 				 .state ()
 				 .account (nano::dev::genesis_key.pub)
@@ -11759,7 +11818,7 @@ TEST (ledger, state_predecessor_other_account_open)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send1));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
-	ASSERT_FALSE (ledger.cement (transaction, send1->hash ()).empty ());
+	ASSERT_FALSE (ledger.cement (transaction, send2->hash ()).empty ());
 	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), /* batch size */ 1));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_TRUE (ledger.any.block_exists_or_pruned (transaction, send1->hash ()));
@@ -11932,4 +11991,214 @@ TEST (ledger, pruning_passes_over_blocks_pruned_meanwhile)
 		ASSERT_TRUE (ledger.any.block_pruned (transaction, hash));
 	}
 	ASSERT_TRUE (ledger.any.block_exists (transaction, sends[3]));
+}
+
+/*
+ * Pruning never takes an account's cemented frontier, since a block that follows the frontier reads it.
+ * Asked for the frontier, pruning takes only the blocks below it, and the account still takes, cements and rolls back a block on top.
+ */
+TEST (ledger, pruning_keeps_cemented_frontier)
+{
+	auto ctx = nano::test::ledger_empty (nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false });
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// Two cemented sends on genesis, the second is the cemented frontier
+	auto const send1 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (nano::dev::genesis->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 1)
+					   .link (destination.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (nano::dev::genesis->hash ()))
+					   .build ();
+	auto const send2 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (send1->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 2)
+					   .link (destination.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send1->hash ()))
+					   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send1));
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
+	ASSERT_EQ (2, ledger.cement (transaction, send2->hash ()).size ());
+
+	// Pruning the frontier prunes the send below it and keeps the frontier
+	ASSERT_EQ (1, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 1));
+	ASSERT_TRUE (ledger.any.block_pruned (transaction, send1->hash ()));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
+
+	// Asked again, nothing below the frontier is left, and the pruned send itself is done
+	ASSERT_EQ (0, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 1));
+	ASSERT_EQ (0, ledger.pruning_action (transaction, send1->hash (), /* batch size */ 1));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
+
+	// A block on the frontier applies, rolls back and applies again, and cements
+	auto const send3 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (send2->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 3)
+					   .link (destination.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send2->hash ()))
+					   .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send3->hash ()).status);
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
+	ASSERT_EQ (1, ledger.cement (transaction, send3->hash ()).size ());
+}
+
+/*
+ * Below a cemented legacy send or receive, pruning keeps the blocks down to the one that names the representative.
+ * A block above such a frontier that changes the representative reads that block when it is rolled back, which then gives the weight back to the right representative.
+ */
+TEST (ledger, pruning_keeps_representative_below_legacy_frontier)
+{
+	auto ctx = nano::test::ledger_empty (nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false });
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::keypair representative;
+	nano::keypair other_representative;
+	nano::block_builder builder;
+
+	// Genesis sends, moves its weight to a representative, and sends twice more, all legacy blocks and all cemented
+	auto const send0 = builder
+					   .send ()
+					   .previous (nano::dev::genesis->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 1)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (nano::dev::genesis->hash ()))
+					   .build ();
+	auto const change = builder
+						.change ()
+						.previous (send0->hash ())
+						.representative (representative.pub)
+						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						.work (*pool.generate (send0->hash ()))
+						.build ();
+	auto const send1 = builder
+					   .send ()
+					   .previous (change->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 2)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (change->hash ()))
+					   .build ();
+	auto const send2 = builder
+					   .send ()
+					   .previous (send1->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 3)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send1->hash ()))
+					   .build ();
+	for (auto const & block : std::vector<std::shared_ptr<nano::block>>{ send0, change, send1, send2 })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+	ASSERT_EQ (4, ledger.cement (transaction, send2->hash ()).size ());
+
+	// Pruning up to the frontier takes only the send below the change, which names the representative
+	ASSERT_EQ (1, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 1));
+	ASSERT_TRUE (ledger.any.block_pruned (transaction, send0->hash ()));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, change->hash ()));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send1->hash ()));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
+
+	// A state block above the frontier moves the weight to another representative
+	auto const state_change = builder
+							  .state ()
+							  .account (nano::dev::genesis_key.pub)
+							  .previous (send2->hash ())
+							  .representative (other_representative.pub)
+							  .balance (nano::dev::constants.genesis_amount - 3)
+							  .link (0)
+							  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+							  .work (*pool.generate (send2->hash ()))
+							  .build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, state_change));
+	ASSERT_EQ (nano::dev::constants.genesis_amount - 3, ledger.weight_exact (transaction, other_representative.pub));
+
+	// Rolling it back finds the representative in the kept change and gives the weight back to it
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, state_change->hash ()).status);
+	ASSERT_EQ (nano::dev::constants.genesis_amount - 3, ledger.weight_exact (transaction, representative.pub));
+	ASSERT_EQ (0, ledger.weight_exact (transaction, other_representative.pub));
+}
+
+/*
+ * A ledger pruned before pruning kept the block that names the representative below a legacy frontier may have lost it already.
+ * Pruning then keeps the blocks it walks down to and prunes nothing more in that account, instead of stopping the node.
+ */
+TEST (ledger, pruning_after_representative_pruned_below_legacy_frontier)
+{
+	auto ctx = nano::test::ledger_empty (nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false });
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::keypair representative;
+	nano::block_builder builder;
+
+	// A change and three legacy sends on genesis, all cemented
+	auto const change = builder
+						.change ()
+						.previous (nano::dev::genesis->hash ())
+						.representative (representative.pub)
+						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						.work (*pool.generate (nano::dev::genesis->hash ()))
+						.build ();
+	auto const send1 = builder
+					   .send ()
+					   .previous (change->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 1)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (change->hash ()))
+					   .build ();
+	auto const send2 = builder
+					   .send ()
+					   .previous (send1->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 2)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send1->hash ()))
+					   .build ();
+	auto const send3 = builder
+					   .send ()
+					   .previous (send2->hash ())
+					   .destination (destination.pub)
+					   .balance (nano::dev::constants.genesis_amount - 3)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send2->hash ()))
+					   .build ();
+	for (auto const & block : std::vector<std::shared_ptr<nano::block>>{ change, send1, send2, send3 })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+	ASSERT_EQ (4, ledger.cement (transaction, send3->hash ()).size ());
+
+	// The change and the first send are gone as an older pruning run could have left them
+	for (auto const & block : std::vector<std::shared_ptr<nano::block>>{ change, send1 })
+	{
+		ctx.store ().block.del (transaction, block->hash ());
+		ctx.store ().pruned.put (transaction, block->hash ());
+	}
+
+	// Pruning finds no block naming the representative below the frontier and prunes nothing
+	ASSERT_EQ (0, ledger.pruning_action (transaction, send2->hash (), /* batch size */ 1));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
+	ASSERT_TRUE (ledger.any.block_exists (transaction, send3->hash ()));
 }

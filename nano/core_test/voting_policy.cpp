@@ -1522,8 +1522,8 @@ TEST (voting_policy, pruned_dependency)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, send2));
 	ledger.cement (txn, send2->hash ());
 
-	// Prune send1 (it's cemented, so prunable)
-	ASSERT_EQ (2, ledger.pruning_action (txn, send2->hash (), 1));
+	// Prune send1, which is below the cemented send2
+	ASSERT_EQ (1, ledger.pruning_action (txn, send1->hash (), 1));
 
 	// open1 receiving from pruned send1
 	auto open1 = builder.state ()

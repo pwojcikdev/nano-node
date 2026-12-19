@@ -834,7 +834,8 @@ TEST (ledger_cement, pruned_source)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send3));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open2));
-	ledger.cement (transaction, send2->hash ());
+	// The second send is pruned with the open below it, under the cemented third send
+	ledger.cement (transaction, send3->hash ());
 	ASSERT_EQ (2, ledger.pruning_action (transaction, send2->hash (), 2));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send2->hash ()));
 	ASSERT_FALSE (ledger.cemented.block_exists (transaction, open2->hash ()));

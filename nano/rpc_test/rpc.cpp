@@ -2509,6 +2509,16 @@ TEST (rpc, block_count_pruning)
 	node1->process_local (receive1);
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY (5s, node1->block_confirmed (receive1->hash ()));
+	// A change above the legacy send and receive names the representative, so the confirmed send below it can be pruned
+	auto change1 = builder
+				   .change ()
+				   .previous (receive1->hash ())
+				   .representative (nano::dev::genesis_key.pub)
+				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				   .work (*node1->work_generate_blocking (receive1->hash ()))
+				   .build ();
+	node1->process_local (change1);
+	ASSERT_TIMELY (5s, node1->block_confirmed (change1->hash ()));
 	// Pruning action
 	{
 		auto transaction = node1->ledger.tx_begin_write ();
@@ -2519,10 +2529,10 @@ TEST (rpc, block_count_pruning)
 	request1.put ("action", "block_count");
 	{
 		auto response1 (wait_response (system, rpc_ctx, request1));
-		ASSERT_EQ ("3", response1.get<std::string> ("count"));
+		ASSERT_EQ ("4", response1.get<std::string> ("count"));
 		ASSERT_EQ ("0", response1.get<std::string> ("unchecked"));
-		ASSERT_EQ ("3", response1.get<std::string> ("cemented"));
-		ASSERT_EQ ("2", response1.get<std::string> ("full"));
+		ASSERT_EQ ("4", response1.get<std::string> ("cemented"));
+		ASSERT_EQ ("3", response1.get<std::string> ("full"));
 		ASSERT_EQ ("1", response1.get<std::string> ("pruned"));
 	}
 }
@@ -5064,6 +5074,16 @@ TEST (rpc, block_info_pruning)
 	node1->process_active (receive1);
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY (5s, node1->block_confirmed (receive1->hash ()));
+	// A change above the legacy send and receive names the representative, so the confirmed send below it can be pruned
+	auto change1 = builder
+				   .change ()
+				   .previous (receive1->hash ())
+				   .representative (nano::dev::genesis_key.pub)
+				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				   .work (*node1->work_generate_blocking (receive1->hash ()))
+				   .build ();
+	node1->process_active (change1);
+	ASSERT_TIMELY (5s, node1->block_confirmed (change1->hash ()));
 	// Pruning action
 	{
 		auto transaction = node1->ledger.tx_begin_write ();
@@ -5095,7 +5115,7 @@ TEST (rpc, block_info_pruning)
 	ASSERT_EQ (nano::dev::constants.genesis_amount.convert_to<std::string> (), balance_text);
 	ASSERT_TRUE (response2.get<bool> ("confirmed"));
 	std::string successor_text (response2.get<std::string> ("successor"));
-	ASSERT_EQ (successor_text, nano::block_hash (0).to_string ()); // receive1 block doesn't have successor yet
+	ASSERT_EQ (successor_text, change1->hash ().to_string ()); // receive1 is followed by the change
 }
 
 TEST (rpc, pruned_exists)
@@ -5131,6 +5151,16 @@ TEST (rpc, pruned_exists)
 	node1->process_active (receive1);
 	system.wallet (0)->insert_adhoc (nano::dev::genesis_key.prv);
 	ASSERT_TIMELY (5s, node1->block_confirmed (receive1->hash ()));
+	// A change above the legacy send and receive names the representative, so the confirmed send below it can be pruned
+	auto change1 = builder
+				   .change ()
+				   .previous (receive1->hash ())
+				   .representative (nano::dev::genesis_key.pub)
+				   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				   .work (*node1->work_generate_blocking (receive1->hash ()))
+				   .build ();
+	node1->process_active (change1);
+	ASSERT_TIMELY (5s, node1->block_confirmed (change1->hash ()));
 	// Pruning action
 	{
 		auto transaction = node1->ledger.tx_begin_write ();

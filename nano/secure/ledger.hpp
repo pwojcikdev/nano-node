@@ -136,7 +136,7 @@ public:
 	void del_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
 	void put_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
 	void del_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
-	// Prunes the cemented target and the blocks below it in its account from the lowest one up, committing after every batch, and returns how many it pruned
+	// Prunes the cemented target and the blocks below it in its account from the lowest one up, keeping what blocks above the cemented frontier read, commits after every batch and returns how many it pruned
 	uint64_t pruning_action (secure::write_transaction &, nano::block_hash const &, uint64_t const batch_size);
 	bool is_epoch_link (nano::link const &) const;
 	std::optional<nano::block_hash> find_block_hash_by_height (secure::transaction const &, nano::account const &, uint64_t height) const;
@@ -275,7 +275,7 @@ private:
 	void undo (secure::write_transaction const &, nano::block const &, nano::block_change const &);
 	// Cements the block right above its account's confirmation height
 	void cement_one (secure::write_transaction &, nano::block const & block);
-	// Removes a cemented block from the block table and records its hash as pruned
+	// Removes a block below its account's cemented frontier from the block table and records its hash as pruned
 	void prune_one (secure::write_transaction &, nano::block const & block);
 	// Moves the account's weight from the representative and balance of one entry to those of the other, an empty entry carrying none
 	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);

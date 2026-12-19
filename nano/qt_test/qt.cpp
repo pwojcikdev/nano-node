@@ -11,6 +11,9 @@
 #include <nano/qt/qt.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
+#include <nano/store/ledger/block.hpp>
+#include <nano/store/ledger/pruned.hpp>
+#include <nano/store/ledger_store.hpp>
 #include <nano/test_common/make_store.hpp>
 #include <nano/test_common/network.hpp>
 #include <nano/test_common/system.hpp>
@@ -565,6 +568,11 @@ TEST (qt_wallet, history_pruned_source)
 	nano::stats stats{ logger };
 	auto store = nano::test::make_store (logger, stats);
 	nano::ledger ledger (*store, nano::dev::network_params, stats, logger, nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false });
+	// Pruning keeps an account's cemented frontier and the legacy blocks down to the one naming the representative, so the test takes blocks out of the block table itself, as an earlier pruning could have left them
+	auto prune = [&store] (nano::secure::write_transaction const & transaction, nano::block_hash const & hash) {
+		store->block.del (transaction, hash);
+		store->pruned.put (transaction, hash);
+	};
 	nano::block_hash next_pruning;
 	// Basic pruning for legacy blocks. Previous block is pruned, source is pruned
 	{
@@ -579,7 +587,7 @@ TEST (qt_wallet, history_pruned_source)
 		auto open = std::make_shared<nano::open_block> (send2->hash (), key.pub, key.pub, key.prv, key.pub, *system.work.generate (key.pub));
 		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open));
 		ledger.cement (transaction, send1->hash ());
-		ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), 2));
+		prune (transaction, send1->hash ());
 		next_pruning = send2->hash ();
 	}
 	// Set rendering ration to raw units
@@ -621,7 +629,7 @@ TEST (qt_wallet, history_pruned_source)
 	{
 		auto transaction = ledger.tx_begin_write ();
 		ledger.cement (transaction, next_pruning);
-		ASSERT_EQ (1, ledger.pruning_action (transaction, next_pruning, 2));
+		prune (transaction, next_pruning);
 	}
 	// Genesis account pruned values
 	history1.refresh ();
@@ -653,9 +661,9 @@ TEST (qt_wallet, history_pruned_source)
 		auto receive2 = std::make_shared<nano::state_block> (key.pub, latest_key, key.pub, 200, send3->hash (), key.prv, key.pub, *system.work.generate (latest_key));
 		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive2));
 		ledger.cement (transaction, latest);
-		ASSERT_EQ (1, ledger.pruning_action (transaction, latest, 2));
+		prune (transaction, latest);
 		ledger.cement (transaction, latest_key);
-		ASSERT_EQ (1, ledger.pruning_action (transaction, latest_key, 2));
+		prune (transaction, latest_key);
 	}
 	// Genesis account pruned values
 	history1.refresh ();
@@ -685,7 +693,7 @@ TEST (qt_wallet, history_pruned_source)
 		auto change = std::make_shared<nano::state_block> (nano::dev::genesis_key.pub, latest, key.pub, nano::dev::constants.genesis_amount - 200, 0, nano::dev::genesis_key.prv, nano::dev::genesis_key.pub, *system.work.generate (latest));
 		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change));
 		ledger.cement (transaction, latest);
-		ASSERT_EQ (1, ledger.pruning_action (transaction, latest, 2));
+		prune (transaction, latest);
 	}
 	// Genesis account pruned values
 	history1.refresh ();
@@ -719,7 +727,7 @@ TEST (qt_wallet, history_pruned_source)
 		auto open2 = std::make_shared<nano::state_block> (key2.pub, 0, key2.pub, 100, send4->hash (), key2.prv, key2.pub, *system.work.generate (key2.pub));
 		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open2));
 		ledger.cement (transaction, latest_key);
-		ASSERT_EQ (1, ledger.pruning_action (transaction, latest_key, 2));
+		prune (transaction, latest_key);
 	}
 	// New account (key) pruned values
 	history2.refresh ();

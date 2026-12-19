@@ -988,8 +988,8 @@ nano::link nano::ledger::epoch_link (nano::epoch epoch) const
 
 /*
  * A block moves between the ledger's sets one step at a time: apply adds it, undo removes it, cement_one cements it and prune_one prunes it.
- * Per account the cemented blocks are a prefix of the blocks in the ledger, and only cemented blocks are pruned.
- * Each move takes the block at the edge it moves and asserts so: undo an uncemented head, cement_one the block right above the confirmation height, prune_one a cemented block.
+ * Per account the pruned blocks, the cemented blocks and the blocks in the ledger are prefixes of the chain, each inside the next, genesis staying unpruned.
+ * Each move takes the block at the edge it moves and asserts so: undo an uncemented head, cement_one the block right above the confirmation height, prune_one a block below the cemented frontier.
  */
 
 /*
@@ -1116,14 +1116,15 @@ void nano::ledger::cement_one (secure::write_transaction & transaction, nano::bl
 }
 
 /*
- * A cemented block leaves the block table and stays known by its hash.
+ * A cemented block below its account's cemented frontier leaves the block table and stays known by its hash.
  */
 void nano::ledger::prune_one (secure::write_transaction & transaction, nano::block const & block)
 {
 	auto const & hash = block.hash ();
 
-	// Only a cemented block is pruned
-	release_assert (cemented.block_exists (transaction, block), "pruning a block that is not cemented", hash.to_string ());
+	// Only a block below the cemented frontier is pruned, the frontier stays for the block that follows it
+	auto const confirmed = store.confirmation_height.get (transaction, block.account ()).value_or (nano::confirmation_height_info{});
+	release_assert (block.sideband ().height < confirmed.height, "pruning a block that is not below the cemented frontier", hash.to_string ());
 
 	del_block (transaction, hash, block);
 	store.pruned.put (transaction, hash);
@@ -1290,6 +1291,7 @@ void nano::ledger::enable_pruning ()
 /*
  * Prunes the target and the blocks below it in its account, from the lowest one up.
  * An account's pruned blocks thereby stay a prefix of its chain, however a pruning run ends after a batch commit.
+ * What a block above the cemented frontier reads stays: the frontier, which it follows, and below a legacy send or receive the blocks down to the one that names the representative, which removing the block reads.
  * Genesis is never pruned.
  */
 uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction, nano::block_hash const & target, uint64_t const batch_size)
@@ -1308,12 +1310,34 @@ uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction, 
 		return 0;
 	}
 
-	// The lowest block to prune: the account's first block, the one above genesis or the one above the blocks pruned before
+	// The blocks from the cemented frontier down to the one that names the representative stay, or down to the lowest one left where that block is pruned already
+	auto const confirmed = store.confirmation_height.get (transaction, top->account ()).value_or (nano::confirmation_height_info{});
+	release_assert (top->sideband ().height <= confirmed.height, "pruning a block that is not cemented", target.to_string ());
+	auto kept_height = confirmed.height;
+	for (auto kept = any.block_get (transaction, confirmed.frontier); kept != nullptr; kept = any.block_get (transaction, kept->previous ()))
+	{
+		kept_height = kept->sideband ().height;
+		if (kept->representative_field ())
+		{
+			break;
+		}
+	}
+
+	// The highest block to prune is the target or the one below the blocks that stay, and the lowest is the account's first block, the one above genesis or the one above the blocks pruned before
 	// Reading a long chain takes a while, so the walk down lets other writers in after every batch of blocks
+	std::shared_ptr<nano::block> highest;
 	auto bottom = top;
 	uint64_t walked = 0;
-	while (!bottom->previous ().is_zero () && bottom->previous () != constants.genesis->hash ())
+	while (true)
 	{
+		if (bottom->sideband ().height < kept_height && highest == nullptr)
+		{
+			highest = bottom;
+		}
+		if (bottom->previous ().is_zero () || bottom->previous () == constants.genesis->hash ())
+		{
+			break;
+		}
 		if (++walked % batch_size == 0)
 		{
 			transaction.commit ();
@@ -1326,6 +1350,10 @@ uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction, 
 			break;
 		}
 		bottom = previous;
+	}
+	if (highest == nullptr)
+	{
+		return 0;
 	}
 
 	// Each block goes after the blocks below it, with a commit after every batch, and one another pruning run took while the writer was let go is passed over
@@ -1347,7 +1375,7 @@ uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction, 
 		{
 			release_assert (store.pruned.exists (transaction, hash), "error finding block for pruning", hash.to_string ());
 		}
-		if (hash == target)
+		if (hash == highest->hash ())
 		{
 			return pruned_count;
 		}

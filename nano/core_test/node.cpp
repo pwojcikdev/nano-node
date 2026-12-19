@@ -3249,13 +3249,17 @@ TEST (node, pruning_automatic)
 	node_flags.disable_topo_index = true; // Topo index is incompatible with pruning
 
 	auto & node1 = *system.add_node (node_config, node_flags);
+
+	// Two state sends from the genesis account, so the cemented frontier names the representative and the first send can be pruned below it
 	nano::keypair key1{};
-	nano::send_block_builder builder{};
+	nano::state_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
 
 	auto send1 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
@@ -3264,8 +3268,10 @@ TEST (node, pruning_automatic)
 
 	latest_hash = send1->hash ();
 	auto send2 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
@@ -3309,14 +3315,16 @@ TEST (node, pruning_age)
 
 	auto & node1 = *system.add_node (node_config, node_flags);
 
-	// Two sends from the genesis account
+	// Two state sends from the genesis account, so the cemented frontier names the representative and the first send can be pruned below it
 	nano::keypair key1{};
-	nano::send_block_builder builder{};
+	nano::state_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
 
 	auto send1 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
@@ -3325,8 +3333,10 @@ TEST (node, pruning_age)
 
 	latest_hash = send1->hash ();
 	auto send2 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
@@ -3381,14 +3391,16 @@ TEST (node, pruning_depth)
 
 	auto & node1 = *system.add_node (node_config, node_flags);
 
-	// Two sends from the genesis account
+	// Two state sends from the genesis account, so the cemented frontier names the representative and the first send can be pruned below it
 	nano::keypair key1{};
-	nano::send_block_builder builder{};
+	nano::state_block_builder builder{};
 	auto latest_hash = nano::dev::genesis->hash ();
 
 	auto send1 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (nano::dev::constants.genesis_amount - nano::Knano_ratio)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
@@ -3397,8 +3409,10 @@ TEST (node, pruning_depth)
 
 	latest_hash = send1->hash ();
 	auto send2 = builder.make_block ()
+				 .account (nano::dev::genesis_key.pub)
 				 .previous (latest_hash)
-				 .destination (key1.pub)
+				 .representative (nano::dev::genesis_key.pub)
+				 .link (key1.pub)
 				 .balance (0)
 				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
 				 .work (*system.work.generate (latest_hash))
