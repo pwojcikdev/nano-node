@@ -7,6 +7,9 @@
 #include <nano/node/node.hpp>
 #include <nano/node/nodeconfig.hpp>
 #include <nano/node/wallet.hpp>
+#include <nano/secure/ledger.hpp>
+#include <nano/store/ledger/confirmation_height.hpp>
+#include <nano/store/ledger_store.hpp>
 #include <nano/test_common/testutil.hpp>
 
 #include <gtest/gtest.h>
@@ -517,6 +520,50 @@ TEST (cli, wallet_decrypt_unsafe_keyless_accounts)
 	ASSERT_EQ (std::string::npos, failed.output.find (unusable.pub.to_account ()));
 	ASSERT_NE (std::string::npos, failed.output.find ("Pub: " + adhoc.pub.to_account () + " Prv: " + adhoc.prv.to_string () + "\n"));
 	ASSERT_NE (std::string::npos, failed.output.find ("Pub: " + watched.pub.to_account () + " (watch-only)\n"));
+}
+
+/*
+ * Clearing the genesis account's confirmation height takes it back to the genesis block, height and frontier alike, as the command reports.
+ * Cementing reads the next block to cement from the frontier, so a height left above the frontier would name blocks that cementing then finds cemented.
+ */
+TEST (cli, confirmation_height_clear_genesis)
+{
+	auto const path = nano::unique_path ();
+	nano::keypair destination;
+	nano::work_pool pool{ nano::dev::network_params.network, std::numeric_limits<unsigned>::max () };
+
+	// A ledger whose genesis account has a cemented send above genesis
+	{
+		auto flags = nano::inactive_node_flag_defaults ();
+		flags.read_only = false;
+		nano::inactive_node node (path, flags);
+		auto & ledger = node.node->ledger;
+		auto const send = nano::block_builder ()
+							  .state ()
+							  .account (nano::dev::genesis_key.pub)
+							  .previous (nano::dev::genesis->hash ())
+							  .representative (nano::dev::genesis_key.pub)
+							  .balance (nano::dev::constants.genesis_amount - 1)
+							  .link (destination.pub)
+							  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+							  .work (*pool.generate (nano::dev::genesis->hash ()))
+							  .build ();
+		auto transaction = ledger.tx_begin_write ();
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+		ASSERT_EQ (1, ledger.cement (transaction, send->hash ()).size ());
+	}
+
+	// The command clears the genesis account's confirmation height
+	auto const result = run_cli_command (cli_options ({ { "confirmation_height_clear", "" }, { "account", nano::dev::genesis_key.pub.to_account () }, { "data_path", path.string () } }));
+	ASSERT_FALSE (result.error);
+	ASSERT_NE (std::string::npos, result.output.find ("is set to 1"));
+
+	// The height and the frontier both name the genesis block
+	nano::inactive_node node (path, nano::inactive_node_flag_defaults ());
+	auto const confirmed = node.node->store.confirmation_height.get (node.node->store.tx_begin_read (), nano::dev::genesis_key.pub);
+	ASSERT_TRUE (confirmed);
+	ASSERT_EQ (1, confirmed.value ().height);
+	ASSERT_EQ (nano::dev::genesis->hash (), confirmed.value ().frontier);
 }
 
 namespace

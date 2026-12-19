@@ -276,6 +276,8 @@ private:
 	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);
 
 	void cement_one (secure::write_transaction &, nano::block const & block);
+	// The account's lowest block above its confirmation height, which the account must have
+	std::shared_ptr<nano::block> first_uncemented (secure::transaction const &, nano::account const &, nano::confirmation_height_info const &) const;
 
 	std::unique_ptr<ledger_set_any> any_impl;
 	std::unique_ptr<ledger_set_cemented> cemented_impl;

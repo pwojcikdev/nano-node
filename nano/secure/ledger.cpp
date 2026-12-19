@@ -1,7 +1,6 @@
 #include <nano/crypto_lib/random_pool.hpp>
 #include <nano/lib/block_type.hpp>
 #include <nano/lib/blocks.hpp>
-#include <nano/lib/bounded_dfs.hpp>
 #include <nano/lib/bounded_lazy_dfs.hpp>
 #include <nano/lib/files.hpp>
 #include <nano/lib/formatting.hpp>
@@ -390,77 +389,92 @@ nano::uint128_t nano::ledger::account_receivable (secure::transaction const & tr
 	return result;
 }
 
-// Both stack and result set are bounded to limit maximum memory usage
-// Due to the max_blocks limit, the target block may not be cemented in a single call. Callers should call this function multiple times until the target is cemented.
+/*
+ * Cements the target after everything it depends on, each block after its previous block and a receive after its source.
+ * A block waits for the first uncemented block of its own account, or of its source's account once its previous block is cemented.
+ * The walk thereby goes from the target straight to the cemented frontier and keeps one waiting block for each account it crosses.
+ * One call cements at most max_blocks blocks and keeps as many waiting, the next call finds its way from the target again.
+ */
 std::deque<std::shared_ptr<nano::block>> nano::ledger::cement (secure::write_transaction & transaction, nano::block_hash const & target_hash, size_t max_blocks)
 {
 	std::deque<std::shared_ptr<nano::block>> result;
 
-	auto start_block = any.block_get (transaction, target_hash);
-	release_assert (start_block, "attempting to cement a non-existent block", target_hash.to_string ());
+	auto const target = any.block_get (transaction, target_hash);
+	release_assert (target, "attempting to cement a non-existent block", target_hash.to_string ());
 
-	auto is_resolved = [&] (std::shared_ptr<nano::block> const & block) {
-		if (block)
+	// A refresh lets other writers in, and the walk ends once one of them rolled the target back
+	bool target_gone = false;
+
+	// Cements a block whose dependencies are cemented, true as well for a block cemented already
+	auto const try_cement = [&] (std::shared_ptr<nano::block> const & block) {
+		if (target_gone)
 		{
-			return cemented.block_exists (transaction, *block);
+			return false;
 		}
-		return true; // Pruned, must have been cemented
-	};
-
-	auto get_dependencies = [&] (std::shared_ptr<nano::block> const & block) {
-		auto dep_hashes = block->dependencies ();
-		std::array<std::shared_ptr<nano::block>, dep_hashes.size ()> deps{};
-		for (size_t i = 0; i < dep_hashes.size (); ++i)
+		auto const confirmed = store.confirmation_height.get (transaction, block->account ()).value_or (nano::confirmation_height_info{});
+		auto const height = block->sideband ().height;
+		if (height <= confirmed.height)
 		{
-			auto const & dep_hash = dep_hashes[i];
-			if (!dep_hash.is_zero ())
-			{
-				auto dep_block = any.block_get (transaction, dep_hash);
-				if (dep_block)
-				{
-					deps[i] = dep_block;
-				}
-				else
-				{
-					// If the block doesn't exist, it must be pruned
-					debug_assert (any.block_pruned (transaction, dep_hash), "missing dependency block", dep_hash.to_string ());
-				}
-				// nullptr will be filtered by is_resolved
-			}
+			return true;
 		}
-		return deps;
-	};
+		auto const source = block->dependencies ()[1];
+		if (height > confirmed.height + 1 || !(source.is_zero () || cemented.block_exists_or_pruned (transaction, source)))
+		{
+			return false;
+		}
 
-	auto resolve = [&] (std::shared_ptr<nano::block> const & block) -> bool {
-		// We must only cement blocks that have their dependencies cemented
-		debug_assert (dependencies_cemented (transaction, *block));
 		cement_one (transaction, *block);
-
 		result.push_back (block);
 
-		// Refresh the transaction to avoid long-running transactions
-		// Ensure that the block wasn't rolled back during the refresh
-		bool refreshed = transaction.refresh_if_needed ();
-		if (refreshed)
+		// Refresh the transaction to avoid long-running transactions, which lets a rollback in
+		if (transaction.refresh_if_needed () && !any.block_exists (transaction, target_hash))
 		{
-			if (!any.block_exists (transaction, target_hash))
-			{
-				return false; // Block was rolled back during cementing
-			}
+			target_gone = true;
 		}
-
-		// Early return might leave parts of the dependency tree uncemented
-		return result.size () < max_blocks;
+		return true;
 	};
 
-	// Walk the dependency tree depth-first, cementing blocks bottom-up, newly cemented blocks are collected in result
-	auto dfs_result = nano::bounded_dfs (start_block, max_blocks, is_resolved, get_dependencies, resolve);
-	debug_assert (dfs_result.resolved == result.size ());
+	// The first uncemented block of the account the block waits for: its own while its previous block is not cemented, else its source's
+	auto const get_blocker = [&] (std::shared_ptr<nano::block> const & block) -> std::optional<std::shared_ptr<nano::block>> {
+		if (target_gone)
+		{
+			return std::nullopt;
+		}
+		auto account = block->account ();
+		auto confirmed = store.confirmation_height.get (transaction, account).value_or (nano::confirmation_height_info{});
+		if (block->sideband ().height <= confirmed.height + 1)
+		{
+			auto const source = any.block_get (transaction, block->dependencies ()[1]);
+			release_assert (source != nullptr, "missing dependency block", block->dependencies ()[1].to_string ());
+			account = source->account ();
+			confirmed = store.confirmation_height.get (transaction, account).value_or (nano::confirmation_height_info{});
+		}
+		return first_uncemented (transaction, account, confirmed);
+	};
 
-	stats.inc (nano::stat::type::ledger, dfs_result.overflow ? nano::stat::detail::cementing_overflow : nano::stat::detail::cementing);
-	stats.inc (nano::stat::type::ledger, nano::stat::detail::cemented, dfs_result.resolved);
+	// Nothing the walk waits for leads back to an account it already waits on
+	auto const get_account = [] (std::shared_ptr<nano::block> const & block) {
+		return block->account ();
+	};
+
+	auto const walk = nano::bounded_lazy_dfs (target, try_cement, get_blocker, get_account, { .max_depth = max_blocks, .max_resolved = max_blocks });
+	release_assert (walk.status != nano::bounded_lazy_dfs_status::cycle, "cementing reached an account it already waits on");
+	release_assert (walk.status != nano::bounded_lazy_dfs_status::blocked || target_gone);
+
+	stats.inc (nano::stat::type::ledger, walk.status == nano::bounded_lazy_dfs_status::resolved ? nano::stat::detail::cementing : nano::stat::detail::cementing_overflow);
+	stats.inc (nano::stat::type::ledger, nano::stat::detail::cemented, result.size ());
 
 	return result;
+}
+
+std::shared_ptr<nano::block> nano::ledger::first_uncemented (secure::transaction const & transaction, nano::account const & account, nano::confirmation_height_info const & confirmed) const
+{
+	// The account's first block when none is cemented, else the successor of its cemented frontier
+	auto const hash = confirmed.height == 0 ? any.account_get (transaction, account).value_or (nano::account_info{}).open_block : any.block_successor (transaction, confirmed.frontier).value_or (0);
+	auto block = any.block_get (transaction, hash);
+	release_assert (block != nullptr, "account has no uncemented block", account.to_account ());
+	release_assert (block->sideband ().height == confirmed.height + 1, "confirmation height and cemented frontier disagree", account.to_account ());
+	return block;
 }
 
 void nano::ledger::cement_one (secure::write_transaction & transaction, nano::block const & block)

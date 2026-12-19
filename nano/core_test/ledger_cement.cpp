@@ -13,11 +13,17 @@
 #include <nano/secure/ledger_set_any.hpp>
 #include <nano/secure/ledger_set_cemented.hpp>
 #include <nano/store/ledger/confirmation_height.hpp>
+#include <nano/test_common/hooked_backend.hpp>
+#include <nano/test_common/ledger_context.hpp>
 #include <nano/test_common/make_store.hpp>
 #include <nano/test_common/system.hpp>
 #include <nano/test_common/testutil.hpp>
 
 #include <gtest/gtest.h>
+
+#include <map>
+#include <string_view>
+#include <vector>
 
 using namespace std::chrono_literals;
 
@@ -867,4 +873,230 @@ TEST (ledger_cementDeathTest, rollback_cemented_block)
 		auto transaction = ledger.tx_begin_write ();
 		ASSERT_DEATH_IF_SUPPORTED (ledger.cement (transaction, send->hash ()), "");
 	}
+}
+
+/*
+ * Cementing puts every block after its previous block and a receive after the send it receives.
+ * A block waits for the first uncemented block of the account it depends on, so a's first block, whose source is cemented already, comes before the blocks of x that a's receive waits for.
+ */
+TEST (ledger_cement, order_across_accounts)
+{
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair a;
+	nano::keypair x;
+	nano::block_builder builder;
+
+	// Genesis funds a and x, and both sends are cemented
+	auto const send_a = builder
+						.state ()
+						.account (nano::dev::genesis_key.pub)
+						.previous (nano::dev::genesis->hash ())
+						.representative (nano::dev::genesis_key.pub)
+						.balance (nano::dev::constants.genesis_amount - 100)
+						.link (a.pub)
+						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						.work (*pool.generate (nano::dev::genesis->hash ()))
+						.build ();
+	auto const send_x = builder
+						.state ()
+						.account (nano::dev::genesis_key.pub)
+						.previous (send_a->hash ())
+						.representative (nano::dev::genesis_key.pub)
+						.balance (nano::dev::constants.genesis_amount - 200)
+						.link (x.pub)
+						.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						.work (*pool.generate (send_a->hash ()))
+						.build ();
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_a));
+	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send_x));
+	ASSERT_EQ (2, ledger.cement (transaction, send_x->hash ()).size ());
+
+	// x opens and sends to a, a opens, receives that send and changes its representative twice
+	auto const x1 = builder
+					.state ()
+					.account (x.pub)
+					.previous (0)
+					.representative (x.pub)
+					.balance (100)
+					.link (send_x->hash ())
+					.sign (x.prv, x.pub)
+					.work (*pool.generate (x.pub))
+					.build ();
+	auto const x2 = builder
+					.state ()
+					.account (x.pub)
+					.previous (x1->hash ())
+					.representative (x.pub)
+					.balance (50)
+					.link (a.pub)
+					.sign (x.prv, x.pub)
+					.work (*pool.generate (x1->hash ()))
+					.build ();
+	auto const a1 = builder
+					.state ()
+					.account (a.pub)
+					.previous (0)
+					.representative (a.pub)
+					.balance (100)
+					.link (send_a->hash ())
+					.sign (a.prv, a.pub)
+					.work (*pool.generate (a.pub))
+					.build ();
+	auto const a2 = builder
+					.state ()
+					.account (a.pub)
+					.previous (a1->hash ())
+					.representative (a.pub)
+					.balance (150)
+					.link (x2->hash ())
+					.sign (a.prv, a.pub)
+					.work (*pool.generate (a1->hash ()))
+					.build ();
+	auto const a3 = builder
+					.state ()
+					.account (a.pub)
+					.previous (a2->hash ())
+					.representative (x.pub)
+					.balance (150)
+					.link (0)
+					.sign (a.prv, a.pub)
+					.work (*pool.generate (a2->hash ()))
+					.build ();
+	auto const a4 = builder
+					.state ()
+					.account (a.pub)
+					.previous (a3->hash ())
+					.representative (a.pub)
+					.balance (150)
+					.link (0)
+					.sign (a.prv, a.pub)
+					.work (*pool.generate (a3->hash ()))
+					.build ();
+	for (auto const & block : { x1, x2, a1, a2, a3, a4 })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+
+	// Cementing a's last block takes a's first block, then x's blocks for the receive, then the rest of a
+	auto const cemented = ledger.cement (transaction, a4->hash ());
+	std::vector<nano::block_hash> order;
+	for (auto const & block : cemented)
+	{
+		order.push_back (block->hash ());
+	}
+	ASSERT_EQ ((std::vector<nano::block_hash>{ a1->hash (), x1->hash (), x2->hash (), a2->hash (), a3->hash (), a4->hash () }), order);
+	ASSERT_EQ (4, ledger.cemented.account_height (transaction, a.pub));
+	ASSERT_EQ (2, ledger.cemented.account_height (transaction, x.pub));
+
+	// Cementing it again finds it cemented and cements nothing
+	ASSERT_TRUE (ledger.cement (transaction, a4->hash ()).empty ());
+}
+
+/*
+ * Pins the store accesses of cementing a chain of twelve blocks in calls of four blocks each.
+ * Each call goes from the target straight to the cemented frontier, so a call reads as much as the blocks it cements need, not every block below the target.
+ * Debug builds also run the reads of their debug_asserts, which the counts include, so the test runs only in those builds.
+ */
+TEST (ledger_cement, accesses_long_chain)
+{
+	if (!nano::is_debug_build ())
+	{
+		GTEST_SKIP () << "The counts include the reads of debug_asserts";
+	}
+
+	auto hooked = nano::test::make_hooked_store ();
+	nano::logger logger;
+	nano::stats stats{ logger };
+	nano::ledger ledger{ *hooked.store, nano::dev::network_params, stats, logger };
+	nano::work_pool pool{ nano::dev::network_params.network, 1 };
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// Twelve sends on top of genesis
+	auto head = nano::dev::genesis->hash ();
+	for (int i = 1; i <= 12; ++i)
+	{
+		auto const send = builder
+						  .state ()
+						  .account (nano::dev::genesis_key.pub)
+						  .previous (head)
+						  .representative (nano::dev::genesis_key.pub)
+						  .balance (nano::dev::constants.genesis_amount - i)
+						  .link (destination.pub)
+						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						  .work (*pool.generate (head))
+						  .build ();
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+		head = send->hash ();
+	}
+
+	// Three calls of four blocks each cement the chain up to the last send, on a fresh transaction that no call refreshes
+	transaction.refresh ();
+	std::vector<nano::test::access_counts> calls;
+	for (int call = 0; call < 3; ++call)
+	{
+		std::deque<std::shared_ptr<nano::block>> cemented;
+		calls.push_back (nano::test::count_accesses (hooked.backend, [&] {
+			cemented = ledger.cement (transaction, head, /* max blocks */ 4);
+		}));
+		ASSERT_EQ (4, cemented.size ());
+	}
+	ASSERT_TRUE (ledger.cemented.block_exists (transaction, head));
+
+	// The first two calls look up the same, however much is left below the target, and the last finds the target itself as the fourth block
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 5 }, { "confirmation_height", 20 }, { "successor", 4 } }), calls[0].reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 5 }, { "confirmation_height", 20 }, { "successor", 4 } }), calls[1].reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 4 }, { "confirmation_height", 18 }, { "successor", 3 } }), calls[2].reads);
+
+	// Each call writes the confirmation height once per block
+	for (auto const & counts : calls)
+	{
+		ASSERT_EQ ((std::map<std::string_view, size_t>{ { "confirmation_height", 4 } }), counts.writes);
+	}
+}
+
+/*
+ * Cementing finds an account's next block to cement after its cemented frontier, so a confirmation height above the frontier stops the node instead of cementing nothing on every call.
+ */
+TEST (ledger_cementDeathTest, height_above_frontier)
+{
+	testing::FLAGS_gtest_death_test_style = "threadsafe";
+
+	auto ctx = nano::test::ledger_empty ();
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// Four sends on genesis, the first two cemented
+	std::vector<std::shared_ptr<nano::block>> sends;
+	auto head = nano::dev::genesis->hash ();
+	for (int i = 1; i <= 4; ++i)
+	{
+		auto const send = builder
+						  .state ()
+						  .account (nano::dev::genesis_key.pub)
+						  .previous (head)
+						  .representative (nano::dev::genesis_key.pub)
+						  .balance (nano::dev::constants.genesis_amount - i)
+						  .link (destination.pub)
+						  .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+						  .work (*pool.generate (head))
+						  .build ();
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send));
+		head = send->hash ();
+		sends.push_back (send);
+	}
+	ASSERT_EQ (2, ledger.cement (transaction, sends[1]->hash ()).size ());
+
+	// The confirmation height keeps its height while its frontier goes back to genesis
+	ctx.store ().confirmation_height.put (transaction, nano::dev::genesis_key.pub, { 3, nano::dev::genesis->hash () });
+
+	// Cementing the fourth send looks for the block after the frontier, and stops on the disagreement
+	ASSERT_DEATH_IF_SUPPORTED (ledger.cement (transaction, sends[3]->hash ()), "confirmation height and cemented frontier disagree");
 }
