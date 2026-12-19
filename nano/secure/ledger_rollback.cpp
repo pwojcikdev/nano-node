@@ -28,12 +28,12 @@ void nano::ledger_rollback::send_block (nano::send_block const & block_a)
 	auto hash (block_a.hash ());
 	nano::pending_key key (block_a.hashables.destination, hash);
 	auto pending = ledger.store.pending.get (transaction, key);
-	while (!error && !pending.has_value ())
+	while (status == nano::rollback_status::rolled_back && !pending.has_value ())
 	{
-		error = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.destination), list, depth + 1, max_depth);
+		status = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.destination), list, depth + 1, max_depth);
 		pending = ledger.store.pending.get (transaction, key);
 	}
-	if (!error)
+	if (status == nano::rollback_status::rolled_back)
 	{
 		auto info = ledger.any.account_get (transaction, pending.value ().source);
 		release_assert (info);
@@ -129,12 +129,12 @@ void nano::ledger_rollback::state_block (nano::state_block const & block_a)
 	{
 		nano::pending_key key (block_a.hashables.link.as_account (), hash);
 		auto pending = ledger.any.pending_get (transaction, key);
-		while (!error && !pending)
+		while (status == nano::rollback_status::rolled_back && !pending)
 		{
-			error = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.link.as_account ()), list, depth + 1, max_depth);
+			status = ledger.rollback (transaction, ledger.any.account_head (transaction, block_a.hashables.link.as_account ()), list, depth + 1, max_depth);
 			pending = ledger.any.pending_get (transaction, key);
 		}
-		if (error)
+		if (status != nano::rollback_status::rolled_back)
 		{
 			return;
 		}
@@ -150,7 +150,7 @@ void nano::ledger_rollback::state_block (nano::state_block const & block_a)
 		ledger.stats.inc (nano::stat::type::rollback, nano::stat::detail::receive);
 	}
 
-	release_assert (!error);
+	release_assert (status == nano::rollback_status::rolled_back);
 
 	nano::block_hash rep_block_hash (0);
 	if (!block_a.hashables.previous.is_zero ())

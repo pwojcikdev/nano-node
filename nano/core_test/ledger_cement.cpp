@@ -55,8 +55,8 @@ TEST (ledger_cement, single)
 	ASSERT_EQ (send1->hash (), node->ledger.cemented.account_head (transaction, nano::dev::genesis_key.pub));
 
 	// Rollbacks should fail as these blocks have been cemented
-	ASSERT_TRUE (node->ledger.rollback (transaction, latest1));
-	ASSERT_TRUE (node->ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, latest1).status);
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_EQ (1, node->stats.count (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented, nano::stat::dir::in));
 	ASSERT_EQ (2, node->ledger.cemented_count ());
 }
@@ -221,18 +221,18 @@ TEST (ledger_cement, multiple_accounts)
 
 	// The accounts for key1 and key2 have 1 more block in the chain than is confirmed.
 	// So this can be rolled back, but the one before that cannot. Check that this is the case
-	ASSERT_FALSE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)));
-	ASSERT_FALSE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)));
+	ASSERT_EQ (nano::rollback_status::rolled_back, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)).status);
+	ASSERT_EQ (nano::rollback_status::rolled_back, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)).status);
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key1.pub)).status);
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key2.pub)).status);
 
 	// Confirm the other latest can't be rolled back either
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key3.pub)));
-	ASSERT_TRUE (node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, nano::dev::genesis_key.pub)));
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, key3.pub)).status);
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, node->ledger.any.account_head (transaction, nano::dev::genesis_key.pub)).status);
 
 	// Attempt some others which have been cemented
-	ASSERT_TRUE (node->ledger.rollback (transaction, open1->hash ()));
-	ASSERT_TRUE (node->ledger.rollback (transaction, send2->hash ()));
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, open1->hash ()).status);
+	ASSERT_EQ (nano::rollback_status::cemented, node->ledger.rollback (transaction, send2->hash ()).status);
 }
 
 TEST (ledger_cement, send_receive_between_2_accounts)

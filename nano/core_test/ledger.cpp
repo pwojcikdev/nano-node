@@ -197,7 +197,7 @@ TEST (ledger, process_send)
 	auto latest5 = dynamic_cast<nano::open_block *> (latest4.get ());
 	ASSERT_NE (nullptr, latest5);
 	ASSERT_EQ (*open, *latest5);
-	ASSERT_FALSE (ledger.rollback (transaction, hash2));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, hash2).status);
 	auto info5 = ledger.any.account_get (transaction, key2.pub);
 	ASSERT_FALSE (info5);
 	auto pending1 = ledger.any.pending_get (transaction, nano::pending_key (key2.pub, hash1));
@@ -212,7 +212,7 @@ TEST (ledger, process_send)
 	auto info6 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info6);
 	ASSERT_EQ (hash1, info6->head);
-	ASSERT_FALSE (ledger.rollback (transaction, info6->head));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, info6->head).status);
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (nano::dev::genesis_key.pub));
 	auto info7 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info7);
@@ -293,7 +293,7 @@ TEST (ledger, process_receive)
 	ASSERT_EQ (0, ledger.account_receivable (transaction, key2.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 25, ledger.any.account_balance (transaction, key2.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 25, ledger.weight (key3.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, hash4));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, hash4).status);
 	ASSERT_FALSE (ledger.any.block_successor (transaction, hash2));
 	ASSERT_EQ (25, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub).value ().number ());
 	ASSERT_EQ (25, ledger.account_receivable (transaction, key2.pub));
@@ -345,7 +345,7 @@ TEST (ledger, rollback_receiver)
 	ASSERT_EQ (50, ledger.weight (nano::dev::genesis_key.pub));
 	ASSERT_EQ (0, ledger.weight (key2.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 50, ledger.weight (key3.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, hash1));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, hash1).status);
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	ASSERT_FALSE (ledger.any.account_balance (transaction, key2.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (nano::dev::genesis_key.pub));
@@ -381,7 +381,7 @@ TEST (ledger, receive_rollback)
 				   .work (*pool.generate (send->hash ()))
 				   .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive));
-	ASSERT_FALSE (ledger.rollback (transaction, receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive->hash ()).status);
 }
 
 TEST (ledger, process_duplicate)
@@ -1087,7 +1087,7 @@ TEST (ledger, weights_rollback)
 	ASSERT_EQ (key4.pub, info1->representative);
 
 	// Undoing the receive takes its 49 raw back from key4 while key2 keeps its representative
-	ASSERT_FALSE (ledger.rollback (transaction, receive1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	auto info2 = ledger.any.account_get (transaction, key2.pub);
 	ASSERT_TRUE (info2);
 	ASSERT_EQ (key4.pub, info2->representative);
@@ -1095,19 +1095,19 @@ TEST (ledger, weights_rollback)
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 50, ledger.weight (key4.pub));
 
 	// Undoing the open takes the opened amount away from key4
-	ASSERT_FALSE (ledger.rollback (transaction, open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open->hash ()).status);
 	ASSERT_EQ (1, ledger.weight (key3.pub));
 	ASSERT_EQ (0, ledger.weight (key4.pub));
 
 	// Undoing the first send also undoes the second one on top of it and returns everything to key3
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (key3.pub));
 	auto info3 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info3);
 	ASSERT_EQ (key3.pub, info3->representative);
 
 	// Undoing the second change moves the whole balance back to key5
-	ASSERT_FALSE (ledger.rollback (transaction, change2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, change2->hash ()).status);
 	auto info4 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info4);
 	ASSERT_EQ (key5.pub, info4->representative);
@@ -1275,7 +1275,7 @@ TEST (ledger, weights_snapshot_send_change)
 		}
 		if (processed)
 		{
-			rolled_back = !ledger.rollback (transaction, blocks[1]->hash ());
+			rolled_back = ledger.rollback (transaction, blocks[1]->hash ()).status == nano::rollback_status::rolled_back;
 			await_read ();
 		}
 		done = true;
@@ -1373,7 +1373,7 @@ TEST (ledger, weights_snapshot_mid_update)
 		{
 			ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, *it));
 		}
-		ASSERT_FALSE (ledger.rollback (transaction, blocks[1]->hash ()));
+		ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, blocks[1]->hash ()).status);
 	}
 	hooked.backend.before_access = nullptr;
 
@@ -1597,7 +1597,7 @@ TEST (ledger, weights_all_block_types)
 		for (size_t i = steps.size (); i > 0; --i)
 		{
 			SCOPED_TRACE ("rollback of block " + std::to_string (i));
-			ASSERT_FALSE (ledger.rollback (transaction, steps[i - 1].block->hash ()));
+			ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, steps[i - 1].block->hash ()).status);
 			model = snapshots[i - 1];
 			check (ledger, transaction);
 		}
@@ -1638,7 +1638,7 @@ TEST (ledger, representative_change)
 	auto info2 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info2);
 	ASSERT_EQ (block->hash (), info2->head);
-	ASSERT_FALSE (ledger.rollback (transaction, info2->head));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, info2->head).status);
 	auto info3 = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (info3);
 	ASSERT_EQ (info1->head, info3->head);
@@ -3624,23 +3624,23 @@ TEST (ledger, send_open_receive_rollback)
 	ASSERT_EQ (100, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, ledger.weight (key3.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive->hash ()).status);
 	ASSERT_EQ (50, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, ledger.weight (key3.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open->hash ()).status);
 	ASSERT_EQ (0, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, ledger.weight (key3.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, change1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, change1->hash ()).status);
 	ASSERT_EQ (0, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (key3.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 100, ledger.weight (nano::dev::genesis_key.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, send2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send2->hash ()).status);
 	ASSERT_EQ (0, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (key3.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 50, ledger.weight (nano::dev::genesis_key.pub));
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_EQ (0, ledger.weight (key2.pub));
 	ASSERT_EQ (0, ledger.weight (key3.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - 0, ledger.weight (nano::dev::genesis_key.pub));
@@ -4545,7 +4545,7 @@ TEST (ledger, state_rollback_send)
 	ASSERT_TRUE (info);
 	ASSERT_EQ (nano::dev::genesis_key.pub, info->source);
 	ASSERT_EQ (nano::Knano_ratio, info->amount.number ());
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (nano::dev::genesis_key.pub));
@@ -4585,7 +4585,7 @@ TEST (ledger, state_rollback_receive)
 					.build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, receive1->hash () }));
-	ASSERT_FALSE (ledger.rollback (transaction, receive1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	auto info = ledger.any.pending_get (transaction, nano::pending_key (nano::dev::genesis_key.pub, send1->hash ()));
 	ASSERT_TRUE (info);
 	ASSERT_EQ (nano::dev::genesis_key.pub, info->source);
@@ -4628,7 +4628,7 @@ TEST (ledger, state_rollback_received_send)
 					.build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive1));
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, receive1->hash () }));
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_FALSE (ledger.any.pending_get (transaction, nano::pending_key{ nano::dev::genesis_key.pub, send1->hash () }));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_FALSE (ledger.any.block_exists (transaction, receive1->hash ()));
@@ -4659,7 +4659,7 @@ TEST (ledger, state_rep_change_rollback)
 				   .work (*pool.generate (nano::dev::genesis->hash ()))
 				   .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, change1));
-	ASSERT_FALSE (ledger.rollback (transaction, change1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, change1->hash ()).status);
 	ASSERT_FALSE (ledger.any.block_exists (transaction, change1->hash ()));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (nano::dev::genesis_key.pub));
@@ -4697,7 +4697,7 @@ TEST (ledger, state_open_rollback)
 				 .work (*pool.generate (destination.pub))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, open1));
-	ASSERT_FALSE (ledger.rollback (transaction, open1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open1->hash ()).status);
 	ASSERT_FALSE (ledger.any.block_exists (transaction, open1->hash ()));
 	ASSERT_FALSE (ledger.any.account_balance (transaction, destination.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio, ledger.weight (nano::dev::genesis_key.pub));
@@ -4728,7 +4728,7 @@ TEST (ledger, state_send_change_rollback)
 				 .work (*pool.generate (nano::dev::genesis->hash ()))
 				 .build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send1));
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_FALSE (ledger.any.block_exists (transaction, send1->hash ()));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount, ledger.weight (nano::dev::genesis_key.pub));
@@ -4767,7 +4767,7 @@ TEST (ledger, state_receive_change_rollback)
 					.work (*pool.generate (send1->hash ()))
 					.build ();
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive1));
-	ASSERT_FALSE (ledger.rollback (transaction, receive1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	ASSERT_FALSE (ledger.any.block_exists (transaction, receive1->hash ()));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio, ledger.any.account_balance (transaction, nano::dev::genesis_key.pub));
 	ASSERT_EQ (nano::dev::constants.genesis_amount - nano::Knano_ratio, ledger.weight (nano::dev::genesis_key.pub));
@@ -4833,9 +4833,9 @@ TEST (ledger, rollback_depth_exceeded)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive2));
 
 	// This call should fail because the rollback depth exceeds the limit
-	std::deque<std::shared_ptr<nano::block>> rollback_list;
-	ASSERT_TRUE (ledger.rollback (transaction, send1->hash (), rollback_list, 0, 1));
-	ASSERT_EQ (rollback_list.size (), 0);
+	auto const result = ledger.rollback (transaction, send1->hash (), /* max_depth */ 1);
+	ASSERT_EQ (nano::rollback_status::depth_exceeded, result.status);
+	ASSERT_EQ (result.blocks.size (), 0);
 	ASSERT_EQ (ledger.any.account_balance (transaction, key1.pub), 0);
 	ASSERT_EQ (ledger.any.account_balance (transaction, key2.pub), nano::Knano_ratio);
 	ASSERT_EQ (ledger.any.account_balance (transaction, nano::dev::genesis_key.pub), nano::dev::constants.genesis_amount - nano::Knano_ratio);
@@ -4885,7 +4885,7 @@ TEST (ledger, epoch_blocks_v1_general)
 	auto genesis_info = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (genesis_info);
 	ASSERT_EQ (genesis_info->epoch (), nano::epoch::epoch_1);
-	ASSERT_FALSE (ledger.rollback (transaction, epoch1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, epoch1->hash ()).status);
 	genesis_info = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (genesis_info);
 	ASSERT_EQ (genesis_info->epoch (), nano::epoch::epoch_0);
@@ -5051,7 +5051,7 @@ TEST (ledger, epoch_blocks_v2_general)
 	auto genesis_info = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (genesis_info);
 	ASSERT_EQ (genesis_info->epoch (), nano::epoch::epoch_2);
-	ASSERT_FALSE (ledger.rollback (transaction, epoch1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, epoch1->hash ()).status);
 	genesis_info = ledger.any.account_get (transaction, nano::dev::genesis_key.pub);
 	ASSERT_TRUE (genesis_info);
 	ASSERT_EQ (genesis_info->epoch (), nano::epoch::epoch_0);
@@ -5233,7 +5233,7 @@ TEST (ledger, epoch_blocks_receive_upgrade)
 	auto destination_info = ledger.any.account_get (transaction, destination.pub);
 	ASSERT_TRUE (destination_info);
 	ASSERT_EQ (destination_info->epoch (), nano::epoch::epoch_1);
-	ASSERT_FALSE (ledger.rollback (transaction, receive2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive2->hash ()).status);
 	destination_info = ledger.any.account_get (transaction, destination.pub);
 	ASSERT_TRUE (destination_info);
 	ASSERT_EQ (destination_info->epoch (), nano::epoch::epoch_0);
@@ -6840,7 +6840,7 @@ TEST (ledger, pruning_source_rollback)
 	ASSERT_EQ (2, ledger.pruned_count ());
 	ASSERT_EQ (5, ledger.block_count ());
 	// Rollback receive block
-	ASSERT_FALSE (ledger.rollback (transaction, receive1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	auto info2 = ledger.any.pending_get (transaction, nano::pending_key (nano::dev::genesis_key.pub, send1->hash ()));
 	ASSERT_TRUE (info2);
 	ASSERT_NE (nano::dev::genesis_key.pub, info2->source); // Tradeoff to not store pruned blocks accounts
@@ -6926,7 +6926,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (2, ledger.pruned_count ());
 	ASSERT_EQ (5, ledger.block_count ());
 	// Rollback receive block
-	ASSERT_FALSE (ledger.rollback (transaction, receive1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive1->hash ()).status);
 	auto info3 = ledger.any.pending_get (transaction, nano::pending_key (nano::dev::genesis_key.pub, send1->hash ()));
 	ASSERT_TRUE (info3);
 	ASSERT_NE (nano::dev::genesis_key.pub, info3->source); // Tradeoff to not store pruned blocks accounts
@@ -6951,7 +6951,7 @@ TEST (ledger, pruning_source_rollback_legacy)
 	ASSERT_EQ (2, ledger.pruned_count ());
 	ASSERT_EQ (6, ledger.block_count ());
 	// Rollback open block
-	ASSERT_FALSE (ledger.rollback (transaction, open1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open1->hash ()).status);
 	auto info4 = ledger.any.pending_get (transaction, nano::pending_key (key1.pub, send2->hash ()));
 	ASSERT_TRUE (info4);
 	ASSERT_NE (nano::dev::genesis_key.pub, info4->source); // Tradeoff to not store pruned blocks accounts
@@ -8273,7 +8273,7 @@ TEST (ledger, topo_height_rollback_removes_topology_entry)
 	ASSERT_EQ (2, send_topo);
 	ASSERT_TRUE (store.topology.exists (txn, { send_topo, send->hash () }));
 
-	ASSERT_FALSE (ledger.rollback (txn, send->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send->hash ()).status);
 	ASSERT_FALSE (store.topology.exists (txn, { send_topo, send->hash () }));
 
 	// Genesis's entry must remain untouched
@@ -9470,7 +9470,7 @@ TEST (ledger, process_with_verification_epoch_gap)
 	auto transaction = ledger.tx_begin_write ();
 
 	// The predecessor disappears before the write, so the ledger can no longer tell which signer it expects
-	ASSERT_FALSE (ledger.rollback (transaction, account.open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, account.open->hash ()).status);
 	ASSERT_FALSE (ledger.block_signer (transaction, *epoch));
 
 	// The stale verdict names the epoch signer while the gap path asks about the account first, the block gaps instead of aborting
@@ -9528,7 +9528,7 @@ TEST (ledger, process_with_verification_epoch_link_send_gap)
 	auto transaction = ledger.tx_begin_write ();
 
 	// The predecessor disappears before the write
-	ASSERT_FALSE (ledger.rollback (transaction, account.open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, account.open->hash ()).status);
 	ASSERT_FALSE (ledger.block_signer (transaction, *send_to_epoch));
 
 	// The verdict names the account, which the gap path asks about first, the block gaps
@@ -9577,7 +9577,7 @@ TEST (ledger, process_with_verification_legacy)
 	auto transaction = ledger.tx_begin_write ();
 
 	// Without the predecessor the block gaps before any signature is looked at
-	ASSERT_FALSE (ledger.rollback (transaction, receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive->hash ()).status);
 	ASSERT_FALSE (ledger.block_signer (transaction, *change));
 	ASSERT_EQ (nano::block_status::gap_previous, ledger.process (transaction, change, genuine));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, receive));
@@ -9676,7 +9676,7 @@ TEST (ledger, process_with_verification_state_gap)
 	auto transaction = ledger.tx_begin_write ();
 
 	// The predecessor disappears, the signer is still known from the block alone
-	ASSERT_FALSE (ledger.rollback (transaction, account.open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, account.open->hash ()).status);
 	ASSERT_EQ (account.key.pub, ledger.block_signer (transaction, *send).value ());
 
 	// The verdict is reused and the block gaps on its predecessor
@@ -9742,7 +9742,7 @@ TEST (ledger, process_with_verification_fork_rollback)
 	ASSERT_EQ (nano::block_status::fork, ledger.process (transaction, send2, genuine));
 
 	// Rolling the competitor back, as forcing does, leaves the predecessor and with it the verdict intact
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_EQ (nano::dev::genesis_key.pub, ledger.block_signer (transaction, *send2).value ());
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2, genuine));
 }
@@ -9798,7 +9798,7 @@ TEST (ledger, process_with_verification_epoch_signer_account)
 	auto transaction = ledger.tx_begin_write ();
 
 	// Without the predecessor the gap path asks about the account first, which the verdict already covers
-	ASSERT_FALSE (ledger.rollback (transaction, send->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send->hash ()).status);
 	ASSERT_FALSE (ledger.block_signer (transaction, *epoch));
 	ASSERT_EQ (nano::block_status::gap_previous, ledger.process (transaction, epoch, genuine));
 
@@ -10269,7 +10269,7 @@ TEST (ledger, fork_work_send)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10313,7 +10313,7 @@ TEST (ledger, fork_work_send_predecessor_epoch)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, epoch2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, epoch2->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10369,7 +10369,7 @@ TEST (ledger, fork_work_send_epoch_link)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10425,7 +10425,7 @@ TEST (ledger, fork_work_change)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10504,7 +10504,7 @@ TEST (ledger, fork_work_receive)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10621,7 +10621,7 @@ TEST (ledger, fork_work_receive_source_epoch)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy_new));
 
 	// Without the competitor all of them follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send4->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send4->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy_old));
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy_new));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork_new));
@@ -10711,7 +10711,7 @@ TEST (ledger, fork_work_receive_absent_source)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send3->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send3->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10802,7 +10802,7 @@ TEST (ledger, fork_work_receive_absent_source_last_epoch)
 
 	// With the source in the ledger and the competitor gone both follow the head, where the same work is asked of them
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2));
-	ASSERT_FALSE (ledger.rollback (transaction, send3->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send3->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -10906,7 +10906,7 @@ TEST (ledger, fork_work_receive_pruned_source)
 	ASSERT_EQ (nano::block_status::fork, ledger.process (transaction, fork));
 
 	// Without the competitor the source is receivable again and tells the work, which this block lacks and a copy with more has
-	ASSERT_FALSE (ledger.rollback (transaction, receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, receive->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, fork));
 	auto const copy = fork->clone ();
 	copy->block_work_set (*pool.generate (open->hash ()));
@@ -11012,7 +11012,7 @@ TEST (ledger, fork_work_receive_pruned_source_receivable)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send4->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send4->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -11130,7 +11130,7 @@ TEST (ledger, fork_work_open)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy3));
 
 	// Without the competitor the account is unopened again, where the same work is asked of an open
-	ASSERT_FALSE (ledger.rollback (transaction, open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy1));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork1));
 }
@@ -11197,7 +11197,7 @@ TEST (ledger, fork_work_open_received_source_epoch)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 
 	// Without the competitor the account is unopened again, where the same work is asked of an open
-	ASSERT_FALSE (ledger.rollback (transaction, open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork));
 }
@@ -11245,7 +11245,7 @@ TEST (ledger, fork_work_epoch)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy1));
 
 	// Without the competitor both follow the head, where the same work is asked of them
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy1));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork1));
 
@@ -11355,10 +11355,10 @@ TEST (ledger, fork_work_epoch_open)
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy2));
 
 	// Without the competing open the account is unopened, where the same work is asked of each upgrade
-	ASSERT_FALSE (ledger.rollback (transaction, open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, open->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy1));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork1));
-	ASSERT_FALSE (ledger.rollback (transaction, fork1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, fork1->hash ()).status);
 	ASSERT_EQ (nano::block_status::insufficient_work, ledger.process (transaction, copy2));
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, fork2));
 }

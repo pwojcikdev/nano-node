@@ -227,7 +227,7 @@ TEST (ledger_priority, block_rollback)
 	auto const [priority_before, timestamp_before] = ledger.block_priority (transaction, *send1);
 
 	// Rollback the send
-	ASSERT_FALSE (ledger.rollback (transaction, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send1->hash ()).status);
 
 	// Create new state send with different amount
 	auto send2 = builder
@@ -309,7 +309,7 @@ TEST (ledger_priority, block_fork)
 	auto const [priority_a, timestamp_a] = ledger.block_priority (transaction, *send2a);
 
 	// Rollback first fork
-	ASSERT_FALSE (ledger.rollback (transaction, send2a->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (transaction, send2a->hash ()).status);
 
 	// Process second fork
 	ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, send2b));

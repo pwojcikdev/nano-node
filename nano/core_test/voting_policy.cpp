@@ -665,7 +665,7 @@ TEST (voting_policy, vote_upgrades_to_final_fork)
 	ASSERT_TRUE (policy.vote_final (txn, *send1a));
 
 	// Replace with fork
-	ASSERT_FALSE (ledger.rollback (txn, send1a->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1a->hash ()).status);
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, send1b));
 
 	// vote on the fork upgrades to final with the originally recorded hash
@@ -828,7 +828,7 @@ TEST (voting_policy, vote_final_fork_prevented)
 	ASSERT_TRUE (policy.reply_final (txn, *send1a));
 
 	// Rollback send1a and process fork send1b
-	ASSERT_FALSE (ledger.rollback (txn, send1a->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1a->hash ()).status);
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, send1b));
 
 	// Final vote for fork must be denied — the record already has send1a's hash
@@ -950,7 +950,7 @@ TEST (voting_policy, reply_final_fork_returns_recorded_hash)
 	ASSERT_TRUE (policy.vote_final (txn, *send1a));
 
 	// Replace with fork
-	ASSERT_FALSE (ledger.rollback (txn, send1a->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1a->hash ()).status);
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, send1b));
 
 	// Querying the fork returns a permit with the RECORDED hash (send1a), not the fork's hash
@@ -1589,7 +1589,7 @@ TEST (voting_policy, final_vote_fork_safety)
 	ASSERT_TRUE (policy.reply_final (txn, *send1a));
 
 	// Replace with fork
-	ASSERT_FALSE (ledger.rollback (txn, send1a->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1a->hash ()).status);
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, send1b));
 
 	// vote_final denies the fork
@@ -1606,7 +1606,7 @@ TEST (voting_policy, final_vote_fork_safety)
 	ASSERT_EQ (normal_fork->type (), nano::vote_type::final);
 
 	// Rollback fork and confirm original block is still votable
-	ASSERT_FALSE (ledger.rollback (txn, send1b->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1b->hash ()).status);
 	ASSERT_TRUE (policy.reply_final (txn, *send1a));
 	ASSERT_TRUE (policy.vote_final (txn, *send1a));
 }

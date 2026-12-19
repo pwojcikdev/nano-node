@@ -127,13 +127,12 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 
 	// Initiate rollback from the *first* send (G->A0)
 	std::cout << "Starting degenerate rollback from first send (G->A0)..." << std::endl;
-	std::deque<std::shared_ptr<nano::block>> rolled_back_list;
+	nano::rollback_result result;
 	{
 		auto transaction = ledger.tx_begin_write ();
 		ASSERT_FALSE (first_receive_hash.is_zero ()); // Make sure we captured it
-		bool rollback_error;
-		ASSERT_NO_THROW (rollback_error = ledger.rollback (transaction, first_receive_hash, rolled_back_list));
-		ASSERT_FALSE (rollback_error); // Expect rollback to succeed
+		ASSERT_NO_THROW (result = ledger.rollback (transaction, first_receive_hash));
+		ASSERT_EQ (nano::rollback_status::rolled_back, result.status); // Expect rollback to succeed
 	};
 	std::cout << "Rollback finished." << std::endl;
 
@@ -160,7 +159,7 @@ void rollback_degenerate_impl (nano::test::ledger_context & ctx, size_t num_acco
 		ASSERT_EQ (pending_info->amount, 1);
 
 		// If rollback completed without stack overflow, all blocks (except first genesis send) should be in the list
-		ASSERT_EQ (rolled_back_list.size (), num_accounts * 2 - 1);
+		ASSERT_EQ (result.blocks.size (), num_accounts * 2 - 1);
 	}
 	std::cout << "Degenerate interleaved rollback test completed successfully." << std::endl;
 }

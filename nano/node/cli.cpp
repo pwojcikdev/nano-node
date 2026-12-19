@@ -801,16 +801,15 @@ std::error_code nano::handle_node_options (boost::program_options::variables_map
 						{
 							std::cout << "Rolling back " << block_hash.to_string () << " ..." << std::endl;
 
-							std::deque<std::shared_ptr<nano::block>> rollback_list;
-							bool error = node.node->ledger.rollback (transaction, block_hash, rollback_list);
-							if (!error)
+							auto const result = node.node->ledger.rollback (transaction, block_hash);
+							if (result.status == nano::rollback_status::rolled_back)
 							{
 								std::cout << "Block rollback complete" << std::endl;
-								std::cout << "Rolled back " << rollback_list.size () << " dependent blocks" << std::endl;
+								std::cout << "Rolled back " << result.blocks.size () << " dependent blocks" << std::endl;
 							}
 							else
 							{
-								std::cerr << "Error rolling back block, rolled back " << rollback_list.size () << " dependents" << std::endl;
+								std::cerr << "Error rolling back block, rolled back " << result.blocks.size () << " dependents" << std::endl;
 								ec = nano::error_cli::generic;
 							}
 						}

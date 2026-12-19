@@ -27,6 +27,7 @@ public:
 	std::deque<std::shared_ptr<nano::block>> & list;
 	size_t const depth;
 	size_t const max_depth;
-	bool error{ false };
+	// How the rollbacks a send's undo ran to bring back its receivable ended
+	nano::rollback_status status{ nano::rollback_status::rolled_back };
 };
 }

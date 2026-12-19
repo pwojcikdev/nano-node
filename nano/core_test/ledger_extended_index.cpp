@@ -1034,14 +1034,14 @@ TEST (ledger_extended_index, epoch_blocks)
 	ASSERT_NO_FATAL_FAILURE (assert_extended_indices_consistent (ledger, txn));
 
 	// Rolling the epoch open back must remove the account's index entries and keep the receivable
-	ASSERT_FALSE (ledger.rollback (txn, epoch_open->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, epoch_open->hash ()).status);
 	ASSERT_FALSE (delegator_exists (*store, txn, { nano::account{ 0 }, nano::amount{ 0 }, key1.pub }));
 	ASSERT_FALSE (store->extended.account_block_by_height.get (txn, { key1.pub, 1 }).has_value ());
 	ASSERT_EQ (1, store->extended.account_receivable_by_amount.count (txn));
 	ASSERT_NO_FATAL_FAILURE (assert_extended_indices_consistent (ledger, txn));
 
 	// Rolling back to before the epoch block cascades through the send; the delegator entry is untouched by the epoch in either direction
-	ASSERT_FALSE (ledger.rollback (txn, epoch1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, epoch1->hash ()).status);
 	ASSERT_EQ (1, store->extended.account_delegator_by_weight.count (txn));
 	ASSERT_TRUE (delegator_exists (*store, txn, { nano::dev::genesis_key.pub, nano::dev::constants.genesis_amount, nano::dev::genesis_key.pub }));
 	ASSERT_TRUE (store->extended.account_receivable_by_amount.empty (txn));
@@ -1107,7 +1107,7 @@ TEST (ledger_extended_index, rollback_state_send_receive)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, receive2));
 
 	// Roll back the receive tip: its receivable is restored, other entries stay intact
-	ASSERT_FALSE (ledger.rollback (txn, receive2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, receive2->hash ()).status);
 	ASSERT_TRUE (receivable_get (*store, txn, { key1.pub, 50, send2->hash () }).has_value ());
 	ASSERT_FALSE (store->extended.receive_block_by_send_block.get (txn, send2->hash ()).has_value ());
 	ASSERT_EQ (open1->hash (), store->extended.receive_block_by_send_block.get (txn, send1->hash ()).value ());
@@ -1118,13 +1118,13 @@ TEST (ledger_extended_index, rollback_state_send_receive)
 	ASSERT_NO_FATAL_FAILURE (assert_extended_indices_consistent (ledger, txn));
 
 	// Roll back the second send: its receivable disappears, lower genesis heights stay intact
-	ASSERT_FALSE (ledger.rollback (txn, send2->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send2->hash ()).status);
 	ASSERT_FALSE (receivable_get (*store, txn, { key1.pub, 50, send2->hash () }).has_value ());
 	ASSERT_FALSE (store->extended.account_block_by_height.get (txn, { nano::dev::genesis_key.pub, 3 }).has_value ());
 	ASSERT_EQ (send1->hash (), store->extended.account_block_by_height.get (txn, { nano::dev::genesis_key.pub, 2 }).value ());
 	ASSERT_NO_FATAL_FAILURE (assert_extended_indices_consistent (ledger, txn));
 
-	ASSERT_FALSE (ledger.rollback (txn, open1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, open1->hash ()).status);
 	auto receivable = receivable_get (*store, txn, { key1.pub, 100, send1->hash () });
 	ASSERT_TRUE (receivable.has_value ());
 	ASSERT_EQ (nano::dev::genesis_key.pub, receivable->source);
@@ -1134,7 +1134,7 @@ TEST (ledger_extended_index, rollback_state_send_receive)
 	ASSERT_FALSE (delegator_exists (*store, txn, { key1.pub, 100, key1.pub }));
 	ASSERT_NO_FATAL_FAILURE (assert_extended_indices_consistent (ledger, txn));
 
-	ASSERT_FALSE (ledger.rollback (txn, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1->hash ()).status);
 	ASSERT_TRUE (store->extended.account_receivable_by_amount.empty (txn));
 	ASSERT_FALSE (store->extended.account_block_by_height.get (txn, { nano::dev::genesis_key.pub, 2 }).has_value ());
 	ASSERT_EQ (1, store->extended.account_delegator_by_weight.count (txn));
@@ -1175,7 +1175,7 @@ TEST (ledger_extended_index, rollback_legacy_cascade)
 	ASSERT_EQ (nano::block_status::progress, ledger.process (txn, open1));
 
 	// Rolling back the send rolls back the dependent open first
-	ASSERT_FALSE (ledger.rollback (txn, send1->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, ledger.rollback (txn, send1->hash ()).status);
 	ASSERT_TRUE (store->extended.account_receivable_by_amount.empty (txn));
 	ASSERT_EQ (1, store->extended.account_block_by_height.count (txn));
 	ASSERT_EQ (1, store->extended.receive_block_by_send_block.count (txn));

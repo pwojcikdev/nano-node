@@ -3214,7 +3214,7 @@ TEST (node, deferred_dependent_elections)
 	ASSERT_TIMELY (5s, node.block_confirmed (open->hash ()));
 	ASSERT_FALSE (node.ledger.dependencies_cemented (node.ledger.tx_begin_read (), *receive));
 	ASSERT_NEVER (0.5s, node.active.active (receive->qualified_root ()));
-	ASSERT_FALSE (node.ledger.rollback (node.ledger.tx_begin_write (), receive->hash ()));
+	ASSERT_EQ (nano::rollback_status::rolled_back, node.ledger.rollback (node.ledger.tx_begin_write (), receive->hash ()).status);
 	ASSERT_FALSE (node.block (receive->hash ()));
 	node.process_local (receive);
 	ASSERT_TIMELY (5s, node.block (receive->hash ()));

@@ -124,8 +124,9 @@ public:
 	std::deque<std::shared_ptr<nano::block>> cement (secure::write_transaction &, nano::block_hash const & hash, size_t max_blocks = 1024 * 128);
 	/// Processes a block into the ledger, reusing an upfront verdict when it covers exactly the signature the ledger would check
 	nano::block_status process (secure::write_transaction const &, std::shared_ptr<nano::block> block, std::optional<nano::signature_verification> const & verification = std::nullopt);
-	bool rollback (secure::write_transaction const &, nano::block_hash const &, std::deque<std::shared_ptr<nano::block>> & rollback_list, size_t depth = 0, size_t max_depth = nano::ledger_max_rollback_depth ());
-	bool rollback (secure::write_transaction const &, nano::block_hash const &);
+	// Rolls back the block and every block that depends on it, unless a block that has to go is cemented
+	nano::rollback_result rollback (secure::write_transaction const &, nano::block_hash const &, size_t max_depth = nano::ledger_max_rollback_depth ());
+	// Replaces the account's entry after a block of it was added or removed, deleting the entry when the new head is zero
 	void update_account (secure::write_transaction const &, nano::account const &, nano::account_info const &, nano::account_info const &);
 	void put_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
 	void del_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
@@ -264,6 +265,10 @@ private:
 	void initialize_extended_ledger_indices ();
 
 	void cement_one (secure::write_transaction &, nano::block const & block);
+
+	// Rolls back the account's blocks from its head until the target is gone, appending each to the list; a send's undo calls it for the destination's head at the next depth
+	nano::rollback_status rollback (secure::write_transaction const &, nano::block_hash const & target, std::deque<std::shared_ptr<nano::block>> & list, size_t depth, size_t max_depth);
+	friend class ledger_rollback;
 
 	std::unique_ptr<ledger_set_any> any_impl;
 	std::unique_ptr<ledger_set_cemented> cemented_impl;

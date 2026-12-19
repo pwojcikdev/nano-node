@@ -654,50 +654,51 @@ nano::uint128_t nano::ledger::weight_exact (secure::transaction const & txn_a, n
 	return store.rep_weight.get (txn_a, representative_a);
 }
 
-// Rollback blocks until `block_a' doesn't exist or it tries to penetrate the confirmation height
+nano::rollback_result nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target, size_t const max_depth)
+{
+	nano::rollback_result result;
+	result.status = rollback (transaction, target, result.blocks, /* depth */ 0, max_depth);
+	return result;
+}
+
+// Rollback blocks until `target' doesn't exist or it tries to penetrate the confirmation height
 // TODO: Refactor rollback operation to use non-recursive algorithm
-bool nano::ledger::rollback (secure::write_transaction const & transaction_a, nano::block_hash const & block_a, std::deque<std::shared_ptr<nano::block>> & list_a, size_t depth, size_t const max_depth)
+nano::rollback_status nano::ledger::rollback (secure::write_transaction const & transaction, nano::block_hash const & target, std::deque<std::shared_ptr<nano::block>> & list, size_t depth, size_t const max_depth)
 {
 	if (depth > max_depth)
 	{
 		logger.critical (nano::log::type::ledger, "Rollback depth exceeded: {} (max depth: {})", depth, max_depth);
-		return true; // Error
+		return nano::rollback_status::depth_exceeded;
 	}
 
-	debug_assert (any.block_exists (transaction_a, block_a));
-	auto account_l = any.block_account (transaction_a, block_a).value ();
-	auto block_account_height (any.block_height (transaction_a, block_a));
-	ledger_rollback rollback (transaction_a, *this, list_a, depth, max_depth);
-	auto error (false);
-	while (!error && any.block_exists (transaction_a, block_a))
+	debug_assert (any.block_exists (transaction, target));
+	auto account_l = any.block_account (transaction, target).value ();
+	auto block_account_height (any.block_height (transaction, target));
+	ledger_rollback rollback (transaction, *this, list, depth, max_depth);
+	auto status = nano::rollback_status::rolled_back;
+	while (status == nano::rollback_status::rolled_back && any.block_exists (transaction, target))
 	{
-		auto const confirmation_height_info = store.confirmation_height.get (transaction_a, account_l).value_or (nano::confirmation_height_info{});
+		auto const confirmation_height_info = store.confirmation_height.get (transaction, account_l).value_or (nano::confirmation_height_info{});
 		if (block_account_height > confirmation_height_info.height)
 		{
-			auto info = any.account_get (transaction_a, account_l);
+			auto info = any.account_get (transaction, account_l);
 			release_assert (info);
-			auto block_l = any.block_get (transaction_a, info->head);
+			auto block_l = any.block_get (transaction, info->head);
 			release_assert (block_l != nullptr);
 			block_l->visit (rollback);
-			error = rollback.error;
-			if (!error)
+			status = rollback.status;
+			if (status == nano::rollback_status::rolled_back)
 			{
-				list_a.push_back (block_l);
+				list.push_back (block_l);
 				--cache.block_count;
 			}
 		}
 		else
 		{
-			error = true;
+			status = nano::rollback_status::cemented;
 		}
 	}
-	return error;
-}
-
-bool nano::ledger::rollback (secure::write_transaction const & transaction_a, nano::block_hash const & block_a)
-{
-	std::deque<std::shared_ptr<nano::block>> rollback_list;
-	return rollback (transaction_a, block_a, rollback_list);
+	return status;
 }
 
 // Return latest root for account, account number if there are no blocks for this account.

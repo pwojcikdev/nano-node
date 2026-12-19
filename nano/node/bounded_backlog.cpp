@@ -321,28 +321,27 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 		{
 			logger.debug (nano::log::type::bounded_backlog, "Rolling back: {}, account: {}", hash, block->account ());
 
-			std::deque<std::shared_ptr<nano::block>> rollback_list;
-			bool error = ledger.rollback (transaction, hash, rollback_list);
-			if (error)
+			auto result = ledger.rollback (transaction, hash);
+			if (result.status != nano::rollback_status::rolled_back)
 			{
 				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
-				logger.warn (nano::log::type::bounded_backlog, "Failed to roll back: {} (succeeded with {} dependents)", hash, rollback_list.size ());
+				logger.warn (nano::log::type::bounded_backlog, "Failed to roll back: {} (succeeded with {} dependents)", hash, result.blocks.size ());
 			}
 			else
 			{
 				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
-				logger.debug (nano::log::type::bounded_backlog, "Rolled back {} with {} dependents", hash, rollback_list.size ());
+				logger.debug (nano::log::type::bounded_backlog, "Rolled back {} with {} dependents", hash, result.blocks.size ());
 			}
 
-			for (auto const & rollback : rollback_list)
+			for (auto const & rollback : result.blocks)
 			{
 				processed.push_back (rollback->hash ());
 			}
 
-			if (!rollback_list.empty ())
+			if (!result.blocks.empty ())
 			{
 				// Notify observers of the rolled back blocks on a background thread, avoid dispatching notifications when holding ledger write transaction
-				ledger_notifications.notify_rolled_back (transaction, std::move (rollback_list), block->qualified_root (), [this] {
+				ledger_notifications.notify_rolled_back (transaction, std::move (result.blocks), block->qualified_root (), [this] {
 					stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::notify_rolled_back);
 				});
 			}

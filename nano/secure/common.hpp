@@ -3,6 +3,7 @@
 #include <nano/lib/fwd.hpp>
 #include <nano/lib/numbers.hpp>
 
+#include <deque>
 #include <memory>
 #include <optional>
 
@@ -142,6 +143,21 @@ enum class block_status
 
 std::string_view to_string (block_status);
 nano::stat::detail to_stat_detail (block_status);
+
+// How a rollback ended
+enum class rollback_status
+{
+	rolled_back, // The target and every block that depended on it are gone
+	cemented, // The rollback stopped at a block at or below its account's confirmation height
+	depth_exceeded, // The rollback stopped where the receives to undo first nested deeper than the depth limit
+};
+
+// How a rollback ended and the blocks it removed, which stay removed when it stops partway
+struct rollback_result
+{
+	nano::rollback_status status{ nano::rollback_status::rolled_back }; // How the rollback ended
+	std::deque<std::shared_ptr<nano::block>> blocks; // The removed blocks, each after the blocks that depended on it
+};
 
 enum class tally_result
 {
