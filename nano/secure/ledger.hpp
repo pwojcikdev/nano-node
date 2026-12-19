@@ -130,12 +130,6 @@ public:
 	 * While the target is still in the ledger the call answers incomplete, and the next call goes on.
 	 */
 	nano::rollback_result rollback (secure::write_transaction const &, nano::block_hash const &, size_t max_blocks = 1024 * 128);
-	// Replaces the account's entry after a block of it was added or removed, deleting the entry when the new head is zero
-	void update_account (secure::write_transaction const &, nano::account const &, nano::account_info const &, nano::account_info const &);
-	void put_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
-	void del_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
-	void put_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
-	void del_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
 	// Prunes the cemented target and the blocks below it in its account from the lowest one up, keeping what blocks above the cemented frontier read, commits after every batch and returns how many it pruned
 	uint64_t pruning_action (secure::write_transaction &, nano::block_hash const &, uint64_t const batch_size);
 	bool is_epoch_link (nano::link const &) const;
@@ -279,6 +273,16 @@ private:
 	void prune_one (secure::write_transaction &, nano::block const & block);
 	// Moves the account's weight from the representative and balance of one entry to those of the other, an empty entry carrying none
 	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);
+	// Replaces the account's entry after a block of it was added or removed, deleting the entry when the new head is zero
+	void update_account (secure::write_transaction const &, nano::account const &, nano::account_info const &, nano::account_info const &);
+	// Stores the block with its extended index entries
+	void put_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
+	// Deletes the block with its extended index entries
+	void del_block (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
+	// Stores a receivable entry with its extended index entry
+	void put_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
+	// Deletes a receivable entry with its extended index entry, given the entry as stored
+	void del_pending (nano::store::write_transaction const &, nano::pending_key const &, nano::pending_info const &);
 
 	// The account's lowest block above its confirmation height, which the account must have
 	std::shared_ptr<nano::block> first_uncemented (secure::transaction const &, nano::account const &, nano::confirmation_height_info const &) const;
