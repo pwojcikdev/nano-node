@@ -543,7 +543,7 @@ TEST (ledger_rollback, accesses_unreceived_send)
 	ASSERT_EQ (hashes ({ send }), hashes (result.blocks));
 
 	// What it looked up and what it changed, per table
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 2 }, { "blocks", 2 }, { "confirmation_height", 1 }, { "pending", 2 }, { "rep_weights", 2 } }), counts.reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 2 }, { "blocks", 2 }, { "confirmation_height", 2 }, { "pending", 2 }, { "rep_weights", 2 } }), counts.reads);
 	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 1 }, { "blocks", 1 }, { "pending", 1 }, { "rep_weights", 1 }, { "successor", 1 }, { "topology", 1 } }), counts.writes);
 }
 
@@ -590,7 +590,7 @@ TEST (ledger_rollback, accesses_relay)
 	ASSERT_EQ (6, result.blocks.size ());
 
 	// What it looked up and what it changed, per table
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 12 }, { "blocks", 12 }, { "confirmation_height", 9 }, { "pending", 14 }, { "rep_weights", 12 } }), counts.reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 12 }, { "blocks", 12 }, { "confirmation_height", 15 }, { "pending", 14 }, { "rep_weights", 12 } }), counts.reads);
 	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "accounts", 6 }, { "blocks", 6 }, { "pending", 6 }, { "rep_weights", 6 }, { "successor", 3 }, { "topology", 6 } }), counts.writes);
 }
 

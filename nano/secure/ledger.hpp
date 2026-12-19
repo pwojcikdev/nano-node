@@ -272,10 +272,13 @@ private:
 	void apply (secure::write_transaction const &, nano::block const &, nano::block_change const &);
 	// Removes the block at the head of its account and writes back everything the change describes
 	void undo (secure::write_transaction const &, nano::block const &, nano::block_change const &);
+	// Cements the block right above its account's confirmation height
+	void cement_one (secure::write_transaction &, nano::block const & block);
+	// Removes a cemented block from the block table and records its hash as pruned
+	void prune_one (secure::write_transaction &, nano::block const & block);
 	// Moves the account's weight from the representative and balance of one entry to those of the other, an empty entry carrying none
 	void move_weight (secure::write_transaction const &, nano::account_info const & from, nano::account_info const & to);
 
-	void cement_one (secure::write_transaction &, nano::block const & block);
 	// The account's lowest block above its confirmation height, which the account must have
 	std::shared_ptr<nano::block> first_uncemented (secure::transaction const &, nano::account const &, nano::confirmation_height_info const &) const;
 

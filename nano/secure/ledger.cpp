@@ -477,16 +477,6 @@ std::shared_ptr<nano::block> nano::ledger::first_uncemented (secure::transaction
 	return block;
 }
 
-void nano::ledger::cement_one (secure::write_transaction & transaction, nano::block const & block)
-{
-	debug_assert ((!store.confirmation_height.get (transaction, block.account ()) && block.sideband ().height == 1) || store.confirmation_height.get (transaction, block.account ()).value ().height + 1 == block.sideband ().height);
-	confirmation_height_info info{ block.sideband ().height, block.hash () };
-	store.confirmation_height.put (transaction, block.account (), info);
-	++cache.cemented_count;
-
-	stats.inc (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented);
-}
-
 nano::block_status nano::ledger::process (secure::write_transaction const & transaction, std::shared_ptr<nano::block> block, std::optional<nano::signature_verification> const & verification)
 {
 	debug_assert (!work.validate_entry (*block) || constants.genesis == nano::dev::genesis);
@@ -997,6 +987,12 @@ nano::link nano::ledger::epoch_link (nano::epoch epoch) const
 }
 
 /*
+ * A block moves between the ledger's sets one step at a time: apply adds it, undo removes it, cement_one cements it and prune_one prunes it.
+ * Per account the cemented blocks are a prefix of the blocks in the ledger, and only cemented blocks are pruned.
+ * Each move takes the block at the edge it moves and asserts so: undo an uncemented head, cement_one the block right above the confirmation height, prune_one a cemented block.
+ */
+
+/*
  * A block that follows its account's head goes into the ledger with everything adding it changes.
  * The sideband is set already: it is stored with the block, and it tells a send and a receive apart.
  */
@@ -1044,6 +1040,10 @@ void nano::ledger::undo (secure::write_transaction const & transaction, nano::bl
 	auto const account = block.account ();
 	release_assert (change.after.head == hash, "block to undo is not the head of its account", hash.to_string ());
 	release_assert (change.before.head == block.previous ());
+
+	// Only a block above its account's confirmation height comes off
+	auto const confirmed = store.confirmation_height.get (transaction, account).value_or (nano::confirmation_height_info{});
+	release_assert (block.sideband ().height > confirmed.height, "rolling back a cemented block", hash.to_string ());
 
 	// The account ends at the block's predecessor again, or is gone when the block opened it
 	update_account (transaction, account, change.after, change.before);
@@ -1094,6 +1094,40 @@ void nano::ledger::undo (secure::write_transaction const & transaction, nano::bl
 	{
 		stats.inc (nano::stat::type::rollback, to_ledger_stat_detail (block));
 	}
+}
+
+/*
+ * A block whose dependencies are cemented becomes its account's cemented frontier.
+ */
+void nano::ledger::cement_one (secure::write_transaction & transaction, nano::block const & block)
+{
+	auto const account = block.account ();
+	auto const height = block.sideband ().height;
+
+	// Only the block right above its account's confirmation height is cemented
+	auto const confirmed = store.confirmation_height.get (transaction, account).value_or (nano::confirmation_height_info{});
+	release_assert (height == confirmed.height + 1, "cementing a block that is not right above the confirmation height", block.hash ().to_string ());
+	debug_assert (dependencies_cemented (transaction, block));
+
+	store.confirmation_height.put (transaction, account, nano::confirmation_height_info{ height, block.hash () });
+	++cache.cemented_count;
+
+	stats.inc (nano::stat::type::confirmation_height, nano::stat::detail::blocks_cemented);
+}
+
+/*
+ * A cemented block leaves the block table and stays known by its hash.
+ */
+void nano::ledger::prune_one (secure::write_transaction & transaction, nano::block const & block)
+{
+	auto const & hash = block.hash ();
+
+	// Only a cemented block is pruned
+	release_assert (cemented.block_exists (transaction, block), "pruning a block that is not cemented", hash.to_string ());
+
+	del_block (transaction, hash, block);
+	store.pruned.put (transaction, hash);
+	++cache.pruned_count;
 }
 
 /*
@@ -1264,14 +1298,10 @@ uint64_t nano::ledger::pruning_action (secure::write_transaction & transaction_a
 		auto block_l = any.block_get (transaction_a, hash);
 		if (block_l != nullptr)
 		{
-			release_assert (cemented.block_exists (transaction_a, hash));
-
-			del_block (transaction_a, hash, *block_l);
-			store.pruned.put (transaction_a, hash);
+			prune_one (transaction_a, *block_l);
 
 			hash = block_l->previous ();
 			++pruned_count;
-			++cache.pruned_count;
 
 			if (pruned_count % batch_size_a == 0)
 			{

@@ -1048,9 +1048,9 @@ TEST (ledger_cement, accesses_long_chain)
 	ASSERT_TRUE (ledger.cemented.block_exists (transaction, head));
 
 	// The first two calls look up the same, however much is left below the target, and the last finds the target itself as the fourth block
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 5 }, { "confirmation_height", 20 }, { "successor", 4 } }), calls[0].reads);
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 5 }, { "confirmation_height", 20 }, { "successor", 4 } }), calls[1].reads);
-	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 4 }, { "confirmation_height", 18 }, { "successor", 3 } }), calls[2].reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 9 }, { "confirmation_height", 20 }, { "pruned", 4 }, { "successor", 4 } }), calls[0].reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 9 }, { "confirmation_height", 20 }, { "pruned", 4 }, { "successor", 4 } }), calls[1].reads);
+	ASSERT_EQ ((std::map<std::string_view, size_t>{ { "blocks", 8 }, { "confirmation_height", 18 }, { "pruned", 4 }, { "successor", 3 } }), calls[2].reads);
 
 	// Each call writes the confirmation height once per block
 	for (auto const & counts : calls)
