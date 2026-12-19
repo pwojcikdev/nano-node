@@ -1355,7 +1355,7 @@ TEST (ledger, weights_snapshot_mid_update)
 	std::vector<nano::account> const reps{ rep1.pub, rep2.pub };
 	size_t observations{ 0 };
 	size_t inconsistent{ 0 };
-	hooked.backend.before_access = [&] (nano::store::table) {
+	hooked.backend.before_access = [&] (nano::test::point_access const &) {
 		auto weights = ledger.weights (reps);
 		++observations;
 		auto const held = weights.at (rep1.pub) + weights.at (rep2.pub);
@@ -2214,8 +2214,8 @@ TEST (ledger, rep_weights_move_add_sub_mid_update)
 
 	size_t observations{ 0 };
 	size_t inconsistent{ 0 };
-	hooked.backend.before_access = [&] (nano::store::table table) {
-		if (table == nano::store::table::rep_weights)
+	hooked.backend.before_access = [&] (nano::test::point_access const & access) {
+		if (access.table == nano::store::table::rep_weights)
 		{
 			auto weights = rep_weights.get (reps);
 			++observations;

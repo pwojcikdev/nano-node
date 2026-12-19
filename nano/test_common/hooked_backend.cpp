@@ -8,35 +8,35 @@ nano::test::hooked_backend::hooked_backend (std::unique_ptr<nano::store::backend
 {
 }
 
-void nano::test::hooked_backend::notify (nano::store::table table) const
+void nano::test::hooked_backend::notify (nano::store::table table, nano::test::access_kind kind, nano::store::db_val const & key) const
 {
 	if (before_access)
 	{
-		before_access (table);
+		before_access ({ .table = table, .kind = kind, .key = key.span_view });
 	}
 }
 
 int nano::test::hooked_backend::get (nano::store::transaction const & txn, nano::store::table table, nano::store::db_val const & key, nano::store::db_val & value) const
 {
-	notify (table);
+	notify (table, nano::test::access_kind::get, key);
 	return inner->get (txn, table, key, value);
 }
 
 int nano::test::hooked_backend::put (nano::store::write_transaction const & txn, nano::store::table table, nano::store::db_val const & key, nano::store::db_val const & value)
 {
-	notify (table);
+	notify (table, nano::test::access_kind::put, key);
 	return inner->put (txn, table, key, value);
 }
 
 int nano::test::hooked_backend::del (nano::store::write_transaction const & txn, nano::store::table table, nano::store::db_val const & key)
 {
-	notify (table);
+	notify (table, nano::test::access_kind::del, key);
 	return inner->del (txn, table, key);
 }
 
 bool nano::test::hooked_backend::exists (nano::store::transaction const & txn, nano::store::table table, nano::store::db_val const & key) const
 {
-	notify (table);
+	notify (table, nano::test::access_kind::exists, key);
 	return inner->exists (txn, table, key);
 }
 

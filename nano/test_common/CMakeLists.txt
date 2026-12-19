@@ -27,6 +27,8 @@ add_library(
   shared_values.cpp
   signatures.hpp
   signatures.cpp
+  store_dump.hpp
+  store_dump.cpp
   system.hpp
   system.cpp
   telemetry.hpp
