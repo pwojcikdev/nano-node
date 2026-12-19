@@ -255,7 +255,13 @@ auto nano::ledger_process::check_state (nano::state_block const & block) const -
 	auto const & link = block.hashables.link;
 	auto const epoch_link = ledger.is_epoch_link (link);
 
-	// What a block with an epoch link is depends on its previous block, which it waits for before anything else when either signer signed it
+	// A block the ledger has seen
+	if (known (hash))
+	{
+		return { .status = nano::block_status::old };
+	}
+
+	// What a block with an epoch link is depends on its previous block, which it waits for when either signer signed it
 	std::shared_ptr<nano::block> previous;
 	if (epoch_link && !previous_hash.is_zero ())
 	{
@@ -265,12 +271,6 @@ auto nano::ledger_process::check_state (nano::state_block const & block) const -
 			auto const signed_by_either = signed_by (account, block) || signed_by (ledger.epoch_signer (link), block);
 			return { .status = signed_by_either ? nano::block_status::gap_previous : nano::block_status::bad_signature };
 		}
-	}
-
-	// A block the ledger has seen
-	if (known (hash))
-	{
-		return { .status = nano::block_status::old };
 	}
 
 	// An epoch block keeps its predecessor's balance and carries the epoch signer's signature, any other block carries its account's

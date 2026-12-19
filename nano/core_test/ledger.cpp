@@ -12202,3 +12202,74 @@ TEST (ledger, pruning_after_representative_pruned_below_legacy_frontier)
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send2->hash ()));
 	ASSERT_TRUE (ledger.any.block_exists (transaction, send3->hash ()));
 }
+
+/*
+ * A copy of a block the ledger holds or pruned is old, also when it has an epoch link and its previous block is pruned.
+ * Whether such a block is an epoch block depends on its previous block, which matters only for a block the ledger has not seen.
+ */
+TEST (ledger, duplicate_epoch_link_pruned_previous)
+{
+	auto ctx = nano::test::ledger_empty (nano::ledger_options{ .enable_pruning = true, .enable_topo_index = false });
+	auto & ledger = ctx.ledger ();
+	auto & pool = ctx.pool ();
+	auto transaction = ledger.tx_begin_write ();
+	auto const epoch_link = ledger.epoch_link (nano::epoch::epoch_1);
+	nano::keypair destination;
+	nano::block_builder builder;
+
+	// A send, an epoch block, a send to the epoch link's account and a last send above them, all cemented
+	auto const send1 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (nano::dev::genesis->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 1)
+					   .link (destination.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (nano::dev::genesis->hash ()))
+					   .build ();
+	auto const epoch = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (send1->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 1)
+					   .link (epoch_link)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (send1->hash ()))
+					   .build ();
+	auto const epoch_link_send = builder
+								 .state ()
+								 .account (nano::dev::genesis_key.pub)
+								 .previous (epoch->hash ())
+								 .representative (nano::dev::genesis_key.pub)
+								 .balance (nano::dev::constants.genesis_amount - 2)
+								 .link (epoch_link)
+								 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+								 .work (*pool.generate (epoch->hash ()))
+								 .build ();
+	auto const send2 = builder
+					   .state ()
+					   .account (nano::dev::genesis_key.pub)
+					   .previous (epoch_link_send->hash ())
+					   .representative (nano::dev::genesis_key.pub)
+					   .balance (nano::dev::constants.genesis_amount - 3)
+					   .link (destination.pub)
+					   .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					   .work (*pool.generate (epoch_link_send->hash ()))
+					   .build ();
+	for (auto const & block : { send1, epoch, epoch_link_send, send2 })
+	{
+		ASSERT_EQ (nano::block_status::progress, ledger.process (transaction, block));
+	}
+	ASSERT_EQ (4, ledger.cement (transaction, send2->hash ()).size ());
+
+	// The epoch block's previous block is pruned, and a copy of the epoch block is old
+	ASSERT_EQ (1, ledger.pruning_action (transaction, send1->hash (), /* batch size */ 1));
+	ASSERT_EQ (nano::block_status::old, ledger.process (transaction, epoch->clone ()));
+
+	// Both blocks with the epoch link are pruned as well, and copies of them are old
+	ASSERT_EQ (2, ledger.pruning_action (transaction, epoch_link_send->hash (), /* batch size */ 1));
+	ASSERT_EQ (nano::block_status::old, ledger.process (transaction, epoch->clone ()));
+	ASSERT_EQ (nano::block_status::old, ledger.process (transaction, epoch_link_send->clone ()));
+}
