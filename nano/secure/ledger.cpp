@@ -470,11 +470,27 @@ nano::block_status nano::ledger::process (secure::write_transaction const & tran
 
 	ledger_processor processor (transaction, *this, verification);
 	block->visit (processor);
-	if (processor.result == nano::block_status::progress)
+	auto const result = processor.result;
+
+	if (result == nano::block_status::progress)
 	{
 		++cache.block_count;
 	}
-	return processor.result;
+
+	// Gaps, blocks already known and forks are counted under their outcome
+	switch (result)
+	{
+		case nano::block_status::gap_previous:
+		case nano::block_status::gap_source:
+		case nano::block_status::old:
+		case nano::block_status::fork:
+			stats.inc (nano::stat::type::ledger, to_stat_detail (result));
+			break;
+		default:
+			break;
+	}
+
+	return result;
 }
 
 namespace
