@@ -108,10 +108,7 @@ void nano::bounded_backlog::start ()
 		return;
 	}
 
-	boost::thread::attributes attrs;
-	attrs.set_stack_size (nano::ledger_thread_stack_size ());
-
-	thread = boost::thread (attrs, [this] () {
+	thread = boost::thread ([this] () {
 		nano::thread_role::set (nano::thread_role::name::bounded_backlog);
 		run ();
 	});
@@ -251,14 +248,24 @@ void nano::bounded_backlog::run ()
 			lock.unlock ();
 
 			stats.add (nano::stat::type::bounded_backlog, nano::stat::detail::gathered_targets, targets.size ());
-			auto processed = perform_rollbacks (targets, target_count);
+			auto const processed = perform_rollbacks (targets, target_count);
 
 			lock.lock ();
 
-			// Erase rolled back blocks from the index
-			for (auto const & hash : processed)
+			if (processed)
 			{
-				index.erase (hash);
+				// Erase rolled back blocks from the index
+				for (auto const & hash : processed.value ())
+				{
+					index.erase (hash);
+				}
+			}
+			else
+			{
+				// The block processor is stopped and refuses requests, wait before gathering targets again
+				condition.wait_for (lock, 100ms, [this] {
+					return stopped.load ();
+				});
 			}
 		}
 		else
@@ -301,26 +308,26 @@ bool nano::bounded_backlog::should_rollback (nano::block_hash const & hash) cons
 	return true;
 }
 
-std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::deque<nano::block_hash> const & targets, size_t max_rollbacks)
+auto nano::bounded_backlog::perform_rollbacks (std::deque<nano::block_hash> const & targets, size_t max_rollbacks) -> std::optional<std::deque<nano::block_hash>>
 {
 	stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::performing_rollbacks);
 
-	auto transaction = ledger.tx_begin_write (nano::store::writer::bounded_backlog);
-
-	// A target still in use by the node is skipped, should_rollback is asked while holding the ledger write lock
+	// A target still in use by the node is skipped, the block processor asks should_rollback inside its write transaction
 	nano::block_processor::rollback_request request{
 		.targets = targets,
 		.filter = [this] (nano::block_hash const & hash) { return should_rollback (hash); },
 		.max_blocks = max_rollbacks,
 	};
-	auto const results = block_processor.rollback_targets (transaction, request);
+	auto const results = block_processor.rollback_blocking (std::move (request));
 
-	// We had rocksdb issues in the past, ensure that rep weights are always consistent
-	ledger.verify_consistency (transaction);
+	if (!results)
+	{
+		return std::nullopt;
+	}
 
 	std::deque<nano::block_hash> processed;
 
-	for (auto const & result : results)
+	for (auto const & result : results.value ())
 	{
 		stats.inc (nano::stat::type::bounded_backlog, to_stat_detail (result.outcome));
 

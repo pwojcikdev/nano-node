@@ -19,6 +19,8 @@
 #include <boost/thread.hpp>
 #include <boost/unordered/unordered_flat_map.hpp>
 
+#include <deque>
+#include <optional>
 #include <unordered_map>
 
 namespace mi = boost::multi_index;
@@ -143,7 +145,8 @@ private:
 	std::deque<nano::block_hash> gather_targets (size_t max_count, size_t bucket_threshold) const;
 	bool should_rollback (nano::block_hash const &) const;
 
-	std::deque<nano::block_hash> perform_rollbacks (std::deque<nano::block_hash> const & targets, size_t max_rollbacks);
+	/// Rolls back the targets through the block processor, returns the hashes of the removed blocks, nullopt if the block processor refused or dropped the request
+	auto perform_rollbacks (std::deque<nano::block_hash> const & targets, size_t max_rollbacks) -> std::optional<std::deque<nano::block_hash>>;
 
 	void run_scan ();
 

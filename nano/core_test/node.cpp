@@ -10,6 +10,7 @@
 #include <nano/node/block_rebroadcaster.hpp>
 #include <nano/node/bootstrap/bootstrap_config.hpp>
 #include <nano/node/bootstrap/bootstrap_service.hpp>
+#include <nano/node/bounded_backlog.hpp>
 #include <nano/node/cementing_set.hpp>
 #include <nano/node/election.hpp>
 #include <nano/node/inactive_node.hpp>
@@ -3811,4 +3812,85 @@ TEST (node, disable_elections)
 	ASSERT_FALSE (result.inserted);
 	ASSERT_EQ (nullptr, result.election);
 	ASSERT_TRUE (node.active.empty ());
+}
+
+/*
+ * The bounded backlog trims the ledger through rollback requests while block processing waits on the backlog throttle, and counts each rolled back target and its notification
+ */
+TEST (node, bounded_backlog_while_throttled)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	node_config.max_backlog = 10;
+	node_config.backlog_scan->enable = false;
+	// Queued blocks wait five minutes while the backlog is over the throttling threshold
+	node_config.block_processor->backlog_throttle = 5min;
+	node_config.block_processor->backlog_throttle_max = 5min;
+	auto & node = *system.add_node (node_config);
+
+	// Chains of unconfirmed blocks put the backlog well over its limit
+	nano::test::setup_chains (system, node, 4, 8, nano::dev::genesis_key, /* do not confirm */ false);
+
+	// A queued send makes the processing thread wait on the throttle
+	nano::keypair key;
+	auto const latest = node.latest (nano::dev::genesis_key.pub);
+	auto send = nano::block_builder{}
+				.state ()
+				.account (nano::dev::genesis_key.pub)
+				.previous (latest)
+				.representative (nano::dev::genesis_key.pub)
+				.balance (node.balance (nano::dev::genesis_key.pub) - 1)
+				.link (key.pub)
+				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				.work (*system.work.generate (latest))
+				.build ();
+	ASSERT_TRUE (node.block_processor.add (send, nano::block_source::live));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+
+	// The backlog is trimmed to its limit long before the throttle would end, a rolled back target's dependents can take it below
+	node.backlog_scan.trigger ();
+	ASSERT_TIMELY (20s, node.ledger.block_count () <= 11);
+
+	// With the backlog's thread stopped its counts are final: the rollbacks went through the block processor, which counted each target the backlog counted, and each notification
+	node.backlog.stop ();
+	ASSERT_LT (0, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+	auto const rolled_back = node.stats.count (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
+	ASSERT_LT (0, rolled_back);
+	ASSERT_EQ (rolled_back, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback));
+	ASSERT_TIMELY_EQ (5s, rolled_back, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back));
+}
+
+/*
+ * While the block processor refuses its rollback requests, the bounded backlog pauses between rounds instead of asking again at once, and the ledger keeps its blocks
+ */
+TEST (node, bounded_backlog_block_processor_stopped)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	node_config.max_backlog = 10;
+	node_config.backlog_scan->enable = false;
+	auto & node = *system.add_node (node_config);
+
+	// With the block processor stopped, chains of unconfirmed blocks over the limit can only be asked about
+	node.block_processor.stop ();
+	nano::test::setup_chains (system, node, 4, 8, nano::dev::genesis_key, /* do not confirm */ false);
+	auto const block_count = node.ledger.block_count ();
+	node.backlog_scan.trigger ();
+
+	// The backlog asks and is refused
+	ASSERT_TIMELY (5s, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request_refused) > 0);
+
+	// The backlog pauses 100 ms after each refusal, so a second of waiting adds a few refusals rather than a busy loop's thousands
+	auto const refused_before = node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request_refused);
+	auto const start = std::chrono::steady_clock::now ();
+	WAIT (1s);
+	auto const elapsed = std::chrono::steady_clock::now () - start;
+	auto const refused = node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request_refused) - refused_before;
+	ASSERT_LE (refused, 2 + elapsed / 50ms);
+
+	// Nothing was rolled back
+	ASSERT_EQ (block_count, node.ledger.block_count ());
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
 }

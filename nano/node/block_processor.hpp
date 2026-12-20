@@ -131,9 +131,6 @@ public:
 		std::deque<std::shared_ptr<nano::block>> blocks; /// Removed blocks in removal order
 	};
 
-	/// Rolls back the targets of the request under the caller's write transaction, returns the outcome of each attempted target in order
-	auto rollback_targets (secure::write_transaction &, rollback_request const &) -> std::deque<rollback_target_result>;
-
 	/// Rolls back the targets on the processing thread, also while block processing is throttled, and waits for the outcome of each attempted target, returns nullopt if the processor stopped before serving the request
 	auto rollback_blocking (rollback_request) -> std::optional<std::deque<rollback_target_result>>;
 
@@ -174,6 +171,8 @@ private:
 
 	/// Rolls back the ledger block occupying the same qualified root, together with its dependents
 	void rollback_competitor (secure::write_transaction &, nano::block const & block);
+	/// Rolls back the targets of the request in order, returns the outcome of each attempted target
+	auto rollback_targets (secure::write_transaction &, rollback_request const &) -> std::deque<rollback_target_result>;
 	/// Rolls back one target of a request unless it is missing, cemented or refused by the request's filter
 	auto rollback_target (secure::write_transaction &, nano::block_hash const & target, rollback_request const &) -> rollback_target_result;
 	/// Rolls back the block with the blocks depending on it and queues the notification of the removed blocks
