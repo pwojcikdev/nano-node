@@ -311,7 +311,6 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 	nano::block_processor::rollback_request request{
 		.targets = targets,
 		.filter = [this] (nano::block_hash const & hash) { return should_rollback (hash); },
-		.notified = [this] () { stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::notify_rolled_back); },
 		.max_blocks = max_rollbacks,
 	};
 	auto const results = block_processor.rollback_targets (transaction, request);
@@ -323,20 +322,7 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 
 	for (auto const & result : results)
 	{
-		switch (result.outcome)
-		{
-			case nano::block_processor::rollback_outcome::rolled_back:
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
-				break;
-			case nano::block_processor::rollback_outcome::failed:
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
-				break;
-			case nano::block_processor::rollback_outcome::missing:
-			case nano::block_processor::rollback_outcome::cemented:
-			case nano::block_processor::rollback_outcome::refused:
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_skipped);
-				break;
-		}
+		stats.inc (nano::stat::type::bounded_backlog, to_stat_detail (result.outcome));
 
 		for (auto const & block : result.blocks)
 		{

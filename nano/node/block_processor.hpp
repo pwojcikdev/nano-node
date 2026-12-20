@@ -120,7 +120,6 @@ public:
 	{
 		std::deque<nano::block_hash> targets; /// Attempted in order
 		std::function<bool (nano::block_hash const &)> filter; /// Asked inside the write transaction right before a target is rolled back, a target it refuses stays
-		std::function<void ()> notified; /// Called each time the blocks removed for one target were delivered to the rollback observers
 		std::size_t max_blocks{ std::numeric_limits<std::size_t>::max () }; /// Once this many blocks were removed, the remaining targets are not attempted
 	};
 
@@ -172,8 +171,8 @@ private:
 	void rollback_competitor (secure::write_transaction &, nano::block const & block);
 	/// Rolls back one target of a request unless it is missing, cemented or refused by the request's filter
 	auto rollback_target (secure::write_transaction &, nano::block_hash const & target, rollback_request const &) -> rollback_target_result;
-	/// Rolls back the block with the blocks depending on it and queues the notification of the removed blocks, `notified` is called once the observers saw them
-	auto rollback (secure::write_transaction &, nano::block const & target, std::function<void ()> notified) -> rollback_target_result;
+	/// Rolls back the block with the blocks depending on it and queues the notification of the removed blocks
+	auto rollback (secure::write_transaction &, nano::block const & target) -> rollback_target_result;
 
 	/// Pushes a block context onto the queue and notifies the processing thread, returns false on overfill or once the processor is stopped
 	bool add_impl (nano::block_context, std::shared_ptr<nano::transport::channel> const & channel = nullptr);
@@ -196,4 +195,7 @@ private:
 	mutable nano::mutex mutex{ mutex_identifier (mutexes::block_processor) };
 	boost::thread thread;
 };
+
+/// Stat detail a rollback outcome is counted under, the same for every stat type that counts rollbacks
+nano::stat::detail to_stat_detail (nano::block_processor::rollback_outcome);
 }

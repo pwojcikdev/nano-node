@@ -301,17 +301,15 @@ void nano::block_processor::rollback_competitor (secure::write_transaction & tra
 		// Replace our block with the winner and roll back any dependent blocks
 		logger.debug (nano::log::type::block_processor, "Rolling back: {} and replacing with: {}", successor->hash (), hash);
 
-		auto const result = rollback (transaction, *successor, [this] () {
-			stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
-		});
+		auto const result = rollback (transaction, *successor);
 
 		if (result.outcome == rollback_outcome::failed)
 		{
-			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback_failed);
+			stats.inc (nano::stat::type::block_processor, nano::stat::detail::forced_rollback_failed);
 		}
 		else
 		{
-			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback);
+			stats.inc (nano::stat::type::block_processor, nano::stat::detail::forced_rollback);
 		}
 	}
 }
@@ -358,10 +356,10 @@ auto nano::block_processor::rollback_target (secure::write_transaction & transac
 
 	logger.debug (nano::log::type::block_processor, "Rolling back: {}, account: {}", target, block->account ());
 
-	return rollback (transaction, *block, request.notified);
+	return rollback (transaction, *block);
 }
 
-auto nano::block_processor::rollback (secure::write_transaction & transaction, nano::block const & target, std::function<void ()> notified) -> rollback_target_result
+auto nano::block_processor::rollback (secure::write_transaction & transaction, nano::block const & target) -> rollback_target_result
 {
 	auto const hash = target.hash ();
 
@@ -380,7 +378,9 @@ auto nano::block_processor::rollback (secure::write_transaction & transaction, n
 	if (!blocks.empty ())
 	{
 		// Notify observers of the rolled back blocks on a background thread while not holding the ledger write lock
-		ledger_notifications.notify_rolled_back (transaction, blocks, target.qualified_root (), std::move (notified));
+		ledger_notifications.notify_rolled_back (transaction, blocks, target.qualified_root (), [this] () {
+			stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
+		});
 	}
 
 	auto const outcome = error ? rollback_outcome::failed : rollback_outcome::rolled_back;
@@ -762,4 +762,28 @@ nano::error nano::block_processor_config::deserialize (nano::tomlconfig & toml)
 	toml.get_duration ("backlog_throttle_max", backlog_throttle_max);
 
 	return toml.get_error ();
+}
+
+/*
+ *
+ */
+
+nano::stat::detail nano::to_stat_detail (nano::block_processor::rollback_outcome outcome)
+{
+	switch (outcome)
+	{
+		case nano::block_processor::rollback_outcome::rolled_back:
+			return nano::stat::detail::rollback;
+		case nano::block_processor::rollback_outcome::failed:
+			return nano::stat::detail::rollback_failed;
+		case nano::block_processor::rollback_outcome::missing:
+			return nano::stat::detail::rollback_missing_block;
+		case nano::block_processor::rollback_outcome::cemented:
+			return nano::stat::detail::rollback_cemented;
+		case nano::block_processor::rollback_outcome::refused:
+			return nano::stat::detail::rollback_skipped;
+	}
+
+	debug_assert (false, "unknown rollback outcome");
+	return nano::stat::detail::_invalid;
 }

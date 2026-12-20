@@ -897,6 +897,11 @@ TEST (block_processor, forced_rollback_in_batch)
 	ASSERT_FALSE (node.block_or_pruned_exists (epoch->hash ()));
 	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor_result, nano::stat::detail::bad_signature));
 	ASSERT_EQ (node.ledger.block_count (), 2);
+
+	// The replacement is one ledger rollback, counted as a forced one too, and its notification once the observers saw it
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::forced_rollback));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back));
 }
 
 /*
@@ -982,4 +987,16 @@ TEST (block_processor, predecessor_other_account_not_kept)
 	node.block_processor.add (open, nano::block_source::live);
 	ASSERT_TIMELY (5s, node.block_or_pruned_exists (receive->hash ()));
 	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor_result, nano::stat::detail::block_position));
+}
+
+/*
+ * Every rollback outcome is counted under the stat detail of its own name
+ */
+TEST (block_processor, to_stat_detail)
+{
+	ASSERT_EQ (nano::stat::detail::rollback, nano::to_stat_detail (nano::block_processor::rollback_outcome::rolled_back));
+	ASSERT_EQ (nano::stat::detail::rollback_failed, nano::to_stat_detail (nano::block_processor::rollback_outcome::failed));
+	ASSERT_EQ (nano::stat::detail::rollback_missing_block, nano::to_stat_detail (nano::block_processor::rollback_outcome::missing));
+	ASSERT_EQ (nano::stat::detail::rollback_cemented, nano::to_stat_detail (nano::block_processor::rollback_outcome::cemented));
+	ASSERT_EQ (nano::stat::detail::rollback_skipped, nano::to_stat_detail (nano::block_processor::rollback_outcome::refused));
 }
