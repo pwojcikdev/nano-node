@@ -1,6 +1,7 @@
 #include <nano/lib/blockbuilders.hpp>
 #include <nano/lib/blocks.hpp>
 #include <nano/lib/stats_enums.hpp>
+#include <nano/lib/thread_roles.hpp>
 #include <nano/node/backlog_scan.hpp>
 #include <nano/node/block_processor.hpp>
 #include <nano/node/bounded_backlog.hpp>
@@ -10,6 +11,9 @@
 #include <nano/node/unchecked_map.hpp>
 #include <nano/secure/common.hpp>
 #include <nano/secure/ledger.hpp>
+#include <nano/store/ledger/confirmation_height.hpp>
+#include <nano/store/ledger_store.hpp>
+#include <nano/store/write_queue.hpp>
 #include <nano/test_common/chains.hpp>
 #include <nano/test_common/system.hpp>
 #include <nano/test_common/testutil.hpp>
@@ -19,10 +23,12 @@
 #include <algorithm>
 #include <any>
 #include <atomic>
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -999,4 +1005,734 @@ TEST (block_processor, to_stat_detail)
 	ASSERT_EQ (nano::stat::detail::rollback_missing_block, nano::to_stat_detail (nano::block_processor::rollback_outcome::missing));
 	ASSERT_EQ (nano::stat::detail::rollback_cemented, nano::to_stat_detail (nano::block_processor::rollback_outcome::cemented));
 	ASSERT_EQ (nano::stat::detail::rollback_skipped, nano::to_stat_detail (nano::block_processor::rollback_outcome::refused));
+}
+
+/*
+ * A rollback request goes through its targets in order and reports each: a target the filter refuses stays, a rolled back target lists the blocks removed with it, a target they included is missing, and a cemented one stays
+ * The filter is asked on the processing thread while it holds the ledger writer, only for targets that are still in the ledger and not cemented
+ * The rolled back target is counted as a ledger rollback, and its notification once the observers saw it
+ */
+TEST (block_processor, rollback_blocking)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// Two sends from genesis and the open block receiving the first one
+	nano::keypair key1;
+	nano::keypair key2;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key1.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key2.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	auto open1 = builder
+				 .state ()
+				 .account (key1.pub)
+				 .previous (0)
+				 .representative (key1.pub)
+				 .balance (1)
+				 .link (send1->hash ())
+				 .sign (key1.prv, key1.pub)
+				 .work (*system.work.generate (key1.pub))
+				 .build ();
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+	ASSERT_EQ (nano::block_status::progress, node.process (send2));
+	ASSERT_EQ (nano::block_status::progress, node.process (open1));
+
+	// The rollback observers collect what they are told
+	nano::test::shared_locked<std::vector<std::pair<std::vector<nano::block_hash>, nano::qualified_root>>> observed;
+	node.ledger_notifications.blocks_rolled_back.add ([observed] (auto const & blocks, auto const & root) {
+		std::vector<nano::block_hash> hashes;
+
+		for (auto const & block : blocks)
+		{
+			hashes.push_back (block->hash ());
+		}
+
+		observed->emplace_back (hashes, root);
+	});
+
+	// The filter records where it is asked and refuses the second send
+	struct filter_call
+	{
+		nano::block_hash hash;
+		bool on_processing_thread;
+		bool holds_writer;
+	};
+	std::vector<filter_call> calls;
+	auto const filter = [&] (nano::block_hash const & hash) {
+		calls.push_back ({ .hash = hash, .on_processing_thread = nano::thread_role::get () == nano::thread_role::name::block_processing, .holds_writer = node.store.write_queue.contains (nano::store::writer::block_processor) });
+		return hash != send2->hash ();
+	};
+	auto const results = node.block_processor.rollback_blocking ({ .targets = { send2->hash (), send1->hash (), open1->hash (), nano::dev::genesis->hash () }, .filter = filter });
+	ASSERT_TRUE (results.has_value ());
+	ASSERT_EQ (4, results.value ().size ());
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+
+	// The second send is refused and stays
+	auto const & refused = results.value ()[0];
+	ASSERT_EQ (send2->hash (), refused.target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::refused, refused.outcome);
+	ASSERT_TRUE (refused.blocks.empty ());
+
+	// The first send takes the second send and the open block with it, in removal order
+	auto const & rolled_back = results.value ()[1];
+	ASSERT_EQ (send1->hash (), rolled_back.target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::rolled_back, rolled_back.outcome);
+	ASSERT_EQ (3, rolled_back.blocks.size ());
+	ASSERT_EQ (send2->hash (), rolled_back.blocks[0]->hash ());
+	ASSERT_EQ (open1->hash (), rolled_back.blocks[1]->hash ());
+	ASSERT_EQ (send1->hash (), rolled_back.blocks[2]->hash ());
+
+	// The open block went with the first send, and genesis is cemented
+	auto const & missing = results.value ()[2];
+	ASSERT_EQ (open1->hash (), missing.target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::missing, missing.outcome);
+	ASSERT_TRUE (missing.blocks.empty ());
+	auto const & cemented = results.value ()[3];
+	ASSERT_EQ (nano::dev::genesis->hash (), cemented.target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::cemented, cemented.outcome);
+	ASSERT_TRUE (cemented.blocks.empty ());
+
+	// The filter was asked for the two sends only, each time on the processing thread holding the writer
+	ASSERT_EQ (2, calls.size ());
+	ASSERT_EQ (send2->hash (), calls[0].hash);
+	ASSERT_TRUE (calls[0].on_processing_thread);
+	ASSERT_TRUE (calls[0].holds_writer);
+	ASSERT_EQ (send1->hash (), calls[1].hash);
+	ASSERT_TRUE (calls[1].on_processing_thread);
+	ASSERT_TRUE (calls[1].holds_writer);
+
+	// The removal is committed by the time the request returns
+	ASSERT_FALSE (node.block_or_pruned_exists (send1->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (send2->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (open1->hash ()));
+	ASSERT_EQ (1, node.ledger.block_count ());
+
+	// The rolled back target is counted once as a ledger rollback, not as a forced one
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_failed));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::forced_rollback));
+
+	// The observers are told once, with the removed blocks and the root of the rolled back target, and the notification is counted after them
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back));
+	ASSERT_EQ (1, observed->size ());
+	auto const notification = observed.lock ()->front ();
+	ASSERT_EQ ((std::vector<nano::block_hash>{ send2->hash (), open1->hash (), send1->hash () }), notification.first);
+	ASSERT_EQ (send1->qualified_root (), notification.second);
+}
+
+/*
+ * A rollback the ledger stops at a cemented dependent fails, and lists the blocks it removed before getting there
+ */
+TEST (block_processor, rollback_blocking_failed)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// A send received by an open block, with a later send on top of it
+	nano::keypair key1;
+	nano::keypair key2;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key1.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key2.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	auto open1 = builder
+				 .state ()
+				 .account (key1.pub)
+				 .previous (0)
+				 .representative (key1.pub)
+				 .balance (1)
+				 .link (send1->hash ())
+				 .sign (key1.prv, key1.pub)
+				 .work (*system.work.generate (key1.pub))
+				 .build ();
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+	ASSERT_EQ (nano::block_status::progress, node.process (send2));
+	ASSERT_EQ (nano::block_status::progress, node.process (open1));
+
+	// Only the open block is cemented, through its account's confirmation height
+	{
+		auto transaction = node.ledger.tx_begin_write ();
+		node.store.confirmation_height.put (transaction, key1.pub, { 1, open1->hash () });
+	}
+
+	// The first send's rollback removes the later send, then stops at the cemented open block
+	auto const results = node.block_processor.rollback_blocking ({ .targets = { send1->hash () } });
+	ASSERT_TRUE (results.has_value ());
+	ASSERT_EQ (1, results.value ().size ());
+	auto const & result = results.value ().front ();
+	ASSERT_EQ (send1->hash (), result.target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::failed, result.outcome);
+	ASSERT_EQ (1, result.blocks.size ());
+	ASSERT_EQ (send2->hash (), result.blocks.front ()->hash ());
+
+	// The first send and the open block stay
+	ASSERT_TRUE (node.block_or_pruned_exists (send1->hash ()));
+	ASSERT_TRUE (node.block_or_pruned_exists (open1->hash ()));
+	ASSERT_FALSE (node.block_or_pruned_exists (send2->hash ()));
+
+	// The rollback is counted as a failed ledger rollback, and the later send it removed is still notified
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback_failed));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::ledger, nano::stat::detail::rollback));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back));
+}
+
+/*
+ * A request attempts no further target once it removed max_blocks blocks, while a target it does attempt goes with all its dependents
+ */
+TEST (block_processor, rollback_blocking_max_blocks)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// Two sends from genesis and the open block receiving the first one
+	nano::keypair key1;
+	nano::keypair key2;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key1.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key2.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	auto open1 = builder
+				 .state ()
+				 .account (key1.pub)
+				 .previous (0)
+				 .representative (key1.pub)
+				 .balance (1)
+				 .link (send1->hash ())
+				 .sign (key1.prv, key1.pub)
+				 .work (*system.work.generate (key1.pub))
+				 .build ();
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+	ASSERT_EQ (nano::block_status::progress, node.process (send2));
+	ASSERT_EQ (nano::block_status::progress, node.process (open1));
+
+	// The open block alone reaches the limit of one block, so the second send is not attempted
+	auto const results1 = node.block_processor.rollback_blocking ({ .targets = { open1->hash (), send2->hash () }, .max_blocks = 1 });
+	ASSERT_TRUE (results1.has_value ());
+	ASSERT_EQ (1, results1.value ().size ());
+	ASSERT_EQ (open1->hash (), results1.value ().front ().target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::rolled_back, results1.value ().front ().outcome);
+	ASSERT_EQ (1, results1.value ().front ().blocks.size ());
+	ASSERT_FALSE (node.block_or_pruned_exists (open1->hash ()));
+	ASSERT_TRUE (node.block_or_pruned_exists (send2->hash ()));
+
+	// The first send goes with the second one past the limit, and genesis after it is not attempted
+	auto const results2 = node.block_processor.rollback_blocking ({ .targets = { send1->hash (), nano::dev::genesis->hash () }, .max_blocks = 1 });
+	ASSERT_TRUE (results2.has_value ());
+	ASSERT_EQ (1, results2.value ().size ());
+	ASSERT_EQ (send1->hash (), results2.value ().front ().target);
+	ASSERT_EQ (nano::block_processor::rollback_outcome::rolled_back, results2.value ().front ().outcome);
+	ASSERT_EQ (2, results2.value ().front ().blocks.size ());
+	ASSERT_EQ (send2->hash (), results2.value ().front ().blocks[0]->hash ());
+	ASSERT_EQ (send1->hash (), results2.value ().front ().blocks[1]->hash ());
+	ASSERT_EQ (1, node.ledger.block_count ());
+}
+
+/*
+ * A rollback request is served while block processing waits on the backlog throttle, which keeps holding the queued blocks back afterwards
+ */
+TEST (block_processor, rollback_blocking_while_throttled)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	// Throttle for a minute once more than three blocks are unconfirmed, with nothing else rolling back
+	node_config.max_backlog = 2;
+	node_config.backlog_scan->enable = false;
+	node_config.bounded_backlog->enable = false;
+	node_config.block_processor->backlog_throttle = 1min;
+	node_config.block_processor->backlog_throttle_max = 1min;
+	auto & node = *system.add_node (node_config);
+
+	// Five unconfirmed sends put the backlog over the threshold
+	nano::keypair key;
+	nano::block_builder builder;
+	std::vector<std::shared_ptr<nano::block>> sends;
+	auto latest = nano::dev::genesis->hash ();
+
+	for (int n = 1; n <= 5; ++n)
+	{
+		auto send = builder
+					.state ()
+					.account (nano::dev::genesis_key.pub)
+					.previous (latest)
+					.representative (nano::dev::genesis_key.pub)
+					.balance (nano::dev::constants.genesis_amount - n)
+					.link (key.pub)
+					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					.work (*system.work.generate (latest))
+					.build ();
+		ASSERT_EQ (nano::block_status::progress, node.process (send));
+		latest = send->hash ();
+		sends.push_back (send);
+	}
+
+	// A queued block that does not depend on the last send makes the processing thread wait on the throttle
+	auto open = builder
+				.state ()
+				.account (key.pub)
+				.previous (0)
+				.representative (key.pub)
+				.balance (1)
+				.link (sends.front ()->hash ())
+				.sign (key.prv, key.pub)
+				.work (*system.work.generate (key.pub))
+				.build ();
+	ASSERT_TRUE (node.block_processor.add (open, nano::block_source::live));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+
+	// The request is served while the throttle lasts
+	auto const results = node.block_processor.rollback_blocking ({ .targets = { sends.back ()->hash () } });
+	ASSERT_TRUE (results.has_value ());
+	ASSERT_EQ (1, results.value ().size ());
+	ASSERT_EQ (nano::block_processor::rollback_outcome::rolled_back, results.value ().front ().outcome);
+	ASSERT_FALSE (node.block_or_pruned_exists (sends.back ()->hash ()));
+
+	// The backlog is still over the threshold, so the same throttle keeps the open block queued
+	ASSERT_EQ (1, node.block_processor.size ());
+	ASSERT_FALSE (node.block_or_pruned_exists (open->hash ()));
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+}
+
+/*
+ * A stopped processor refuses a rollback request at once instead of queueing it
+ */
+TEST (block_processor, rollback_blocking_after_stop)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	node.block_processor.stop ();
+
+	// The request returns without an outcome and is counted as refused, not as queued
+	auto const results = node.block_processor.rollback_blocking ({ .targets = { nano::dev::genesis->hash () } });
+	ASSERT_FALSE (results.has_value ());
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request_refused));
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+}
+
+/*
+ * A rollback request still queued when the processor stops returns without an outcome, instead of waiting for a promise nobody would keep
+ */
+TEST (block_processor, rollback_blocking_released_on_stop)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// An unconfirmed send to request a rollback of
+	nano::keypair key;
+	nano::block_builder builder;
+	auto send = builder
+				.state ()
+				.account (nano::dev::genesis_key.pub)
+				.previous (nano::dev::genesis->hash ())
+				.representative (nano::dev::genesis_key.pub)
+				.balance (nano::dev::constants.genesis_amount - 1)
+				.link (key.pub)
+				.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				.work (*system.work.generate (nano::dev::genesis->hash ()))
+				.build ();
+	ASSERT_EQ (nano::block_status::progress, node.process (send));
+
+	// A processor that never runs keeps the request queued until it stops
+	idle_block_processor idle{ node };
+
+	// The request waits on another thread, it returns only once it is served or dropped
+	std::atomic<bool> returned{ false };
+	std::optional<std::deque<nano::block_processor::rollback_target_result>> results;
+	std::thread waiter{ [&] () {
+		results = idle.processor.rollback_blocking ({ .targets = { send->hash () } });
+		returned = true;
+	} };
+
+	// Once the request is queued, only stop () can release the waiter, checked without returning early so the waiter is always joined
+	EXPECT_TIMELY (5s, 1 == node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+	EXPECT_FALSE (returned);
+
+	// Stopping drops the request, which releases the waiter without an outcome and leaves the send in place
+	idle.processor.stop ();
+	waiter.join ();
+	ASSERT_TRUE (returned);
+	ASSERT_FALSE (results.has_value ());
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request_dropped));
+	ASSERT_TRUE (node.block_or_pruned_exists (send->hash ()));
+}
+
+/*
+ * Rollback requests that keep coming while a block waits on the backlog throttle are served only until the throttle's deadline, then the block goes ahead of the next request
+ */
+TEST (block_processor, rollback_blocking_throttle_deadline)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	// Throttle for half a second once more than three blocks are unconfirmed, with nothing else rolling back
+	node_config.max_backlog = 2;
+	node_config.backlog_scan->enable = false;
+	node_config.bounded_backlog->enable = false;
+	node_config.block_processor->backlog_throttle = 500ms;
+	node_config.block_processor->backlog_throttle_max = 500ms;
+	auto & node = *system.add_node (node_config);
+
+	// Five unconfirmed sends put the backlog over the threshold
+	nano::keypair key;
+	nano::block_builder builder;
+	std::vector<std::shared_ptr<nano::block>> sends;
+	auto latest = nano::dev::genesis->hash ();
+
+	for (int n = 1; n <= 5; ++n)
+	{
+		auto send = builder
+					.state ()
+					.account (nano::dev::genesis_key.pub)
+					.previous (latest)
+					.representative (nano::dev::genesis_key.pub)
+					.balance (nano::dev::constants.genesis_amount - n)
+					.link (key.pub)
+					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					.work (*system.work.generate (latest))
+					.build ();
+		ASSERT_EQ (nano::block_status::progress, node.process (send));
+		latest = send->hash ();
+		sends.push_back (send);
+	}
+
+	// A first request holds the processing thread until its gate opens, then refuses its target
+	nano::test::shared_gate holder_gate;
+	std::thread holder{ [&] () {
+		auto const hold = [holder_gate] (nano::block_hash const &) {
+			holder_gate.wait ();
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { sends[0]->hash () }, .filter = hold });
+	} };
+	EXPECT_TIMELY (5s, 1 == holder_gate.waiting ());
+
+	// Meanwhile a block that does not depend on the sends queues up, and a second request whose filter notes whether the block has landed, then holds the processing thread until its own gate opens
+	auto open = builder
+				.state ()
+				.account (key.pub)
+				.previous (0)
+				.representative (key.pub)
+				.balance (1)
+				.link (sends.front ()->hash ())
+				.sign (key.prv, key.pub)
+				.work (*system.work.generate (key.pub))
+				.build ();
+	EXPECT_TRUE (node.block_processor.add (open, nano::block_source::live));
+	nano::test::shared_gate gate;
+	std::optional<bool> throttled_saw_block;
+	std::thread throttled{ [&] () {
+		auto const hold = [&] (nano::block_hash const &) {
+			throttled_saw_block = node.block_or_pruned_exists (open->hash ());
+			gate.wait ();
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { sends[1]->hash () }, .filter = hold });
+	} };
+	EXPECT_TIMELY (5s, 2 == node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+
+	// Released, the processing thread starts the throttle for the block and serves the second request during it
+	holder_gate.open ();
+	EXPECT_TIMELY (5s, 1 == gate.waiting ());
+	EXPECT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+
+	// A third request queues behind it, its filter notes whether the block has landed by the time it is asked
+	std::optional<bool> next_saw_block;
+	std::thread next{ [&] () {
+		auto const note = [&] (nano::block_hash const &) {
+			next_saw_block = node.block_or_pruned_exists (open->hash ());
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { sends[2]->hash () }, .filter = note });
+	} };
+	EXPECT_TIMELY (5s, 3 == node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+
+	// The throttle's deadline passes while the second request holds the processing thread, everything up to the joins is checked without returning early so the threads are always joined
+	WAIT (1s);
+	gate.open ();
+	holder.join ();
+	throttled.join ();
+	next.join ();
+
+	// The second request was served while the block waited, and once the deadline had passed the block went ahead of the third request
+	ASSERT_EQ (std::make_optional (false), throttled_saw_block);
+	ASSERT_EQ (std::make_optional (true), next_saw_block);
+	ASSERT_EQ (1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+}
+
+/*
+ * Between two batches of blocks the processing thread serves one rollback request, so requests queued faster than they are served do not hold a block back
+ */
+TEST (block_processor, rollback_blocking_between_batches)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// Four sends from genesis for the requests to name, and a fifth to queue as a block
+	nano::keypair key;
+	nano::block_builder builder;
+	std::vector<std::shared_ptr<nano::block>> sends;
+	auto latest = nano::dev::genesis->hash ();
+
+	for (int n = 1; n <= 5; ++n)
+	{
+		auto send = builder
+					.state ()
+					.account (nano::dev::genesis_key.pub)
+					.previous (latest)
+					.representative (nano::dev::genesis_key.pub)
+					.balance (nano::dev::constants.genesis_amount - n)
+					.link (key.pub)
+					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					.work (*system.work.generate (latest))
+					.build ();
+		latest = send->hash ();
+		sends.push_back (send);
+	}
+
+	for (int n = 0; n < 4; ++n)
+	{
+		ASSERT_EQ (nano::block_status::progress, node.process (sends[n]));
+	}
+
+	// The first request's filter holds the processing thread until the gate opens, then refuses its target
+	nano::test::shared_gate gate;
+	std::thread first{ [&] () {
+		auto const hold = [gate] (nano::block_hash const &) {
+			gate.wait ();
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { sends[0]->hash () }, .filter = hold });
+	} };
+	EXPECT_TIMELY (5s, 1 == gate.waiting ());
+
+	// Three more requests queue behind it, each filter notes whether the block has landed by the time it is asked, then refuses its target
+	nano::test::shared_locked<std::vector<bool>> landed;
+	std::vector<std::thread> others;
+
+	for (int n = 1; n <= 3; ++n)
+	{
+		others.emplace_back ([&, n] () {
+			auto const note_landed = [&] (nano::block_hash const &) {
+				landed->push_back (node.block_or_pruned_exists (sends[4]->hash ()));
+				return false;
+			};
+			node.block_processor.rollback_blocking ({ .targets = { sends[n]->hash () }, .filter = note_landed });
+		});
+	}
+
+	EXPECT_TIMELY (5s, 4 == node.stats.count (nano::stat::type::block_processor, nano::stat::detail::rollback_request));
+
+	// The block queues behind the requests, everything up to the joins is checked without returning early so the threads are always joined
+	EXPECT_TRUE (node.block_processor.add (sends[4], nano::block_source::live));
+	EXPECT_EQ (1, node.block_processor.size ());
+
+	// Once released, the processing thread finishes the request it holds and processes the block before serving the next request
+	gate.open ();
+	first.join ();
+
+	for (auto & thread : others)
+	{
+		thread.join ();
+	}
+
+	// Every request queued with the block found it landed
+	auto const answers = *landed.lock ();
+	ASSERT_EQ (3, answers.size ());
+	ASSERT_EQ (3, std::count (answers.begin (), answers.end (), true));
+}
+
+/*
+ * A processor told to stop while it serves a rollback request starts no further batch, the blocks queued behind the request are dropped
+ */
+TEST (block_processor, rollback_blocking_stopped_while_serving)
+{
+	nano::test::system system;
+	auto & node = *system.add_node ();
+
+	// A send for the request to name, and a second one to queue behind it
+	nano::keypair key;
+	nano::block_builder builder;
+	auto send1 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (nano::dev::genesis->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 1)
+				 .link (key.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (nano::dev::genesis->hash ()))
+				 .build ();
+	auto send2 = builder
+				 .state ()
+				 .account (nano::dev::genesis_key.pub)
+				 .previous (send1->hash ())
+				 .representative (nano::dev::genesis_key.pub)
+				 .balance (nano::dev::constants.genesis_amount - 2)
+				 .link (key.pub)
+				 .sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+				 .work (*system.work.generate (send1->hash ()))
+				 .build ();
+	ASSERT_EQ (nano::block_status::progress, node.process (send1));
+
+	// The request's filter holds the processing thread until the gate opens, then refuses its target
+	nano::test::shared_gate gate;
+	std::thread requester{ [&] () {
+		auto const hold = [gate] (nano::block_hash const &) {
+			gate.wait ();
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { send1->hash () }, .filter = hold });
+	} };
+	EXPECT_TIMELY (5s, 1 == gate.waiting ());
+
+	// The second send queues behind the request, and copies of it are queued until the processor, told to stop on another thread, refuses one
+	EXPECT_TRUE (node.block_processor.add (send2, nano::block_source::local));
+	std::thread stopper{ [&] () {
+		node.block_processor.stop ();
+	} };
+	EXPECT_TIMELY (5s, !node.block_processor.add (send2, nano::block_source::local));
+
+	// Released, the processing thread finishes the request and exits, everything up to the joins is checked without returning early so the threads are always joined
+	gate.open ();
+	requester.join ();
+	stopper.join ();
+
+	// No block was processed, the queued copies were dropped
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor_result));
+	ASSERT_FALSE (node.block_or_pruned_exists (send2->hash ()));
+	ASSERT_EQ (0, node.block_processor.size ());
+}
+
+/*
+ * A processor told to stop while it serves a rollback request during the backlog throttle starts no batch afterwards, the block waiting on the throttle is dropped
+ */
+TEST (block_processor, rollback_blocking_stopped_while_throttled)
+{
+	nano::test::system system;
+
+	nano::node_config node_config;
+	// Throttle for a minute once more than three blocks are unconfirmed, with nothing else rolling back
+	node_config.max_backlog = 2;
+	node_config.backlog_scan->enable = false;
+	node_config.bounded_backlog->enable = false;
+	node_config.block_processor->backlog_throttle = 1min;
+	node_config.block_processor->backlog_throttle_max = 1min;
+	auto & node = *system.add_node (node_config);
+
+	// Five unconfirmed sends put the backlog over the threshold
+	nano::keypair key;
+	nano::block_builder builder;
+	std::vector<std::shared_ptr<nano::block>> sends;
+	auto latest = nano::dev::genesis->hash ();
+
+	for (int n = 1; n <= 5; ++n)
+	{
+		auto send = builder
+					.state ()
+					.account (nano::dev::genesis_key.pub)
+					.previous (latest)
+					.representative (nano::dev::genesis_key.pub)
+					.balance (nano::dev::constants.genesis_amount - n)
+					.link (key.pub)
+					.sign (nano::dev::genesis_key.prv, nano::dev::genesis_key.pub)
+					.work (*system.work.generate (latest))
+					.build ();
+		ASSERT_EQ (nano::block_status::progress, node.process (send));
+		latest = send->hash ();
+		sends.push_back (send);
+	}
+
+	// A queued block that does not depend on the sends makes the processing thread wait on the throttle
+	auto open = builder
+				.state ()
+				.account (key.pub)
+				.previous (0)
+				.representative (key.pub)
+				.balance (1)
+				.link (sends.front ()->hash ())
+				.sign (key.prv, key.pub)
+				.work (*system.work.generate (key.pub))
+				.build ();
+	ASSERT_TRUE (node.block_processor.add (open, nano::block_source::live));
+	ASSERT_TIMELY_EQ (5s, 1, node.stats.count (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog));
+
+	// A request served during the throttle holds the processing thread until the gate opens, then refuses its target
+	nano::test::shared_gate gate;
+	std::thread requester{ [&] () {
+		auto const hold = [gate] (nano::block_hash const &) {
+			gate.wait ();
+			return false;
+		};
+		node.block_processor.rollback_blocking ({ .targets = { sends[0]->hash () }, .filter = hold });
+	} };
+	EXPECT_TIMELY (5s, 1 == gate.waiting ());
+
+	// The processor is told to stop on another thread while the request holds it, copies of the block are queued until it refuses one
+	std::thread stopper{ [&] () {
+		node.block_processor.stop ();
+	} };
+	EXPECT_TIMELY (5s, !node.block_processor.add (open, nano::block_source::local));
+
+	// Released, the processing thread finishes the request and exits, everything up to the joins is checked without returning early so the threads are always joined
+	gate.open ();
+	requester.join ();
+	stopper.join ();
+
+	// No block was processed, the waiting block and its copies were dropped
+	ASSERT_EQ (0, node.stats.count (nano::stat::type::block_processor_result));
+	ASSERT_FALSE (node.block_or_pruned_exists (open->hash ()));
+	ASSERT_EQ (0, node.block_processor.size ());
 }

@@ -107,6 +107,10 @@ void nano::block_processor::stop ()
 		nano::lock_guard<nano::mutex> lock{ mutex };
 		stats.add (nano::stat::type::block_processor, nano::stat::detail::stopped, queue.size ());
 		queue.clear ();
+
+		// Rollback requests still queued are dropped too, which releases their callers without an outcome
+		stats.add (nano::stat::type::block_processor, nano::stat::detail::rollback_request_dropped, rollback_queue.size ());
+		rollback_queue.clear ();
 	}
 }
 
@@ -263,6 +267,39 @@ void nano::block_processor::force (std::shared_ptr<nano::block> const & block)
 	}
 }
 
+auto nano::block_processor::rollback_blocking (rollback_request request) -> std::optional<std::deque<rollback_target_result>>
+{
+	logger.debug (nano::log::type::block_processor, "Rolling back {} targets (blocking)", request.targets.size ());
+
+	queued_rollback entry{ .request = std::move (request) };
+	auto future = entry.promise.get_future ();
+	{
+		nano::lock_guard<nano::mutex> guard{ mutex };
+
+		// Checked under the lock stop () takes, so a request is either refused here or queued before stop () drops the queue
+		if (stopped)
+		{
+			stats.inc (nano::stat::type::block_processor, nano::stat::detail::rollback_request_refused);
+			return std::nullopt;
+		}
+
+		rollback_queue.push_back (std::move (entry));
+	}
+	condition.notify_all ();
+	stats.inc (nano::stat::type::block_processor, nano::stat::detail::rollback_request);
+
+	try
+	{
+		return future.get ();
+	}
+	catch (std::future_error const &)
+	{
+		logger.debug (nano::log::type::block_processor, "Rollback request dropped");
+	}
+
+	return std::nullopt;
+}
+
 bool nano::block_processor::add_impl (nano::block_context ctx, std::shared_ptr<nano::transport::channel> const & channel)
 {
 	auto const source = ctx.source;
@@ -325,6 +362,8 @@ auto nano::block_processor::rollback_targets (secure::write_transaction & transa
 		{
 			break;
 		}
+
+		transaction.refresh_if_needed ();
 
 		auto result = rollback_target (transaction, target, request);
 		removed += result.blocks.size ();
@@ -422,9 +461,22 @@ void nano::block_processor::wait_backlog (nano::unique_lock<nano::mutex> & lock)
 
 	stats.inc (nano::stat::type::block_processor, nano::stat::detail::cooldown_backlog);
 
-	condition.wait_for (lock, throttle_wait, [&] {
-		return stopped || backlog_factor () < 1.0;
-	});
+	auto const deadline = std::chrono::steady_clock::now () + throttle_wait;
+
+	while (!stopped && backlog_factor () >= 1.0 && std::chrono::steady_clock::now () < deadline)
+	{
+		// Rollback requests bring the backlog down, so they are served while blocks wait
+		if (!rollback_queue.empty ())
+		{
+			process_rollback_request (lock);
+			debug_assert (!lock.owns_lock ());
+			lock.lock ();
+		}
+		else
+		{
+			condition.wait_until (lock, deadline);
+		}
+	}
 }
 
 void nano::block_processor::run ()
@@ -433,12 +485,26 @@ void nano::block_processor::run ()
 	while (!stopped)
 	{
 		condition.wait (lock, [this] {
-			return stopped || !queue.empty ();
+			return stopped || !queue.empty () || !rollback_queue.empty ();
 		});
 
 		if (stopped)
 		{
 			return;
+		}
+
+		// A rollback request goes ahead of each batch, the throttle and the notification cooldown only hold back blocks
+		if (!rollback_queue.empty ())
+		{
+			process_rollback_request (lock);
+			debug_assert (!lock.owns_lock ());
+			lock.lock ();
+		}
+
+		// No batch when no block is queued, or when the processor stopped while serving the request
+		if (stopped || queue.empty ())
+		{
+			continue;
 		}
 
 		if (config.enable_throttling)
@@ -456,6 +522,12 @@ void nano::block_processor::run ()
 		});
 
 		lock.lock ();
+
+		// No batch once the processor was told to stop while it waited on the throttle or the cooldown
+		if (stopped)
+		{
+			return;
+		}
 
 		if (!queue.empty ())
 		{
@@ -565,6 +637,29 @@ void nano::block_processor::process_batch (nano::unique_lock<nano::mutex> & lock
 	ledger_notifications.notify_processed (transaction, std::move (processed), [this] {
 		stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_processed);
 	});
+}
+
+void nano::block_processor::process_rollback_request (nano::unique_lock<nano::mutex> & lock)
+{
+	debug_assert (lock.owns_lock ());
+	debug_assert (!mutex.try_lock ());
+	debug_assert (!rollback_queue.empty ());
+
+	auto entry = std::move (rollback_queue.front ());
+	rollback_queue.pop_front ();
+
+	lock.unlock ();
+
+	auto transaction = ledger.tx_begin_write (nano::store::writer::block_processor);
+
+	auto results = rollback_targets (transaction, entry.request);
+
+	// We had rocksdb issues in the past, ensure that rep weights are always consistent
+	ledger.verify_consistency (transaction);
+
+	// The caller learns the outcome once the rollbacks are committed
+	transaction.commit ();
+	entry.promise.set_value (std::move (results));
 }
 
 void nano::block_processor::verify_signatures (std::deque<nano::block_context> & batch)

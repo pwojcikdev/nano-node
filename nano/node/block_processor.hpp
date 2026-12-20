@@ -134,6 +134,9 @@ public:
 	/// Rolls back the targets of the request under the caller's write transaction, returns the outcome of each attempted target in order
 	auto rollback_targets (secure::write_transaction &, rollback_request const &) -> std::deque<rollback_target_result>;
 
+	/// Rolls back the targets on the processing thread, also while block processing is throttled, and waits for the outcome of each attempted target, returns nullopt if the processor stopped before serving the request
+	auto rollback_blocking (rollback_request) -> std::optional<std::deque<rollback_target_result>>;
+
 	/// Total number of queued blocks
 	std::size_t size () const;
 	/// Number of queued blocks from the given source
@@ -162,6 +165,8 @@ private:
 	void verify_signatures (std::deque<nano::block_context> &);
 	/// Processes the next batch of blocks under a single write transaction and queues result notifications
 	void process_batch (nano::unique_lock<nano::mutex> &);
+	/// Serves the oldest rollback request under its own write transaction and hands its caller the outcome once committed
+	void process_rollback_request (nano::unique_lock<nano::mutex> &);
 	/// Pops up to max_count blocks from the queue
 	std::deque<nano::block_context> next_batch (size_t max_count);
 	/// Pops the next block from the queue
@@ -186,6 +191,16 @@ private:
 private:
 	/// Queue of blocks to be processed, fairly balanced between sources, a peer's blocks stay worth processing once it is gone
 	nano::fair_queue<nano::block_context, nano::block_source, std::shared_ptr<nano::transport::channel>> queue{ nano::dead_origin_policy::serve };
+
+	/// Rollback request waiting for the processing thread, with the promise its caller waits on
+	struct queued_rollback
+	{
+		rollback_request request;
+		std::promise<std::deque<rollback_target_result>> promise;
+	};
+
+	/// Rollback requests in arrival order, one is served between batches and any number while blocks wait on the throttle
+	std::deque<queued_rollback> rollback_queue;
 
 	/// Verifies block signatures before the ledger writer is taken
 	nano::signature_verifier verifier;

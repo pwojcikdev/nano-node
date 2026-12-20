@@ -269,6 +269,9 @@ enum class detail
 	signer_unresolved,
 	forced_rollback,
 	forced_rollback_failed,
+	rollback_request,
+	rollback_request_refused,
+	rollback_request_dropped,
 
 	// block source
 	live,
