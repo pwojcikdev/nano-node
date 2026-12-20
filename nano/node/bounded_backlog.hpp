@@ -128,6 +128,7 @@ private: // Dependencies
 	nano::ledger_notifications & ledger_notifications;
 	nano::bucketing & bucketing;
 	nano::backlog_scan & backlog_scan;
+	nano::block_processor & block_processor;
 	nano::cementing_set & cementing_set;
 	nano::stats & stats;
 	nano::logger & logger;

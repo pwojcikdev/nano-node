@@ -15,6 +15,7 @@
 #include <nano/node/unchecked_map.hpp>
 #include <nano/secure/ledger.hpp>
 #include <nano/secure/ledger_set_any.hpp>
+#include <nano/secure/ledger_set_cemented.hpp>
 
 #include <utility>
 #include <vector>
@@ -300,27 +301,90 @@ void nano::block_processor::rollback_competitor (secure::write_transaction & tra
 		// Replace our block with the winner and roll back any dependent blocks
 		logger.debug (nano::log::type::block_processor, "Rolling back: {} and replacing with: {}", successor->hash (), hash);
 
-		std::deque<std::shared_ptr<nano::block>> rollback_list;
-		bool error = ledger.rollback (transaction, successor->hash (), rollback_list);
-		if (error)
+		auto const result = rollback (transaction, *successor, [this] () {
+			stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
+		});
+
+		if (result.outcome == rollback_outcome::failed)
 		{
 			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback_failed);
-			logger.warn (nano::log::type::block_processor, "Failed to roll back: {} (succeeded with {} dependents)", successor->hash (), rollback_list.size ());
 		}
 		else
 		{
 			stats.inc (nano::stat::type::ledger, nano::stat::detail::rollback);
-			logger.debug (nano::log::type::block_processor, "Rolled back {} with {} dependents", successor->hash (), rollback_list.size ());
-		}
-
-		if (!rollback_list.empty ())
-		{
-			// Notify observers of the rolled back blocks on a background thread while not holding the ledger write lock
-			ledger_notifications.notify_rolled_back (transaction, std::move (rollback_list), fork_block.qualified_root (), [this] {
-				stats.inc (nano::stat::type::block_processor, nano::stat::detail::notify_rolled_back);
-			});
 		}
 	}
+}
+
+auto nano::block_processor::rollback_targets (secure::write_transaction & transaction, rollback_request const & request) -> std::deque<rollback_target_result>
+{
+	std::deque<rollback_target_result> results;
+	std::size_t removed = 0;
+
+	for (auto const & target : request.targets)
+	{
+		if (removed >= request.max_blocks)
+		{
+			break;
+		}
+
+		auto result = rollback_target (transaction, target, request);
+		removed += result.blocks.size ();
+		results.push_back (std::move (result));
+	}
+
+	return results;
+}
+
+auto nano::block_processor::rollback_target (secure::write_transaction & transaction, nano::block_hash const & target, rollback_request const & request) -> rollback_target_result
+{
+	auto const block = ledger.any.block_get (transaction, target);
+
+	if (block == nullptr)
+	{
+		return { .target = target, .outcome = rollback_outcome::missing };
+	}
+
+	if (ledger.cemented.block_exists (transaction, *block))
+	{
+		return { .target = target, .outcome = rollback_outcome::cemented };
+	}
+
+	// Asked only for a target that can be rolled back, right before its rollback
+	if (request.filter && !request.filter (target))
+	{
+		return { .target = target, .outcome = rollback_outcome::refused };
+	}
+
+	logger.debug (nano::log::type::block_processor, "Rolling back: {}, account: {}", target, block->account ());
+
+	return rollback (transaction, *block, request.notified);
+}
+
+auto nano::block_processor::rollback (secure::write_transaction & transaction, nano::block const & target, std::function<void ()> notified) -> rollback_target_result
+{
+	auto const hash = target.hash ();
+
+	std::deque<std::shared_ptr<nano::block>> blocks;
+	bool const error = ledger.rollback (transaction, hash, blocks);
+
+	if (error)
+	{
+		logger.warn (nano::log::type::block_processor, "Failed to roll back: {} (succeeded with {} dependents)", hash, blocks.size ());
+	}
+	else
+	{
+		logger.debug (nano::log::type::block_processor, "Rolled back {} with {} dependents", hash, blocks.size ());
+	}
+
+	if (!blocks.empty ())
+	{
+		// Notify observers of the rolled back blocks on a background thread while not holding the ledger write lock
+		ledger_notifications.notify_rolled_back (transaction, blocks, target.qualified_root (), std::move (notified));
+	}
+
+	auto const outcome = error ? rollback_outcome::failed : rollback_outcome::rolled_back;
+	return { .target = hash, .outcome = outcome, .blocks = std::move (blocks) };
 }
 
 double nano::block_processor::backlog_factor () const

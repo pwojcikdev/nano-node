@@ -28,6 +28,7 @@ nano::bounded_backlog::bounded_backlog (nano::node_config const & config_a, nano
 	ledger_notifications{ ledger_notifications_a },
 	bucketing{ bucketing_a },
 	backlog_scan{ backlog_scan_a },
+	block_processor{ block_processor_a },
 	cementing_set{ cementing_set_a },
 	stats{ stats_a },
 	logger{ logger_a },
@@ -306,62 +307,42 @@ std::deque<nano::block_hash> nano::bounded_backlog::perform_rollbacks (std::dequ
 
 	auto transaction = ledger.tx_begin_write (nano::store::writer::bounded_backlog);
 
-	std::deque<nano::block_hash> processed;
-	for (auto const & hash : targets)
-	{
-		// Skip the rollback if the block is being used by the node, this should be race free as it's checked while holding the ledger write lock
-		if (!should_rollback (hash) || !ledger.block_uncemented (transaction, hash))
-		{
-			stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_skipped);
-			continue;
-		}
-
-		// Here we check that the block is still OK to rollback, there could be a delay between gathering the targets and performing the rollbacks
-		if (auto block = ledger.any.block_get (transaction, hash))
-		{
-			logger.debug (nano::log::type::bounded_backlog, "Rolling back: {}, account: {}", hash, block->account ());
-
-			std::deque<std::shared_ptr<nano::block>> rollback_list;
-			bool error = ledger.rollback (transaction, hash, rollback_list);
-			if (error)
-			{
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
-				logger.warn (nano::log::type::bounded_backlog, "Failed to roll back: {} (succeeded with {} dependents)", hash, rollback_list.size ());
-			}
-			else
-			{
-				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
-				logger.debug (nano::log::type::bounded_backlog, "Rolled back {} with {} dependents", hash, rollback_list.size ());
-			}
-
-			for (auto const & rollback : rollback_list)
-			{
-				processed.push_back (rollback->hash ());
-			}
-
-			if (!rollback_list.empty ())
-			{
-				// Notify observers of the rolled back blocks on a background thread, avoid dispatching notifications when holding ledger write transaction
-				ledger_notifications.notify_rolled_back (transaction, std::move (rollback_list), block->qualified_root (), [this] {
-					stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::notify_rolled_back);
-				});
-			}
-
-			// Return early if we reached the maximum number of rollbacks
-			if (processed.size () >= max_rollbacks)
-			{
-				break;
-			}
-		}
-		else
-		{
-			stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_missing_block);
-			processed.push_back (hash);
-		}
-	}
+	// A target still in use by the node is skipped, should_rollback is asked while holding the ledger write lock
+	nano::block_processor::rollback_request request{
+		.targets = targets,
+		.filter = [this] (nano::block_hash const & hash) { return should_rollback (hash); },
+		.notified = [this] () { stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::notify_rolled_back); },
+		.max_blocks = max_rollbacks,
+	};
+	auto const results = block_processor.rollback_targets (transaction, request);
 
 	// We had rocksdb issues in the past, ensure that rep weights are always consistent
 	ledger.verify_consistency (transaction);
+
+	std::deque<nano::block_hash> processed;
+
+	for (auto const & result : results)
+	{
+		switch (result.outcome)
+		{
+			case nano::block_processor::rollback_outcome::rolled_back:
+				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback);
+				break;
+			case nano::block_processor::rollback_outcome::failed:
+				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_failed);
+				break;
+			case nano::block_processor::rollback_outcome::missing:
+			case nano::block_processor::rollback_outcome::cemented:
+			case nano::block_processor::rollback_outcome::refused:
+				stats.inc (nano::stat::type::bounded_backlog, nano::stat::detail::rollback_skipped);
+				break;
+		}
+
+		for (auto const & block : result.blocks)
+		{
+			processed.push_back (block->hash ());
+		}
+	}
 
 	return processed;
 }

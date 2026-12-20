@@ -14,7 +14,9 @@
 #include <any>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <future>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -103,6 +105,36 @@ public:
 	/// Queues a block for processing that rolls back any competing fork block already in the ledger
 	void force (std::shared_ptr<nano::block> const & block);
 
+	/// What happened to one target of a rollback request
+	enum class rollback_outcome
+	{
+		rolled_back, // The target and the blocks depending on it were removed
+		failed, // The ledger stopped the rollback partway, the blocks removed before that are listed
+		missing, // The target is not in the ledger, an earlier target of the request may have removed it
+		cemented, // The target is cemented and stays
+		refused, // The request's filter refused the target, which stays
+	};
+
+	/// Blocks to remove from the ledger together with the blocks depending on them
+	struct rollback_request
+	{
+		std::deque<nano::block_hash> targets; /// Attempted in order
+		std::function<bool (nano::block_hash const &)> filter; /// Asked inside the write transaction right before a target is rolled back, a target it refuses stays
+		std::function<void ()> notified; /// Called each time the blocks removed for one target were delivered to the rollback observers
+		std::size_t max_blocks{ std::numeric_limits<std::size_t>::max () }; /// Once this many blocks were removed, the remaining targets are not attempted
+	};
+
+	/// Outcome of one attempted target of a rollback request
+	struct rollback_target_result
+	{
+		nano::block_hash target;
+		rollback_outcome outcome;
+		std::deque<std::shared_ptr<nano::block>> blocks; /// Removed blocks in removal order
+	};
+
+	/// Rolls back the targets of the request under the caller's write transaction, returns the outcome of each attempted target in order
+	auto rollback_targets (secure::write_transaction &, rollback_request const &) -> std::deque<rollback_target_result>;
+
 	/// Total number of queued blocks
 	std::size_t size () const;
 	/// Number of queued blocks from the given source
@@ -138,6 +170,10 @@ private:
 
 	/// Rolls back the ledger block occupying the same qualified root, together with its dependents
 	void rollback_competitor (secure::write_transaction &, nano::block const & block);
+	/// Rolls back one target of a request unless it is missing, cemented or refused by the request's filter
+	auto rollback_target (secure::write_transaction &, nano::block_hash const & target, rollback_request const &) -> rollback_target_result;
+	/// Rolls back the block with the blocks depending on it and queues the notification of the removed blocks, `notified` is called once the observers saw them
+	auto rollback (secure::write_transaction &, nano::block const & target, std::function<void ()> notified) -> rollback_target_result;
 
 	/// Pushes a block context onto the queue and notifies the processing thread, returns false on overfill or once the processor is stopped
 	bool add_impl (nano::block_context, std::shared_ptr<nano::transport::channel> const & channel = nullptr);
