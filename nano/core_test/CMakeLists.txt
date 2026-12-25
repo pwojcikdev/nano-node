@@ -42,6 +42,7 @@ add_executable(
   election.cpp
   election_ballot.cpp
   election_pacing.cpp
+  external_sorter.cpp
   priority_scheduler.cpp
   enum_fair_queue.cpp
   enums.cpp
