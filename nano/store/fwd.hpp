@@ -2,6 +2,7 @@
 
 namespace nano::store
 {
+enum class block_layout;
 enum class table;
 
 class backend;
@@ -25,6 +26,7 @@ class final_vote_view;
 class online_weight_view;
 class peer_view;
 class pending_view;
+class position_layout;
 class pruned_view;
 class receive_block_by_send_block_view;
 class successor_view;

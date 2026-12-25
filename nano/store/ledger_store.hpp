@@ -15,6 +15,7 @@ struct ledger_store_params
 {
 	bool backup_before_upgrade{ false };
 	bool defer_open{ false }; // If true, skip automatic open/upgrade in constructor (for testing)
+	nano::store::block_layout block_layout{ nano::store::block_layout::hash }; // Layout a new database is created with, an existing one keeps its own
 };
 
 class ledger_store
@@ -35,6 +36,8 @@ public:
 	std::string get_vendor () const;
 	std::filesystem::path get_database_path () const;
 	nano::store::open_mode get_mode () const;
+	// Layout the blocks of this database are kept in
+	nano::store::block_layout get_block_layout () const;
 
 public: // Upgrades
 	void upgrade_v21_to_v22 ();
@@ -53,6 +56,7 @@ public:
 
 private:
 	std::unique_ptr<nano::store::backend> backend_impl;
+	std::unique_ptr<nano::store::ledger::position_layout> position_layout_impl;
 	std::unique_ptr<nano::store::ledger::successor_view> successor_impl;
 	std::unique_ptr<nano::store::ledger::block_view> block_impl;
 	std::unique_ptr<nano::store::ledger::account_view> account_impl;

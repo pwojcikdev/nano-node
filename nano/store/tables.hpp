@@ -29,6 +29,10 @@ enum class table
 	account_delegator_by_weight,
 	account_receivable_by_amount,
 	receive_block_by_send_block,
+
+	// Position block layout tables
+	chain_blocks, // Blocks keyed by account ordinal and height
+	block_positions, // Hash prefix to the positions of the blocks sharing it
 };
 
 std::string_view to_string (table);

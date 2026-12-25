@@ -10,13 +10,15 @@
 
 namespace nano::store::ledger
 {
+class position_layout;
+
 class successor_view
 {
 public:
 	using iterator = store::typed_iterator<nano::block_hash, nano::block_hash>;
 
 public:
-	explicit successor_view (nano::store::backend &);
+	successor_view (nano::store::backend &, nano::store::ledger::position_layout &);
 
 	void put (nano::store::write_transaction const &, nano::block_hash const &, nano::block_hash const & successor);
 	void del (nano::store::write_transaction const &, nano::block_hash const &);
@@ -31,5 +33,6 @@ public:
 
 private:
 	nano::store::backend & backend;
+	nano::store::ledger::position_layout & position_layout; // Knows the successors instead of the successor table when enabled
 };
 }

@@ -19,6 +19,7 @@
 #include <nano/store/ledger/online_weight.hpp>
 #include <nano/store/ledger/peer.hpp>
 #include <nano/store/ledger/pending.hpp>
+#include <nano/store/ledger/position_layout.hpp>
 #include <nano/store/ledger/pruned.hpp>
 #include <nano/store/ledger/rep_weight.hpp>
 #include <nano/store/ledger/successor.hpp>
@@ -45,7 +46,10 @@ nano::store::column_schema const ledger_store::schema_current{
 	{ nano::store::table::account_block_by_height, "account_block_by_height", nano::store::table_kind::optional },
 	{ nano::store::table::account_delegator_by_weight, "account_delegator_by_weight", nano::store::table_kind::optional },
 	{ nano::store::table::account_receivable_by_amount, "account_receivable_by_amount", nano::store::table_kind::optional },
-	{ nano::store::table::receive_block_by_send_block, "receive_block_by_send_block", nano::store::table_kind::optional }
+	{ nano::store::table::receive_block_by_send_block, "receive_block_by_send_block", nano::store::table_kind::optional },
+	// Position block layout tables, created when a database takes that layout
+	{ nano::store::table::chain_blocks, "chain_blocks", nano::store::table_kind::optional },
+	{ nano::store::table::block_positions, "block_positions", nano::store::table_kind::optional }
 };
 }
 
@@ -55,8 +59,9 @@ ledger_store::ledger_store (std::unique_ptr<nano::store::backend> backend_a, nan
 	stats{ stats_a },
 	logger{ logger_a },
 	backend_impl{ std::move (backend_a) },
-	successor_impl{ std::make_unique<nano::store::ledger::successor_view> (*backend_impl) },
-	block_impl{ std::make_unique<nano::store::ledger::block_view> (*backend_impl, *successor_impl) },
+	position_layout_impl{ std::make_unique<nano::store::ledger::position_layout> (*backend_impl) },
+	successor_impl{ std::make_unique<nano::store::ledger::successor_view> (*backend_impl, *position_layout_impl) },
+	block_impl{ std::make_unique<nano::store::ledger::block_view> (*backend_impl, *successor_impl, *position_layout_impl) },
 	account_impl{ std::make_unique<nano::store::ledger::account_view> (*backend_impl) },
 	pending_impl{ std::make_unique<nano::store::ledger::pending_view> (*backend_impl) },
 	rep_weight_impl{ std::make_unique<nano::store::ledger::rep_weight_view> (*backend_impl) },
@@ -176,6 +181,23 @@ ledger_store::ledger_store (std::unique_ptr<nano::store::backend> backend_a, nan
 	backend.open (schema_current, mode);
 
 	release_assert (backend.get_meta ().version == version_current, "ledger database version after initialization is not current");
+
+	// A new database takes the requested block layout, an existing one keeps the layout it was created with
+	if (fresh_db && params.block_layout == nano::store::block_layout::position)
+	{
+		backend.create_table (nano::store::table::chain_blocks);
+		backend.create_table (nano::store::table::block_positions);
+		auto transaction = backend.tx_begin_write ();
+		meta.put_flag (transaction, nano::store::meta_key::position_block_layout_enabled, true);
+	}
+	{
+		auto const transaction = backend.tx_begin_read ();
+		if (meta.get_flag (transaction, nano::store::meta_key::position_block_layout_enabled))
+		{
+			position_layout_impl->enable ();
+			logger.info (nano::log::type::ledger_store, "Blocks are kept in the position layout");
+		}
+	}
 }
 
 ledger_store::~ledger_store () = default;
@@ -252,6 +274,11 @@ nano::store::open_mode ledger_store::get_mode () const
 {
 	release_assert (backend.get_mode ().has_value (), "ledger_store::get_mode called but backend is not open");
 	return backend.get_mode ().value ();
+}
+
+nano::store::block_layout ledger_store::get_block_layout () const
+{
+	return position_layout_impl->enabled () ? nano::store::block_layout::position : nano::store::block_layout::hash;
 }
 
 uint64_t ledger_store::count (nano::store::transaction const & txn, nano::store::table table) const

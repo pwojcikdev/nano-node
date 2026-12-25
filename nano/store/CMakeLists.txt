@@ -9,6 +9,8 @@ add_library(
   ledger/account.cpp
   ledger/block.hpp
   ledger/block.cpp
+  ledger/block_iterator.hpp
+  ledger/block_iterator.cpp
   ledger/block_row.hpp
   ledger/block_row.cpp
   ledger/confirmation_height.hpp
@@ -29,6 +31,8 @@ add_library(
   ledger/peer.cpp
   ledger/pending.hpp
   ledger/pending.cpp
+  ledger/position_layout.hpp
+  ledger/position_layout.cpp
   ledger/pruned.hpp
   ledger/pruned.cpp
   ledger/successor.hpp

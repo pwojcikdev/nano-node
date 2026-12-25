@@ -503,6 +503,8 @@ bool backend_rocksdb::count_is_exact (nano::store::table table) const
 		case nano::store::table::rep_weights:
 		case nano::store::table::successor:
 		case nano::store::table::topology:
+		case nano::store::table::chain_blocks:
+		case nano::store::table::block_positions:
 		case nano::store::table::unchecked:
 		case nano::store::table::frontiers:
 			// These tables use iteration for exact counts (may be slow)
@@ -934,6 +936,7 @@ void backend_rocksdb::collect_memory_stats (boost::property_tree::ptree & ptree)
 void backend_rocksdb::generate_tombstone_map ()
 {
 	tombstone_map.emplace (std::piecewise_construct, std::forward_as_tuple (nano::store::table::blocks), std::forward_as_tuple (0, 25000));
+	tombstone_map.emplace (std::piecewise_construct, std::forward_as_tuple (nano::store::table::chain_blocks), std::forward_as_tuple (0, 25000));
 	tombstone_map.emplace (std::piecewise_construct, std::forward_as_tuple (nano::store::table::accounts), std::forward_as_tuple (0, 25000));
 	tombstone_map.emplace (std::piecewise_construct, std::forward_as_tuple (nano::store::table::pending), std::forward_as_tuple (0, 25000));
 }

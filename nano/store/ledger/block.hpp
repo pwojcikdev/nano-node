@@ -4,23 +4,23 @@
 #include <nano/store/backend.hpp>
 #include <nano/store/block_w_sideband.hpp>
 #include <nano/store/crawler.hpp>
-#include <nano/store/typed_iterator.hpp>
-#include <nano/store/typed_iterator_templ.hpp>
+#include <nano/store/ledger/block_iterator.hpp>
 
 #include <functional>
 #include <optional>
 
 namespace nano::store::ledger
 {
+class position_layout;
 class successor_view;
 
 class block_view
 {
 public:
-	using iterator = nano::store::typed_iterator<nano::block_hash, block_w_sideband>;
+	using iterator = nano::store::ledger::block_iterator;
 
 public:
-	block_view (nano::store::backend &, nano::store::ledger::successor_view &);
+	block_view (nano::store::backend &, nano::store::ledger::successor_view &, nano::store::ledger::position_layout &);
 
 	void put (nano::store::write_transaction const &, nano::block_hash const &, nano::block const &);
 	void raw_put (nano::store::write_transaction const &, std::vector<uint8_t> const & data, nano::block_hash const &);
@@ -45,5 +45,6 @@ private:
 private:
 	nano::store::backend & backend;
 	nano::store::ledger::successor_view & successor_store;
+	nano::store::ledger::position_layout & position_layout; // Holds the blocks instead of the blocks table when enabled
 };
 }

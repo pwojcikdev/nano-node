@@ -22,6 +22,9 @@ enum class meta_key : uint64_t
 	account_receivable_by_amount_index_enabled = 17,
 	account_delegator_by_weight_index_enabled = 18,
 	account_block_by_height_index_enabled = 19,
+
+	// Block layout
+	position_block_layout_enabled = 24,
 };
 
 class meta_view

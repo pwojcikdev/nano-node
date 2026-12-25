@@ -1,3 +1,4 @@
+#include <nano/lib/env.hpp>
 #include <nano/lib/logging.hpp>
 #include <nano/lib/stats.hpp>
 #include <nano/node/make_store.hpp>
@@ -57,6 +58,12 @@ std::unique_ptr<nano::store::ledger_store> nano::make_store (nano::logger & logg
 
 	nano::store::ledger_store_params params;
 	params.backup_before_upgrade = node_config.backup_before_upgrade;
+
+	// Lets a test run create its databases in the position block layout
+	if (nano::env::get<std::string> ("NANO_TEST_BLOCK_LAYOUT") == std::optional<std::string>{ "position" })
+	{
+		params.block_layout = nano::store::block_layout::position;
+	}
 
 	return std::make_unique<nano::store::ledger_store> (std::move (backend), mode, stats, logger, params);
 }

@@ -132,7 +132,8 @@ void nano::ledger::populate_topo_index ()
 		size_t processed = 0;
 		for (; crawler; ++crawler, ++processed)
 		{
-			auto const & [hash, bws] = *crawler;
+			// Copied, since resolving refreshes the crawler and with it the entry it points at
+			auto const [hash, bws] = *crawler;
 
 			if (processed % batch_size_compute == 0)
 			{
