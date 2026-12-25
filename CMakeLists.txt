@@ -735,6 +735,12 @@ add_subdirectory(nano/nano_node)
 add_subdirectory(nano/rpc)
 add_subdirectory(nano/nano_rpc)
 
+# The ledger store measurement tool reads process counters that only POSIX
+# systems offer
+if(NOT WIN32)
+  add_subdirectory(nano/store_bench)
+endif()
+
 foreach(
   nano_pch_target
   nano_lib
