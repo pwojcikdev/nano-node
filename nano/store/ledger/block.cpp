@@ -1,6 +1,7 @@
 #include <nano/secure/parallel_traversal.hpp>
 #include <nano/store/db_val_templ.hpp>
 #include <nano/store/ledger/block.hpp>
+#include <nano/store/ledger/block_row.hpp>
 #include <nano/store/ledger/successor.hpp>
 
 namespace nano::store::ledger
@@ -14,13 +15,7 @@ block_view::block_view (nano::store::backend & backend_a, nano::store::ledger::s
 void block_view::put (nano::store::write_transaction const & txn, nano::block_hash const & hash, nano::block const & block)
 {
 	release_assert (block.hash () == hash);
-	std::vector<uint8_t> vector;
-	{
-		nano::stream_writer stream;
-		nano::serialize_block (stream, block);
-		block.sideband ().serialize (stream, block.type ());
-		vector = stream.release ();
-	}
+	auto const vector = serialize_block_row (block);
 	raw_put (txn, vector, hash);
 	if (!block.previous ().is_zero ())
 	{
@@ -42,15 +37,7 @@ std::shared_ptr<nano::block> block_view::get (nano::store::transaction const & t
 	std::shared_ptr<nano::block> result;
 	if (value)
 	{
-		nano::stream_reader stream{ value.value ().span_view };
-		auto const type = stream.try_read<nano::block_type> ();
-		release_assert (type.has_value ());
-		result = nano::deserialize_block (stream, type.value ());
-		release_assert (result != nullptr);
-		nano::block_sideband sideband;
-		bool error = sideband.deserialize (stream, type.value ());
-		release_assert (!error);
-		result->sideband_set (sideband);
+		result = deserialize_block_row (value.value ().span_view);
 	}
 	return result;
 }
