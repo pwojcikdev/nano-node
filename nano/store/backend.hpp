@@ -77,6 +77,21 @@ struct copy_progress
 using copy_progress_callback = std::function<void (copy_progress const &)>;
 
 /**
+ * Loads entries that arrive in key order into a table, without transactions.
+ * The table is complete once `finish` returns; how much of an unfinished load readers see depends on the backend.
+ */
+class bulk_writer
+{
+public:
+	virtual ~bulk_writer () = default;
+
+	// Appends an entry, its key must sort after every key put before and after every key the table already holds
+	virtual void put (nano::store::db_val const & key, nano::store::db_val const & value) = 0;
+	// Makes the entries part of the table
+	virtual void finish () = 0;
+};
+
+/**
  * Polymorphic backend interface for key-value database operations.
  * This provides the minimal interface that database backends (LMDB, RocksDB) must implement.
  * All business logic should be in common implementation classes that use this interface.
@@ -132,6 +147,11 @@ public:
 
 	virtual void copy_with_compaction (std::filesystem::path const & destination) = 0;
 	virtual void backup () = 0;
+
+	// Writer that bulk loads the given table, no other write may run on the backend until it finished
+	virtual std::unique_ptr<nano::store::bulk_writer> bulk_load (nano::store::table) = 0;
+	// Bytes the table takes on disk
+	virtual uint64_t disk_usage (nano::store::transaction const &, nano::store::table) const = 0;
 
 	// Diagnostics (optional, backend-specific)
 	virtual void collect_txn_tracker (boost::property_tree::ptree &, std::chrono::milliseconds min_read_time, std::chrono::milliseconds min_write_time) const;

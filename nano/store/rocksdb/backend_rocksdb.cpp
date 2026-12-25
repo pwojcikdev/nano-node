@@ -15,6 +15,7 @@
 
 #include <rocksdb/filter_policy.h>
 #include <rocksdb/slice.h>
+#include <rocksdb/sst_file_writer.h>
 #include <rocksdb/utilities/backup_engine.h>
 #include <rocksdb/utilities/transaction.h>
 #include <rocksdb/utilities/write_batch_with_index.h>
@@ -37,6 +38,89 @@ public:
 private:
 	std::function<void (::rocksdb::FlushJobInfo const &)> flush_completed_cb;
 };
+
+// Writes sorted entries into table files of their own and hands the files to the database when finished
+class bulk_writer_rocksdb final : public nano::store::bulk_writer
+{
+public:
+	bulk_writer_rocksdb (::rocksdb::DB &, ::rocksdb::ColumnFamilyHandle *, ::rocksdb::Options const &, std::filesystem::path const & directory);
+
+	void put (nano::store::db_val const & key, nano::store::db_val const & value) override;
+	void finish () override;
+
+private:
+	void open_file ();
+	void close_file ();
+
+	// Bytes put into one table file before the next one is started
+	static constexpr size_t file_size = 256 * 1024 * 1024;
+
+	::rocksdb::DB & db;
+	::rocksdb::ColumnFamilyHandle * column_family;
+	::rocksdb::Options options;
+	std::filesystem::path directory;
+	std::unique_ptr<::rocksdb::SstFileWriter> writer;
+	std::vector<std::string> files;
+	size_t file_bytes{ 0 };
+};
+
+bulk_writer_rocksdb::bulk_writer_rocksdb (::rocksdb::DB & db_a, ::rocksdb::ColumnFamilyHandle * column_family_a, ::rocksdb::Options const & options_a, std::filesystem::path const & directory_a) :
+	db{ db_a },
+	column_family{ column_family_a },
+	options{ options_a },
+	directory{ directory_a }
+{
+	std::filesystem::create_directories (directory);
+}
+
+void bulk_writer_rocksdb::put (nano::store::db_val const & key, nano::store::db_val const & value)
+{
+	if (!writer)
+	{
+		open_file ();
+	}
+	auto const status = writer->Put (nano::store::rocksdb::to_slice (key), nano::store::rocksdb::to_slice (value));
+	release_assert (status.ok (), "bulk load put failed", status.ToString ());
+
+	file_bytes += key.size () + value.size ();
+	if (file_bytes >= file_size)
+	{
+		close_file ();
+	}
+}
+
+void bulk_writer_rocksdb::finish ()
+{
+	if (writer)
+	{
+		close_file ();
+	}
+	if (!files.empty ())
+	{
+		::rocksdb::IngestExternalFileOptions ingest_options;
+		ingest_options.move_files = true;
+		auto const status = db.IngestExternalFile (column_family, files, ingest_options);
+		release_assert (status.ok (), "bulk load ingestion failed", status.ToString ());
+		files.clear ();
+	}
+}
+
+void bulk_writer_rocksdb::open_file ()
+{
+	auto const path = directory / (column_family->GetName () + "-" + std::to_string (files.size ()) + ".sst");
+	writer = std::make_unique<::rocksdb::SstFileWriter> (::rocksdb::EnvOptions{}, options, column_family);
+	auto const status = writer->Open (path.string ());
+	release_assert (status.ok (), "bulk load file could not be created", status.ToString ());
+	files.push_back (path.string ());
+	file_bytes = 0;
+}
+
+void bulk_writer_rocksdb::close_file ()
+{
+	auto const status = writer->Finish ();
+	release_assert (status.ok (), "bulk load file could not be finished", status.ToString ());
+	writer.reset ();
+}
 
 // Checks if status indicates database/path doesn't exist
 bool is_not_found (::rocksdb::Status const & status)
@@ -642,6 +726,21 @@ void backend_rocksdb::copy_with_compaction (std::filesystem::path const & destin
 	// Open it so that it flushes all WAL files
 	backend_rocksdb temp_backend (destination_path, config, nano::default_logger ());
 	// Opening a database causes WAL to be flushed
+}
+
+std::unique_ptr<nano::store::bulk_writer> backend_rocksdb::bulk_load (nano::store::table table)
+{
+	release_assert (db != nullptr, "database must be open to bulk load");
+	auto * const column_family = table_to_column_family (table);
+	::rocksdb::Options const options{ get_db_options (nano::store::open_mode::read_write), get_cf_options (column_family->GetName ()) };
+	return std::make_unique<bulk_writer_rocksdb> (*db, column_family, options, database_path / "bulk_load");
+}
+
+uint64_t backend_rocksdb::disk_usage (nano::store::transaction const &, nano::store::table table) const
+{
+	uint64_t result = 0;
+	db->GetIntProperty (table_to_column_family (table), ::rocksdb::DB::Properties::kTotalSstFilesSize, &result);
+	return result;
 }
 
 nano::database_backend backend_rocksdb::get_type () const

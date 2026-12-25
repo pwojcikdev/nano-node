@@ -10,6 +10,91 @@
 
 #include <lmdb/libraries/liblmdb/lmdb.h>
 
+namespace
+{
+// Appends sorted entries at the end of a table, committing as it goes so the pages a transaction holds stay bounded
+class bulk_writer_lmdb final : public nano::store::bulk_writer
+{
+public:
+	bulk_writer_lmdb (MDB_env *, MDB_dbi);
+	~bulk_writer_lmdb () override;
+
+	void put (nano::store::db_val const & key, nano::store::db_val const & value) override;
+	void finish () override;
+
+private:
+	void begin ();
+	void commit ();
+
+	// Bytes put between two commits
+	static constexpr size_t commit_interval = 256 * 1024 * 1024;
+
+	MDB_env * env;
+	MDB_dbi dbi;
+	MDB_txn * txn{ nullptr };
+	MDB_cursor * cursor{ nullptr };
+	size_t uncommitted{ 0 };
+};
+
+bulk_writer_lmdb::bulk_writer_lmdb (MDB_env * env_a, MDB_dbi dbi_a) :
+	env{ env_a },
+	dbi{ dbi_a }
+{
+	begin ();
+}
+
+bulk_writer_lmdb::~bulk_writer_lmdb ()
+{
+	if (cursor != nullptr)
+	{
+		mdb_cursor_close (cursor);
+	}
+	if (txn != nullptr)
+	{
+		mdb_txn_abort (txn);
+	}
+}
+
+void bulk_writer_lmdb::put (nano::store::db_val const & key, nano::store::db_val const & value)
+{
+	auto mdb_key = nano::store::lmdb::to_mdb_val (key);
+	auto mdb_value = nano::store::lmdb::to_mdb_val (value);
+	auto const status = mdb_cursor_put (cursor, &mdb_key, &mdb_value, MDB_APPEND);
+	release_assert (status == MDB_SUCCESS, "bulk load put failed", mdb_strerror (status));
+
+	uncommitted += key.size () + value.size ();
+	if (uncommitted >= commit_interval)
+	{
+		commit ();
+		begin ();
+	}
+}
+
+void bulk_writer_lmdb::finish ()
+{
+	commit ();
+}
+
+void bulk_writer_lmdb::begin ()
+{
+	auto const status_txn = mdb_txn_begin (env, nullptr, 0, &txn);
+	release_assert (status_txn == MDB_SUCCESS, "bulk load transaction failed", mdb_strerror (status_txn));
+	auto const status_cursor = mdb_cursor_open (txn, dbi, &cursor);
+	release_assert (status_cursor == MDB_SUCCESS, "bulk load cursor failed", mdb_strerror (status_cursor));
+	uncommitted = 0;
+}
+
+void bulk_writer_lmdb::commit ()
+{
+	release_assert (txn != nullptr, "bulk load already finished");
+	mdb_cursor_close (cursor);
+	cursor = nullptr;
+	auto const status = mdb_txn_commit (txn);
+	txn = nullptr;
+	release_assert (status == MDB_SUCCESS, "bulk load commit failed", mdb_strerror (status));
+}
+}
+
 namespace nano::store::lmdb
 {
 backend_lmdb::backend_lmdb (std::filesystem::path const & path, nano::lmdb_config const & config_a, nano::logger & logger_a, nano::store::txn_tracking_config const & txn_tracking_config_a) :
@@ -281,6 +366,21 @@ void backend_lmdb::copy_with_compaction (std::filesystem::path const & destinati
 	{
 		throw std::runtime_error ("Database copy with compaction failed: " + error_string (status));
 	}
+}
+
+std::unique_ptr<nano::store::bulk_writer> backend_lmdb::bulk_load (nano::store::table table)
+{
+	release_assert (env != nullptr, "database must be open to bulk load");
+	return std::make_unique<bulk_writer_lmdb> (*env, table_to_dbi (table));
+}
+
+uint64_t backend_lmdb::disk_usage (nano::store::transaction const & txn, nano::store::table table) const
+{
+	MDB_stat stats;
+	auto const status = mdb_stat (env->tx (txn), table_to_dbi (table), &stats);
+	release_assert (success (status), error_string (status));
+	auto const pages = stats.ms_branch_pages + stats.ms_leaf_pages + stats.ms_overflow_pages;
+	return pages * stats.ms_psize;
 }
 
 nano::database_backend backend_lmdb::get_type () const

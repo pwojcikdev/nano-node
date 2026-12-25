@@ -100,6 +100,16 @@ void nano::test::hooked_backend::backup ()
 	inner->backup ();
 }
 
+std::unique_ptr<nano::store::bulk_writer> nano::test::hooked_backend::bulk_load (nano::store::table table)
+{
+	return inner->bulk_load (table);
+}
+
+uint64_t nano::test::hooked_backend::disk_usage (nano::store::transaction const & txn, nano::store::table table) const
+{
+	return inner->disk_usage (txn, table);
+}
+
 void nano::test::hooked_backend::collect_txn_tracker (boost::property_tree::ptree & tree, std::chrono::milliseconds min_read_time, std::chrono::milliseconds min_write_time) const
 {
 	inner->collect_txn_tracker (tree, min_read_time, min_write_time);

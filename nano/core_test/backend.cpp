@@ -1797,3 +1797,53 @@ TEST (backend, type)
 	auto backend = nano::test::make_backend ();
 	ASSERT_EQ (nano::default_database_backend (), backend->get_type ());
 }
+
+/*
+ * Entries handed to a bulk writer in key order are all in the table once it finished, in that order and with their values.
+ * A second writer continues above what the table holds, and the loaded table takes space on disk
+ */
+TEST (backend, bulk_load)
+{
+	auto backend = nano::test::make_backend ();
+	backend->create (test_schema, 1);
+	backend->open (test_schema, nano::store::open_mode::read_write);
+
+	// Keys whose bytes ascend with the number, values that tell the entries apart
+	auto const ordered_key = [] (uint64_t number) {
+		return nano::uint256_union{ nano::uint256_t{ number } };
+	};
+	auto const load = [&backend, &ordered_key] (uint64_t first, uint64_t last) {
+		auto writer = backend->bulk_load (nano::store::table::accounts);
+		for (auto number = first; number < last; ++number)
+		{
+			writer->put (nano::store::db_val{ ordered_key (number) }, nano::store::db_val{ make_value (number * 7) });
+		}
+		writer->finish ();
+	};
+
+	// A first load of enough entries to span many pages, then a second one above it
+	constexpr uint64_t count = 5000;
+	load (0, count - 100);
+	load (count - 100, count);
+
+	// The table iterates every entry in key order with the value it was loaded with
+	auto const txn = backend->tx_begin_read ();
+	ASSERT_EQ (count, backend->count_exact (txn, nano::store::table::accounts));
+	uint64_t number = 0;
+	for (auto it = backend->begin (txn, nano::store::table::accounts), end = backend->end (txn, nano::store::table::accounts); it != end; ++it, ++number)
+	{
+		auto const & [key, value] = *it;
+		ASSERT_EQ (ordered_key (number), static_cast<nano::uint256_union> (nano::store::db_val{ key }));
+		ASSERT_EQ (make_value (number * 7), static_cast<nano::uint256_union> (nano::store::db_val{ value }));
+	}
+	ASSERT_EQ (count, number);
+
+	// A loaded entry is found by its key like one that was put
+	nano::store::db_val found;
+	ASSERT_TRUE (backend->success (backend->get (txn, nano::store::table::accounts, nano::store::db_val{ ordered_key (1234) }, found)));
+	ASSERT_EQ (make_value (1234 * 7), static_cast<nano::uint256_union> (found));
+
+	// The loaded table takes space on disk, the empty one beside it takes none
+	ASSERT_GT (backend->disk_usage (txn, nano::store::table::accounts), 0);
+	ASSERT_EQ (0, backend->disk_usage (txn, nano::store::table::blocks));
+}

@@ -40,6 +40,8 @@ public: // nano::store::backend
 	nano::store::iterator end (nano::store::transaction const &, nano::store::table) const override;
 	void copy_with_compaction (std::filesystem::path const & destination) override;
 	void backup () override;
+	std::unique_ptr<nano::store::bulk_writer> bulk_load (nano::store::table) override;
+	uint64_t disk_usage (nano::store::transaction const &, nano::store::table) const override;
 	void collect_txn_tracker (boost::property_tree::ptree &, std::chrono::milliseconds min_read_time, std::chrono::milliseconds min_write_time) const override;
 	void collect_memory_stats (boost::property_tree::ptree &) const override;
 	bool success (int status) const override;
