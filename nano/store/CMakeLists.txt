@@ -49,6 +49,8 @@ add_library(
   db_val.hpp
   db_val_templ.hpp
   iterator.hpp
+  layout_migration.hpp
+  layout_migration.cpp
   meta.hpp
   meta.cpp
   fwd.hpp
